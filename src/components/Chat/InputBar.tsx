@@ -10,10 +10,14 @@ interface Props {
   busy: boolean
   sttSupported: boolean
   sttListening: boolean
-  onToggleSTT: () => void
+  sttProcessing: boolean
+  onMicDown: () => void
+  onMicUp: () => void
 }
 
-export function InputBar({ onSend, busy, sttSupported, sttListening, onToggleSTT }: Props) {
+export function InputBar({
+  onSend, busy, sttSupported, sttListening, sttProcessing, onMicDown, onMicUp,
+}: Props) {
   const [text, setText] = useState('')
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
@@ -24,6 +28,12 @@ export function InputBar({ onSend, busy, sttSupported, sttListening, onToggleSTT
     setText('')
     inputRef.current?.focus()
   }
+
+  const micLabel = sttProcessing
+    ? 'Listening…'
+    : sttListening
+      ? 'Tap to finish'
+      : 'Speak'
 
   return (
     <div
@@ -39,7 +49,7 @@ export function InputBar({ onSend, busy, sttSupported, sttListening, onToggleSTT
         ref={inputRef}
         rows={2}
         value={text}
-        placeholder={busy ? 'LexiGuide is thinking…' : 'Type your answer…'}
+        placeholder={busy ? 'LexiGuide is thinking…' : sttProcessing ? '…' : 'Type your answer…'}
         aria-label="Type your answer"
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
@@ -54,13 +64,17 @@ export function InputBar({ onSend, busy, sttSupported, sttListening, onToggleSTT
       {sttSupported && (
         <button
           type="button"
-          className="btn-icon"
-          aria-label={sttListening ? 'Stop speaking' : 'Speak your answer'}
+          className={sttListening ? 'btn-primary' : 'btn-icon'}
+          aria-label={micLabel}
           aria-pressed={sttListening}
-          onClick={onToggleSTT}
-          title="Speak"
+          title={micLabel}
+          disabled={busy || sttProcessing}
+          onMouseDown={onMicDown}
+          onMouseUp={onMicUp}
+          onTouchStart={onMicDown}
+          onTouchEnd={onMicUp}
         >
-          {sttListening ? '⏹️' : '🎤'}
+          {sttProcessing ? '⏳' : sttListening ? '⏹️' : '🎤'}
         </button>
       )}
       <button

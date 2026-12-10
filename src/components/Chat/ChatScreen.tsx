@@ -27,7 +27,9 @@ interface Props {
   speaking: boolean
   sttSupported: boolean
   sttListening: boolean
-  onToggleSTT: () => void
+  sttProcessing: boolean
+  onMicDown: () => void
+  onMicUp: () => void
   /** 最新 AI 消息（自动播报用） */
   lastAiContent: string | null
   onAutoPlay: (text: string) => void
@@ -43,7 +45,7 @@ export function ChatScreen(props: Props) {
   const {
     taskTitle, taskContent, goalText, difficulty, messages, busy,
     timeCapReached, onSend, onReplay, onDontUnderstand, onEnd,
-    speaking, sttSupported, sttListening, onToggleSTT,
+    speaking, sttSupported, sttListening, sttProcessing, onMicDown, onMicUp,
     lastAiContent, onAutoPlay,
   } = props
 
@@ -130,7 +132,9 @@ export function ChatScreen(props: Props) {
         busy={busy}
         sttSupported={sttSupported}
         sttListening={sttListening}
-        onToggleSTT={onToggleSTT}
+        sttProcessing={sttProcessing}
+        onMicDown={onMicDown}
+        onMicUp={onMicUp}
       />
     </div>
   )

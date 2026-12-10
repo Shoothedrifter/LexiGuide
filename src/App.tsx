@@ -39,7 +39,7 @@ export default function App() {
     engine: settings.ttsEngine,
     voice: settings.ttsVoice,
   })
-  const stt = useSTT((text) => void app.sendStudent(text))
+  const stt = useSTT((text) => void app.sendStudent(text), settings.voiceInputEnabled, settings.asrLanguage)
 
   /* 设置 → body 属性（背景色/字号即时生效） */
   useEffect(() => {
@@ -131,7 +131,9 @@ export default function App() {
           speaking={tts.speaking}
           sttSupported={settings.voiceInputEnabled && stt.supported}
           sttListening={stt.listening}
-          onToggleSTT={stt.toggle}
+          sttProcessing={stt.processing}
+          onMicDown={stt.toggle}
+          onMicUp={() => void stt.onFinish()}
           lastAiContent={lastAi}
           onAutoPlay={tts.speakAuto}
         />

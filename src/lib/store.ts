@@ -58,6 +58,8 @@ export interface Settings {
   ttsEngine: 'cosyvoice' | 'system'
   /** CosyVoice 音色 */
   ttsVoice: 'alex' | 'benjamin' | 'diana'
+  /** 语音识别语言：'auto' 多语言（粤语/中英夹杂）| 'en' 纯英文 */
+  asrLanguage: 'auto' | 'en'
 }
 
 export type TTSVoiceSetting = Settings['ttsVoice']
@@ -89,6 +91,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ttsEnabled: true,
   ttsEngine: 'cosyvoice',
   ttsVoice: 'alex',
+  asrLanguage: 'auto',
 }
 
 /* ---------- 通用读写 ---------- */

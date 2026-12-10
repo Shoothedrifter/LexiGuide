@@ -198,7 +198,11 @@ export class SiliconFlowLLM implements SocraticLLM {
     const { task, goalText, difficulty, history } = req
 
     // 组装消息：system + 任务/目标首条 + 历史（跳过首条开场）
-    const system = systemPromptFor(difficulty) + `\n\nOUTPUT FORMAT: plain text only. No markdown, no emoji, no bold, no lists. One short question per message. At the very end append exactly one line: EVAL: {"correct": true} or {"correct": false} or {"correct": null} — assessing the student's last answer. The student never sees this line.`
+    // 多语言理解：香港学生可能用粤语/中文/夹杂作答——AI 理解任何语言，但始终用简单英文提问
+    const system =
+      systemPromptFor(difficulty) +
+      `\n\nMULTILINGUAL: The student may answer in Cantonese, Chinese, or a mix with English. Understand every language, but ALWAYS reply in simple English only.` +
+      `\n\nOUTPUT FORMAT: plain text only. No markdown, no emoji, no bold, no lists. One short question per message. At the very end append exactly one line: EVAL: {"correct": true} or {"correct": false} or {"correct": null} — assessing the student's last answer. The student never sees this line.`
     const messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }> = [
       { role: 'system', content: system },
       {

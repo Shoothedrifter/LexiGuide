@@ -177,6 +177,37 @@ export function SettingsScreen({ settings, onChange, onBack }: Props) {
           >
             🎤 Speak my answers: {draft.voiceInputEnabled ? 'ON' : 'OFF'}
           </button>
+
+          {/* 识别语言 */}
+          {draft.voiceInputEnabled && (
+            <div>
+              <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>I speak…</p>
+              <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className={draft.asrLanguage === 'auto' ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => apply({ asrLanguage: 'auto' })}
+                  aria-pressed={draft.asrLanguage === 'auto'}
+                  title="Cantonese, Chinese and English mixed"
+                >
+                  🗣️ 粵語 + English
+                </button>
+                <button
+                  type="button"
+                  className={draft.asrLanguage === 'en' ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => apply({ asrLanguage: 'en' })}
+                  aria-pressed={draft.asrLanguage === 'en'}
+                >
+                  🇬🇧 English only
+                </button>
+              </div>
+              <p style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', opacity: 0.75 }}>
+                {draft.asrLanguage === 'auto'
+                  ? 'You can mix Cantonese, Chinese and English freely.'
+                  : 'Best punctuation and accuracy for pure English answers.'}
+              </p>
+            </div>
+          )}
         </div>
       </div>
     </div>

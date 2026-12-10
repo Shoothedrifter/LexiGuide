@@ -9,7 +9,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react()],
     server: {
-      port: 5173,
+      port: 5273,
       open: false,
       proxy: {
         // LLM 代理：浏览器同源请求 → 硅基流动（密钥服务端注入，不进前端包）
@@ -26,6 +26,15 @@ export default defineConfig(({ mode }) => {
           target: 'https://api.siliconflow.cn',
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/api\/tts/, '/v1/audio/speech'),
+          headers: {
+            Authorization: `Bearer ${apiKey ?? ''}`,
+          },
+        },
+        // ASR 代理：SenseVoiceSmall 语音识别（学生语音输入）
+        '/api/asr': {
+          target: 'https://api.siliconflow.cn',
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/api\/asr/, '/v1/audio/transcriptions'),
           headers: {
             Authorization: `Bearer ${apiKey ?? ''}`,
           },
