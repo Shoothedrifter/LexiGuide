@@ -45,6 +45,20 @@ React (chat UI: react-chat-elements, charts: Recharts)
   └── 数据库/鉴权: Firebase 或 Supabase（Students/Sessions/Messages/Reflections/Settings 五表）
 ```
 
+## ▶️ 运行
+
+```bash
+npm install
+npm run dev        # 开发（/api/* 由 vite.config.ts 代理）
+npm test           # 测试：生产服务器与启动命令
+npm run build      # 构建产物到 dist/
+npm start          # 生产：托管 dist/ 并转发 /api/*（server.mjs）
+```
+
+- 构建产物本身不含代理：`/api/*` 在开发时由 Vite 转发，部署后由 `server.mjs` 转发（改写路径、注入服务端密钥）。
+- `npm start` 需要环境变量 `SILICONFLOW_API_KEY`（本地可放在 `.env`）；可选 `PORT`（默认 3000）、`UPSTREAM`（默认 `https://api.siliconflow.cn`）。Node ≥ 22.18。
+- 是否走真实 LLM 在**构建时**由 `VITE_USE_REAL_LLM=1` 决定；未设置时前端使用内置 Mock，不会请求 `/api/llm`。
+
 ## 🧭 开发路线（MVP → Techathon 决赛）
 
 1. **MVP 核心**（最高优先级）：
