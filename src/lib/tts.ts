@@ -1,0 +1,50 @@
+/**
+ * 硅基流动 CosyVoice2 高品质 TTS 服务
+ *
+ * - 浏览器同源 POST /api/tts → Vite 代理转发（密钥不进前端包）
+ * - 返回 mp3 Blob → <audio> 播放，替代系统 SpeechSynthesis
+ * - 失败时由 useTTS 自动降级到 Web Speech API
+ * - 语速：CosyVoice2 speed 参数区间 0.25–4.0，App 设置 0.8–1.2
+ */
+
+export type VoiceName = 'alex' | 'benjamin' | 'diana'
+
+export const VOICE_OPTIONS: ReadonlyArray<{
+  key: VoiceName
+  label: string
+  description: string
+}> = [
+  { key: 'alex', label: 'Alex', description: 'Friendly female voice' },
+  { key: 'benjamin', label: 'Benjamin', description: 'Calm male voice' },
+  { key: 'diana', label: 'Diana', description: 'Warm female voice' },
+] as const
+
+const MODEL = 'FunAudioLLM/CosyVoice2-0.5B'
+
+/** 语速映射：App 档位（0.8–1.2）→ CosyVoice speed 参数 */
+function mapRate(appRate: number): number {
+  const r = Math.min(1.2, Math.max(0.8, appRate))
+  return r // CosyVoice speed 区间足够覆盖，直接透传
+}
+
+/**
+ * 合成语音（mp3 Blob）
+ * @throws 网络或服务错误时抛出，由调用方降级
+ */
+export async function synthesize(text: string, voice: VoiceName, rate: number): Promise<Blob> {
+  const res = await fetch('/api/tts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: MODEL,
+      input: text,
+      voice: `${MODEL}:${voice}`,
+      response_format: 'mp3',
+      speed: mapRate(rate),
+    }),
+  })
+  if (!res.ok) throw new Error(`TTS HTTP ${res.status}`)
+  const blob = await res.blob()
+  if (blob.size === 0) throw new Error('TTS empty blob')
+  return blob
+}

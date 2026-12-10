@@ -1,0 +1,272 @@
+/* ============================================================
+   LexiGuide 全局无障碍样式
+   依据：functions_uxui_specs.md §3 F3 + pain_points_to_functions.md
+   - 米白背景（非纯白），深炭灰文字
+   - Arial / Atkinson Hyperlegible，基准 18px（16-24 可调）
+   - 字距 0.05em / 词距 0.1em / 行高 1.6
+   - 仅左对齐，禁止两端对齐
+   - 无任何动画/过渡/自动滚动（不可妥协规则 #8）
+   - 触控目标 ≥44px（WCAG 2.1）
+   ============================================================ */
+
+/* ---- 设计令牌（唯一颜色来源：5 色） ---- */
+:root {
+  /* 背景可选项（设置面板切换，data-theme 生效） */
+  --bg: #fafafa;           /* off-white 默认 */
+  --bg-cream: #fff8e7;
+  --bg-blue: #e3f2fd;
+  --bg-green: #e8f5e9;
+
+  --text: #333333;         /* 深炭灰 */
+  --primary: #4a90d9;      /* 柔和蓝：主按钮/标题/激活态 */
+  --accent: #f5a623;       /* 暖橙：强调/进度 */
+  --success: #7ed321;      /* 柔和绿：成功/完成 */
+  --muted: #e0e0e0;        /* 浅灰：边框/分隔/非激活 */
+
+  --font-scale: 1;         /* 设置面板字号缩放（0.89–1.33） */
+}
+
+/* 主题切换：body[data-bg="cream"|"blue"|"green"] */
+body[data-bg='cream'] { --bg: var(--bg-cream); }
+body[data-bg='blue']  { --bg: var(--bg-blue); }
+body[data-bg='green'] { --bg: var(--bg-green); }
+
+* {
+  box-sizing: border-box;
+  /* 不可妥协规则 #8：全局禁用动画与过渡 */
+  animation: none !important;
+  transition: none !important;
+}
+
+html {
+  font-size: calc(18px * var(--font-scale));
+}
+
+body {
+  margin: 0;
+  font-family: Arial, 'Atkinson Hyperlegible', 'Helvetica Neue', sans-serif;
+  letter-spacing: 0.05em;
+  word-spacing: 0.1em;
+  line-height: 1.6;
+  text-align: left;          /* 永不 justify */
+  background-color: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+  /* 减少动效偏好：额外兜底 */
+  scroll-behavior: auto;
+}
+
+/* ---- 排版：短段落（≤3 句）、标题层级清晰 ---- */
+h1, h2, h3 {
+  color: var(--primary);
+  line-height: 1.3;
+  margin: 1.2em 0 0.5em;
+}
+h1 { font-size: 1.6rem; }
+h2 { font-size: 1.3rem; }
+h3 { font-size: 1.1rem; }
+p  { max-width: 42rem; }
+
+/* ---- 按钮：WCAG 触控目标、文字+图标双编码 ---- */
+button {
+  min-height: 44px;
+  min-width: 88px;
+  font-family: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+  border-radius: 8px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  padding: 0.5em 1.2em;
+}
+button:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.btn-primary {
+  background: var(--primary);
+  color: #ffffff;
+}
+.btn-primary:hover:not(:disabled) { background: #3a7bc0; }
+
+.btn-secondary {
+  background: transparent;
+  color: var(--text);
+  border-color: var(--muted);
+}
+.btn-secondary:hover:not(:disabled) { border-color: var(--text); }
+
+.btn-danger {
+  background: transparent;
+  color: var(--text);
+  border: 2px solid var(--muted);
+}
+/* 无红色（不可妥协规则）：End Session 用边框弱化处理 */
+
+/* ---- 图标按钮（Replay/麦克风）：44px 圆形 ---- */
+.btn-icon {
+  min-width: 44px;
+  width: 44px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border-color: var(--muted);
+  font-size: 1.1rem;
+}
+.btn-icon:hover:not(:disabled) { border-color: var(--primary); }
+
+/* ---- 输入框 ---- */
+input, textarea, select {
+  font-family: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.05em;
+  line-height: 1.6;
+  color: var(--text);
+  background: #ffffff;
+  border: 2px solid var(--muted);
+  border-radius: 8px;
+  padding: 0.6em 0.9em;
+  width: 100%;
+}
+input:focus-visible, textarea:focus-visible, select:focus-visible {
+  outline: 3px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* ---- 布局基元：单列、居中、留白充足 ---- */
+.screen {
+  min-height: 100dvh;
+  max-width: 46rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 6rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+}
+
+/* 顶栏：目标提醒（会话中常驻） */
+.goal-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-weight: bold;
+  min-height: 44px;
+  overflow-wrap: anywhere;
+}
+
+/* ---- 聊天气泡 ---- */
+.chat-log {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  padding: 0.25rem 0;
+  overflow-y: auto;
+  /* 无自动滚动：用户自主滚动 */
+}
+
+.bubble {
+  max-width: 85%;
+  padding: 0.8em 1.1em;
+  border-radius: 14px;
+  overflow-wrap: anywhere;
+}
+.bubble-ai {
+  align-self: flex-start;
+  background: #ffffff;
+  border: 2px solid var(--muted);
+}
+.bubble-student {
+  align-self: flex-end;
+  background: var(--primary);
+  color: #ffffff;
+}
+
+.bubble-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-top: 0.55em;
+}
+.bubble-name {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+/* ---- 表单行 ---- */
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 1rem;
+}
+.choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 1.2em 0.8em;
+  min-height: 88px;
+  font-size: 1.05rem;
+}
+.choice-btn .emoji { font-size: 1.8rem; }
+
+/* ---- 进度条（静音替代动画：填充式，不闪烁） ---- */
+.progress-static {
+  height: 12px;
+  background: var(--muted);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.progress-static > div {
+  height: 100%;
+  background: var(--success);
+}
+
+/* ---- 卡片（仪表盘/设置） ---- */
+.card {
+  background: #ffffff;
+  border: 2px solid var(--muted);
+  border-radius: 12px;
+  padding: 1.1rem 1.3rem;
+}
+
+/* ---- 徽标（仅静态文字，无闪烁动画） ---- */
+.badge {
+  display: inline-block;
+  padding: 0.15em 0.7em;
+  border-radius: 999px;
+  border: 2px solid var(--muted);
+  font-size: 0.85rem;
+  font-weight: bold;
+}
+.badge-success { border-color: var(--success); color: #4c8c10; }
+
+/* ---- 隐藏类 ---- */
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- 无障碍偏好（罕见但正确的兜底） ---- */
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

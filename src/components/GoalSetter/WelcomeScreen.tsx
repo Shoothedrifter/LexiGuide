@@ -1,0 +1,84 @@
+/**
+ * 欢迎屏：specs §5 线框 —— 3 按钮（Start / My Progress / Settings）
+ * 首次使用先建学生档案（测试账号）
+ */
+
+import { useState } from 'react'
+
+interface Props {
+  studentName: string | null
+  hasData: boolean
+  onStart: () => void
+  onProgress: () => void
+  onSettings: () => void
+  onEnsureStudent: (name: string, grade: string) => void
+}
+
+const GRADES = ['Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5', 'Form 6']
+
+export function WelcomeScreen({
+  studentName, hasData, onStart, onProgress, onSettings, onEnsureStudent,
+}: Props) {
+  const [name, setName] = useState('')
+  const [grade, setGrade] = useState('Form 3')
+
+  // 首次：建档案（测试账号，原型阶段不收集真实未成年数据）
+  if (!studentName) {
+    return (
+      <div className="screen" style={{ justifyContent: 'center' }}>
+        <h1>Hi! 👋</h1>
+        <p>Let&apos;s set up your profile first.</p>
+        <div className="form-stack">
+          <div>
+            <label htmlFor="name" style={{ display: 'block', marginBottom: '0.3rem', fontWeight: 'bold' }}>
+              Your first name
+            </label>
+            <input
+              id="name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="Alex"
+              maxLength={30}
+            />
+          </div>
+          <div>
+            <label htmlFor="grade" style={{ display: 'block', marginBottom: '0.3rem', fontWeight: 'bold' }}>
+              Your form
+            </label>
+            <select id="grade" value={grade} onChange={(e) => setGrade(e.target.value)}>
+              {GRADES.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="btn-primary"
+            disabled={!name.trim()}
+            onClick={() => onEnsureStudent(name.trim(), grade)}
+          >
+            Continue
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  return (
+    <div className="screen" style={{ justifyContent: 'center', gap: '1.5rem' }}>
+      <h1>Hi {studentName}! 👋</h1>
+      <p>Ready to learn?</p>
+      <div className="form-stack" style={{ gap: '1.5rem' }}>
+        <button type="button" className="btn-primary" onClick={onStart} style={{ minHeight: 56 }}>
+          Start Session
+        </button>
+        <button type="button" className="btn-secondary" onClick={onProgress} disabled={!hasData}>
+          My Progress 📊
+        </button>
+        <button type="button" className="btn-secondary" onClick={onSettings}>
+          Settings ⚙️
+        </button>
+      </div>
+    </div>
+  )
+}
