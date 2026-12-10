@@ -10,7 +10,13 @@ interface Props {
   onSubmit: (value: number) => void
 }
 
-const FACES = ['😞', '😔', '😐', '🙂', '😊'] as const
+const FACES: ReadonlyArray<{ face: string; label: string }> = [
+  { face: '😞', label: 'Not sure' },
+  { face: '😔', label: 'A bit unsure' },
+  { face: '😐', label: 'So-so' },
+  { face: '🙂', label: 'Fairly sure' },
+  { face: '😊', label: 'Very sure' },
+]
 
 export function ConfidenceScreen({ title, subtitle, onSubmit }: Props) {
   return (
@@ -27,12 +33,13 @@ export function ConfidenceScreen({ title, subtitle, onSubmit }: Props) {
             key={v}
             type="button"
             className="btn-secondary"
-            style={{ flexDirection: 'column', minWidth: 72, gap: '0.2rem' }}
+            style={{ flexDirection: 'column', minWidth: 96, gap: '0.2rem' }}
             onClick={() => onSubmit(v)}
-            aria-label={`Confidence ${v} of 5`}
+            aria-label={`Confidence ${v} of 5: ${FACES[v - 1].label}`}
           >
-            <span aria-hidden="true" style={{ fontSize: '1.6rem' }}>{FACES[v - 1]}</span>
-            <span>{v}</span>
+            <span aria-hidden="true" style={{ fontSize: '1.6rem' }}>{FACES[v - 1].face}</span>
+            <span style={{ fontWeight: 'bold' }}>{v}</span>
+            <span style={{ fontSize: '0.8rem' }}>{FACES[v - 1].label}</span>
           </button>
         ))}
       </div>

@@ -7,16 +7,28 @@
  * - 语速：CosyVoice2 speed 参数区间 0.25–4.0，App 设置 0.8–1.2
  */
 
-export type VoiceName = 'alex' | 'benjamin' | 'diana'
+export type VoiceName =
+  | 'alex' | 'benjamin' | 'charles' | 'david'
+  | 'anna' | 'bella' | 'claire' | 'diana'
 
+/**
+ * 官方 8 个预置音色（性别与风格按硅基流动文档标注）
+ * 男生：alex 沉稳 / benjamin 低沉 / charles 磁性 / david 欢快
+ * 女生：anna 沉稳 / bella 激情 / claire 温柔 / diana 欢快
+ */
 export const VOICE_OPTIONS: ReadonlyArray<{
   key: VoiceName
   label: string
   description: string
 }> = [
-  { key: 'alex', label: 'Alex', description: 'Friendly female voice' },
-  { key: 'benjamin', label: 'Benjamin', description: 'Calm male voice' },
-  { key: 'diana', label: 'Diana', description: 'Warm female voice' },
+  { key: 'anna', label: 'Anna', description: 'Calm female' },
+  { key: 'claire', label: 'Claire', description: 'Gentle female' },
+  { key: 'diana', label: 'Diana', description: 'Cheerful female' },
+  { key: 'bella', label: 'Bella', description: 'Energetic female' },
+  { key: 'alex', label: 'Alex', description: 'Calm male' },
+  { key: 'benjamin', label: 'Benjamin', description: 'Deep male' },
+  { key: 'charles', label: 'Charles', description: 'Rich male' },
+  { key: 'david', label: 'David', description: 'Cheerful male' },
 ] as const
 
 const MODEL = 'FunAudioLLM/CosyVoice2-0.5B'

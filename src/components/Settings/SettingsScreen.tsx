@@ -123,8 +123,9 @@ export function SettingsScreen({ settings, onChange, onBack }: Props) {
                 className={draft.ttsEngine === 'system' ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => apply({ ttsEngine: 'system' })}
                 aria-pressed={draft.ttsEngine === 'system'}
+                title="Google voice, same as Google Translate"
               >
-                🖥️ Basic (offline)
+                🌐 Google voice
               </button>
             </div>
           </div>

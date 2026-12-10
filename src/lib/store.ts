@@ -56,8 +56,8 @@ export interface Settings {
   ttsEnabled: boolean
   /** TTS 引擎：cosyvoice 高品质（硅基流动）| system 系统语音（离线） */
   ttsEngine: 'cosyvoice' | 'system'
-  /** CosyVoice 音色 */
-  ttsVoice: 'alex' | 'benjamin' | 'diana'
+  /** CosyVoice 音色（8 个官方预置） */
+  ttsVoice: 'alex' | 'benjamin' | 'charles' | 'david' | 'anna' | 'bella' | 'claire' | 'diana'
   /** 语音识别语言：'auto' 多语言（粤语/中英夹杂）| 'en' 纯英文 */
   asrLanguage: 'auto' | 'en'
 }
@@ -90,7 +90,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voiceInputEnabled: true,
   ttsEnabled: true,
   ttsEngine: 'cosyvoice',
-  ttsVoice: 'alex',
+  ttsVoice: 'anna',
   asrLanguage: 'auto',
 }
 
