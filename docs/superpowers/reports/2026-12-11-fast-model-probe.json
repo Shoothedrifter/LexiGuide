@@ -1,0 +1,257 @@
+{
+  "status": "complete",
+  "maxRequests": 8,
+  "networkRequests": 7,
+  "requests": [
+    {
+      "index": 1,
+      "model": "Qwen/Qwen3-8B",
+      "elapsedMs": 1072,
+      "status": 200,
+      "finishReason": "stop",
+      "contentEmpty": false,
+      "reasoningLength": 0,
+      "usage": {
+        "prompt_tokens": 706,
+        "completion_tokens": 15,
+        "total_tokens": 721,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 706
+      }
+    },
+    {
+      "index": 2,
+      "model": "Qwen/Qwen3-8B",
+      "elapsedMs": 1039,
+      "status": 200,
+      "finishReason": "stop",
+      "contentEmpty": false,
+      "reasoningLength": 0,
+      "usage": {
+        "prompt_tokens": 393,
+        "completion_tokens": 13,
+        "total_tokens": 406,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 393
+      }
+    },
+    {
+      "index": 3,
+      "model": "Qwen/Qwen3-8B",
+      "elapsedMs": 1903,
+      "status": 200,
+      "finishReason": "stop",
+      "contentEmpty": false,
+      "reasoningLength": 0,
+      "usage": {
+        "prompt_tokens": 343,
+        "completion_tokens": 43,
+        "total_tokens": 386,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 343
+      }
+    },
+    {
+      "index": 4,
+      "model": "Qwen/Qwen3-8B",
+      "elapsedMs": 967,
+      "status": 200,
+      "finishReason": "stop",
+      "contentEmpty": false,
+      "reasoningLength": 0,
+      "usage": {
+        "prompt_tokens": 718,
+        "completion_tokens": 10,
+        "total_tokens": 728,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 718
+      }
+    },
+    {
+      "index": 5,
+      "model": "Qwen/Qwen3-8B",
+      "elapsedMs": 1682,
+      "status": 200,
+      "finishReason": "stop",
+      "contentEmpty": false,
+      "reasoningLength": 0,
+      "usage": {
+        "prompt_tokens": 413,
+        "completion_tokens": 14,
+        "total_tokens": 427,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 413
+      }
+    },
+    {
+      "index": 6,
+      "model": "Qwen/Qwen3-8B",
+      "elapsedMs": 1680,
+      "status": 200,
+      "finishReason": "stop",
+      "contentEmpty": false,
+      "reasoningLength": 0,
+      "usage": {
+        "prompt_tokens": 363,
+        "completion_tokens": 36,
+        "total_tokens": 399,
+        "prompt_cache_hit_tokens": 0,
+        "prompt_cache_miss_tokens": 363
+      }
+    },
+    {
+      "index": 7,
+      "model": "zai-org/GLM-5.3-Flash",
+      "elapsedMs": 20006,
+      "error": "ModelError"
+    }
+  ],
+  "results": [
+    {
+      "name": "qwen-opening",
+      "elapsedMs": 4019,
+      "source": "fallback",
+      "assessment": "unclear",
+      "guard": {
+        "at": "2026-12-11T08:01:35.192Z",
+        "source": "fallback",
+        "reasons": [
+          "leaks-answer",
+          "one-question",
+          "sentences",
+          "repair-failed"
+        ],
+        "assessment": "unclear",
+        "attempts": 3,
+        "retries": 0,
+        "calls": [
+          {
+            "model": "Qwen/Qwen3-8B",
+            "elapsedMs": 1072.762417,
+            "usage": {
+              "prompt_tokens": 706,
+              "completion_tokens": 15,
+              "total_tokens": 721,
+              "prompt_cache_hit_tokens": 0,
+              "prompt_cache_miss_tokens": 706
+            }
+          },
+          {
+            "model": "Qwen/Qwen3-8B",
+            "elapsedMs": 1038.8758749999997,
+            "usage": {
+              "prompt_tokens": 393,
+              "completion_tokens": 13,
+              "total_tokens": 406,
+              "prompt_cache_hit_tokens": 0,
+              "prompt_cache_miss_tokens": 393
+            }
+          },
+          {
+            "model": "Qwen/Qwen3-8B",
+            "elapsedMs": 1903.5875,
+            "usage": {
+              "prompt_tokens": 343,
+              "completion_tokens": 43,
+              "total_tokens": 386,
+              "prompt_cache_hit_tokens": 0,
+              "prompt_cache_miss_tokens": 343
+            }
+          }
+        ],
+        "loadedSkills": []
+      },
+      "outputCharacters": 36
+    },
+    {
+      "name": "qwen-followup",
+      "elapsedMs": 4331,
+      "source": "fallback",
+      "assessment": "incorrect",
+      "guard": {
+        "at": "2026-12-11T08:01:39.526Z",
+        "source": "fallback",
+        "reasons": [
+          "leaks-answer",
+          "one-question",
+          "sentences",
+          "repair-failed"
+        ],
+        "assessment": "incorrect",
+        "attempts": 3,
+        "retries": 0,
+        "calls": [
+          {
+            "model": "Qwen/Qwen3-8B",
+            "elapsedMs": 967.0212500000007,
+            "usage": {
+              "prompt_tokens": 718,
+              "completion_tokens": 10,
+              "total_tokens": 728,
+              "prompt_cache_hit_tokens": 0,
+              "prompt_cache_miss_tokens": 718
+            }
+          },
+          {
+            "model": "Qwen/Qwen3-8B",
+            "elapsedMs": 1682.316417,
+            "usage": {
+              "prompt_tokens": 413,
+              "completion_tokens": 14,
+              "total_tokens": 427,
+              "prompt_cache_hit_tokens": 0,
+              "prompt_cache_miss_tokens": 413
+            }
+          },
+          {
+            "model": "Qwen/Qwen3-8B",
+            "elapsedMs": 1679.972334,
+            "usage": {
+              "prompt_tokens": 363,
+              "completion_tokens": 36,
+              "total_tokens": 399,
+              "prompt_cache_hit_tokens": 0,
+              "prompt_cache_miss_tokens": 363
+            }
+          }
+        ],
+        "loadedSkills": []
+      },
+      "outputCharacters": 26
+    },
+    {
+      "name": "glm-followup-control",
+      "elapsedMs": 20006,
+      "source": "fallback",
+      "assessment": "unclear",
+      "guard": {
+        "at": "2026-12-11T08:01:59.535Z",
+        "source": "fallback",
+        "reasons": [
+          "model-unavailable"
+        ],
+        "assessment": "unclear",
+        "attempts": 1,
+        "retries": 0,
+        "calls": [],
+        "loadedSkills": []
+      },
+      "outputCharacters": 26
+    }
+  ],
+  "semanticReview": "NOT_REVIEWED",
+  "summary": {
+    "qwenSuccessfulCalls": 6,
+    "qwenCallP50Ms": 1072,
+    "qwenCallP95Ms": 1903,
+    "qwenReasoningDisabledAllCalls": true,
+    "qwenNonemptyAllCalls": true,
+    "qwenPromptTokens": 2936,
+    "qwenCompletionTokens": 131,
+    "qwenTutorSteps": 2,
+    "qwenFallbackSteps": 2,
+    "semanticReview": "NOT_REVIEWED",
+    "defaultModelChangeRecommended": false,
+    "adapterImplementationWorthTesting": true
+  }
+}

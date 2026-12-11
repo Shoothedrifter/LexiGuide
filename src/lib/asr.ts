@@ -7,6 +7,8 @@
  * - 失败时由 useSTT 降级到浏览器 SpeechRecognition
  */
 
+import { clientHeaders } from '../../shared/client-headers.ts'
+
 /** 识别语言：'auto' 多语言（粤语/中英夹杂）| 'en' 纯英文 */
 export type ASRLanguage = 'auto' | 'en'
 
@@ -73,7 +75,7 @@ export async function transcribe(blob: Blob, language: 'en' | 'auto'): Promise<s
   form.append('model', model)
   form.append('file', blob, 'speech.webm')
   if (language === 'en') form.append('language', 'English')
-  const res = await fetch('/api/asr', { method: 'POST', body: form })
+  const res = await fetch('/api/asr', { method: 'POST', headers: clientHeaders(), body: form })
   if (!res.ok) throw new Error(`ASR HTTP ${res.status}`)
   const data = (await res.json()) as { text?: string }
   const text = (data.text ?? '').trim()

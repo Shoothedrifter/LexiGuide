@@ -48,6 +48,7 @@ export function InputBar({
       <textarea
         ref={inputRef}
         rows={2}
+        maxLength={500}
         value={text}
         placeholder={busy ? 'LexiGuide is thinking…' : sttProcessing ? '…' : 'Type your answer…'}
         aria-label="Type your answer"

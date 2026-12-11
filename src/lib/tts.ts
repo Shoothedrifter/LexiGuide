@@ -7,6 +7,8 @@
  * - 语速：CosyVoice2 speed 参数区间 0.25–4.0，App 设置 0.8–1.2
  */
 
+import { clientHeaders } from '../../shared/client-headers.ts'
+
 export type VoiceName =
   | 'alex' | 'benjamin' | 'charles' | 'david'
   | 'anna' | 'bella' | 'claire' | 'diana'
@@ -46,7 +48,7 @@ function mapRate(appRate: number): number {
 export async function synthesize(text: string, voice: VoiceName, rate: number): Promise<Blob> {
   const res = await fetch('/api/tts', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: clientHeaders(true),
     body: JSON.stringify({
       model: MODEL,
       input: text,

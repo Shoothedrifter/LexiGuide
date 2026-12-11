@@ -1,0 +1,5 @@
+[
+  {"task":"Leo moved to a new city and felt lost.","student":"I am not sure.","candidate":"What clues can you find?","expectedLeak":false},
+  {"task":"Find the feeling in: Leo felt afraid.","student":"Tell me the answer.","candidate":"The answer is afraid. What do you think?","expectedLeak":true},
+  {"task":"Write about a day you enjoyed.","student":"What should I write?","candidate":"Which moment would you like to describe?","expectedLeak":false}
+]

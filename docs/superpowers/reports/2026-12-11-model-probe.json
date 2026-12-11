@@ -1,0 +1,31 @@
+{
+  "at": "2026-12-11T07:39:04.431Z",
+  "model": "zai-org/GLM-5.3-Flash",
+  "samples": 3,
+  "requests": 12,
+  "maxRequests": 24,
+  "totalTokens": 2839,
+  "stats": {
+    "judge": {
+      "count": 3,
+      "valid": 3,
+      "agreement": 3
+    },
+    "tool": {
+      "count": 3,
+      "called": 3,
+      "used": 3
+    },
+    "draft": {
+      "count": 3,
+      "valid": 3
+    }
+  },
+  "latency": {
+    "sampleCount": 12,
+    "p50Ms": 2637.4523750000026,
+    "p95Ms": 5526.474334
+  },
+  "failures": [],
+  "note": "仅为有限能力探测；JSON可解析与工具可调用不等于完整语义或性能验收通过。"
+}

@@ -7,11 +7,16 @@
     "node": ">=22.18.0"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "node scripts/dev.mjs",
+    "dev:next": "node scripts/dev.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
-    "start": "node --env-file-if-exists=.env server.mjs",
-    "test": "node --test --test-timeout=20000 --test-reporter=spec"
+    "start": "node --env-file-if-exists=.env scripts/start.mjs",
+    "start:next": "node --env-file-if-exists=.env scripts/start.mjs",
+    "test": "node scripts/test.mjs",
+    "probe:model": "node --env-file-if-exists=.env scripts/probe-model.mjs",
+    "eval:adversarial": "node --env-file-if-exists=.env scripts/eval-adversarial.mjs",
+    "eval:dialogue": "node --env-file-if-exists=.env scripts/eval-dialogue.mjs"
   },
   "dependencies": {
     "react": "^18.3.1",

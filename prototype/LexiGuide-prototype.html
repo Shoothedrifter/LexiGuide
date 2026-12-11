@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>LexiGuide · Reading prototype</title>
+  <style>
+    :root {
+      --page: #faf9f5;
+      --ink: #213044;
+      --muted: #4b5c6c;
+      --paper: #fffefb;
+      --line: #d8dfdf;
+      --blue: #254f71;
+      --blue-dark: #193d5a;
+      --blue-light: #eaf2f8;
+      --green-light: #e9f1e8;
+      --green: #345847;
+      --focus: #0b62a2;
+      font-size: 18px;
+    }
+
+    :root[data-size="large"] { font-size: 21px; }
+    :root[data-tint="blue"] { --page: #e8f2f8; }
+    :root[data-tint="green"] { --page: #e9f1e8; }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      background: var(--page);
+      color: var(--ink);
+      font: 1rem/1.6 Arial, sans-serif;
+      letter-spacing: .022em;
+      word-spacing: .065em;
+    }
+    h1, h2, h3, p, ol, dl, dd, fieldset { margin: 0; }
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { font-size: clamp(1.75rem, 4vw, 2.5rem); }
+    h2 { font-size: 1.3rem; }
+    h3 { font-size: 1.05rem; }
+    button, input, select, textarea { font: inherit; letter-spacing: inherit; }
+    button, summary, select { cursor: pointer; }
+    button, summary, select, textarea { min-height: 44px; }
+    button, select, textarea {
+      color: var(--ink);
+      border: 1px solid #aab8c1;
+      border-radius: .58rem;
+      background: var(--paper);
+    }
+    button {
+      padding: .52rem .88rem;
+      font-weight: 700;
+      line-height: 1.35;
+      text-align: center;
+    }
+    button:hover, summary:hover { background: var(--blue-light); }
+    button:disabled { cursor: default; opacity: .55; }
+    :focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+    textarea {
+      display: block;
+      width: 100%;
+      min-height: 5rem;
+      padding: .65rem .75rem;
+      resize: vertical;
+    }
+    select { padding: .3rem .55rem; width: 100%; }
+    textarea::placeholder { color: #566272; }
+    .primary { background: var(--blue); color: #fff; border-color: var(--blue); }
+    .primary:hover:not(:disabled) { background: var(--blue-dark); }
+    .quiet { background: transparent; border-color: transparent; color: var(--blue); }
+    .small { font-size: .88rem; }
+    .muted { color: var(--muted); }
+    .wrap { width: min(100% - 2.5rem, 61rem); margin-inline: auto; }
+    .stack { display: grid; gap: 1rem; }
+    .tight { display: grid; gap: .55rem; }
+    .actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+
+    .topbar { background: var(--paper); border-bottom: 1px solid var(--line); }
+    .topbar .wrap {
+      min-height: 4.1rem;
+      display: flex;
+      gap: .75rem;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand { display: flex; align-items: center; gap: .65rem; }
+    .brand-name { display: block; font-size: 1.16rem; line-height: 1.2; letter-spacing: 0; }
+    .brand-subtitle { display: block; font-size: .77rem; }
+    .book-mark {
+      width: 2.05rem;
+      height: 2.05rem;
+      border-radius: .55rem;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background: var(--blue);
+      flex: none;
+    }
+    .book-mark::before, .book-mark::after {
+      content: "";
+      width: .5rem;
+      height: .72rem;
+      border: 2px solid var(--paper);
+    }
+    .book-mark::before {
+      transform: skewY(12deg);
+      border-radius: .12rem 0 0 .12rem;
+      margin-right: 1px;
+    }
+    .book-mark::after {
+      transform: skewY(-12deg);
+      border-radius: 0 .12rem .12rem 0;
+    }
+
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: .55rem;
+      padding: 0;
+      margin: 1.45rem 0 1.85rem;
+      list-style-type: none;
+    }
+    .steps li {
+      display: flex;
+      align-items: center;
+      min-height: 47px;
+      gap: .5rem;
+      padding: .4rem .7rem;
+      border-radius: .52rem;
+      border: 1px solid var(--line);
+      color: var(--muted);
+      font-size: .87rem;
+    }
+    .steps [aria-current] {
+      color: var(--blue-dark);
+      background: var(--blue-light);
+      border-color: #9cb6ca;
+      font-weight: 700;
+    }
+    .steps .complete { color: var(--green); background: var(--green-light); }
+    .step-number {
+      display: grid;
+      place-items: center;
+      flex: 0 0 1.4rem;
+      height: 1.4rem;
+      border-radius: 50%;
+      background: var(--paper);
+      font-size: .77rem;
+      font-weight: 700;
+    }
+    .two-columns {
+      display: grid;
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      align-items: start;
+      gap: 1rem;
+    }
+    .card {
+      min-width: 0;
+      padding: clamp(1rem, 3vw, 1.7rem);
+      border: 1px solid var(--line);
+      border-radius: 1rem;
+      background: var(--paper);
+    }
+    .intro-aside { background: var(--green-light); border-color: #d1ded1; }
+    .section-label { color: var(--green); font-size: .84rem; font-weight: 700; }
+    .story-text { max-width: 42ch; display: grid; gap: .75rem; }
+    .headline, .story-heading {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .55rem 1rem;
+    }
+    .single { width: min(100%, 42rem); }
+    .goal-note {
+      padding: .65rem .85rem;
+      background: var(--blue-light);
+      border-inline-start: 3px solid #87a8bf;
+      border-radius: .3rem;
+      overflow-wrap: anywhere;
+    }
+    fieldset { min-width: 0; padding: 0; border: 0; }
+    legend, .field-label { padding: 0; font-weight: 700; }
+    legend { margin-bottom: .55rem; }
+    .option {
+      display: flex;
+      align-items: start;
+      gap: .6rem;
+      min-height: 49px;
+      padding: .56rem .72rem;
+      border: 1px solid #aab8c1;
+      border-radius: .55rem;
+      cursor: pointer;
+    }
+    .option:has(input:checked) { background: var(--blue-light); border-color: var(--blue); }
+    .option input, input[type="checkbox"] {
+      accent-color: var(--blue);
+      inline-size: 1.05rem;
+      block-size: 1.05rem;
+      margin: .23rem 0 0;
+      flex: none;
+    }
+    .rating-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: .55rem;
+    }
+    .rating-grid button {
+      display: grid;
+      justify-items: center;
+      align-content: start;
+      gap: .3rem;
+      padding: .62rem .38rem;
+      font-size: .86rem;
+    }
+    .rating-grid strong { font-size: 1.2rem; color: var(--blue); }
+    .question-box {
+      padding: .75rem .9rem;
+      border-radius: .65rem;
+      background: var(--blue-light);
+    }
+    .question-box p { font-size: 1.12rem; font-weight: 700; overflow-wrap: anywhere; }
+    .question-box button { border-color: #aac1d2; }
+    .conversation { border-top: 1px solid var(--line); }
+    summary { display: list-item; padding: .5rem .15rem; font-weight: 700; color: var(--blue); }
+    .conversation ol { padding-inline-start: 1.3rem; overflow-wrap: anywhere; }
+    .conversation li { margin-block: .4rem; }
+    .status:empty { display: none; }
+    .status { margin-top: .5rem; font-size: .88rem; color: var(--blue-dark); }
+    .reflection-list > div { padding: .6rem 0; border-bottom: 1px solid var(--line); }
+    .reflection-list dd { color: var(--muted); overflow-wrap: anywhere; margin-top: .2rem; }
+    .comparison {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: .6rem;
+    }
+    .comparison div { background: var(--green-light); border-radius: .6rem; padding: .65rem .8rem; }
+    .comparison dd { font-weight: 700; }
+    footer { margin-block: 1.3rem 1.8rem; }
+    dialog {
+      width: min(100% - 1.5rem, 25rem);
+      max-height: 90dvh;
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: .85rem;
+      background: var(--paper);
+      color: var(--ink);
+      padding: 1.15rem;
+    }
+    dialog::backdrop { background: #1b2d4470; }
+
+    @media (max-width: 48rem) {
+      .two-columns { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 29rem) {
+      .wrap { width: calc(100% - 1.3rem); }
+      .steps { gap: .28rem; margin-block: 1rem; }
+      .steps li { padding-inline: .35rem; gap: .22rem; }
+      .step-number { flex-basis: 1.05rem; height: 1.05rem; }
+      .rating-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap">
+      <div class="brand">
+        <span class="book-mark" aria-hidden="true"></span>
+        <div>
+          <strong class="brand-name">LexiGuide</strong>
+          <span class="brand-subtitle muted">Reading prototype</span>
+        </div>
+      </div>
+      <button id="show-settings" class="small" type="button">Reading settings</button>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <ol class="steps" aria-label="Session steps">
+      <li aria-current="step"><span class="step-number" aria-hidden="true">1</span>Plan</li>
+      <li><span class="step-number" aria-hidden="true">2</span>Practise</li>
+      <li><span class="step-number" aria-hidden="true">3</span>Reflect</li>
+    </ol>
+    <div id="screen"></div>
+    <p id="audio-status" class="status" role="status"></p>
+    <footer class="muted small">Tutor questions follow a script. Reloading clears your session.</footer>
+  </main>
+
+  <dialog id="settings" aria-labelledby="settings-title">
+    <form method="dialog" class="stack">
+      <h2 id="settings-title">Reading settings</h2>
+      <label class="tight" for="text-size"><span class="field-label">Text size</span>
+        <select id="text-size">
+          <option value="regular">Standard</option>
+          <option value="large">Large</option>
+        </select>
+      </label>
+      <label class="tight" for="page-tint"><span class="field-label">Page colour</span>
+        <select id="page-tint">
+          <option value="cream">Warm white</option>
+          <option value="blue">Soft blue</option>
+          <option value="green">Soft green</option>
+        </select>
+      </label>
+      <label class="option"><input type="checkbox" id="auto-audio" checked>Read tutor questions aloud</label>
+      <div><button class="primary">Done</button></div>
+    </form>
+  </dialog>
+
+  <template id="plan">
+    <div class="two-columns">
+      <section class="card stack" aria-labelledby="page-title">
+        <h1 id="page-title" tabindex="-1">Set a reading goal</h1>
+        <p>Pick one thing to work on as you read a short story.</p>
+        <form class="stack" id="goal-form">
+          <fieldset>
+            <legend>Your goal</legend>
+            <div class="tight">
+              <label class="option"><input type="radio" name="goal" value="main" checked>Find the main idea</label>
+              <label class="option"><input type="radio" name="goal" value="feelings">Notice how Leo’s feelings change</label>
+              <label class="option"><input type="radio" name="goal" value="clue">Find a clue in the story</label>
+            </div>
+          </fieldset>
+          <div><button class="primary">Continue</button></div>
+        </form>
+      </section>
+      <aside class="card intro-aside stack" aria-labelledby="preview-title">
+        <div class="tight">
+          <p class="section-label">Today’s story</p>
+          <h2 id="preview-title">A New City</h2>
+        </div>
+        <p>Leo moves to a new city. One day, he finds a small park near his school.</p>
+        <p>You can listen to the story or read it at your own pace.</p>
+      </aside>
+    </div>
+  </template>
+
+  <template id="confidence">
+    <section class="card single stack" aria-labelledby="page-title">
+      <h1 id="page-title" tabindex="-1"></h1>
+      <p class="goal-note"><strong>My goal</strong> <span data-goal></span></p>
+      <fieldset>
+        <legend>Pick how sure you feel.</legend>
+        <div class="rating-grid"></div>
+      </fieldset>
+      <div><button id="back-plan" type="button" class="quiet" hidden>Back to goal</button></div>
+    </section>
+  </template>
+
+  <template id="practice">
+    <section class="stack" aria-labelledby="page-title">
+      <div class="tight">
+        <h1 id="page-title" tabindex="-1">Let’s read together</h1>
+        <p class="goal-note"><strong>My goal</strong> <span data-goal></span></p>
+      </div>
+      <div class="two-columns">
+        <article class="card stack" aria-labelledby="story-title">
+          <div class="story-heading">
+            <h2 id="story-title">A New City</h2>
+            <button id="listen-story" type="button" class="small">Listen to story</button>
+          </div>
+          <div class="story-text" id="story-text">
+            <p>Leo moved to a new city last month. At first, he felt lost. The streets were big. The people walked fast.</p>
+            <p>One day, Leo found a small park near his school. He sat on a bench and watched the birds.</p>
+            <p>An old man sat next to him. “New here?” the man asked. “Yes,” said Leo. “It is hard to make friends.”</p>
+            <p>The man smiled. “The park is a good place to start.” Now Leo goes to the park every day. He is not afraid anymore.</p>
+          </div>
+        </article>
+        <section class="card stack" aria-labelledby="tutor-title">
+          <div class="headline">
+            <h2 id="tutor-title">LexiGuide</h2>
+            <span class="small muted" id="guide-level" hidden>Guided practice</span>
+          </div>
+          <div class="question-box tight">
+            <p id="tutor-question" aria-live="polite"></p>
+            <div><button id="listen-question" type="button" class="small">Replay question</button></div>
+          </div>
+          <form class="tight" id="reply-form">
+            <label for="reply" class="field-label">Your reply</label>
+            <textarea id="reply" rows="2" maxlength="400" placeholder="A few words are enough."></textarea>
+            <div class="actions">
+              <button id="send-reply" class="primary" disabled>Send reply</button>
+              <button id="help" type="button">I don’t understand</button>
+            </div>
+          </form>
+          <details class="conversation" id="conversation" hidden>
+            <summary>Earlier turns</summary>
+            <ol id="turns"></ol>
+          </details>
+          <div><button id="end-practice" type="button" class="quiet">End practice and reflect</button></div>
+        </section>
+      </div>
+    </section>
+  </template>
+
+  <template id="reflection">
+    <section class="card single stack" aria-labelledby="page-title">
+      <div class="tight">
+        <p id="reflection-step" class="section-label"></p>
+        <h1 id="page-title" tabindex="-1"></h1>
+      </div>
+      <form class="stack" id="reflection-form">
+        <div class="tight">
+          <label for="reflection-answer" class="field-label">Your reflection</label>
+          <textarea id="reflection-answer" rows="3" maxlength="500" placeholder="Write a few words or a sentence."></textarea>
+        </div>
+        <div class="actions">
+          <button id="save-reflection" class="primary" disabled>Continue</button>
+          <button id="skip-reflection" type="button" class="quiet">Skip this question</button>
+        </div>
+      </form>
+    </section>
+  </template>
+
+  <template id="summary">
+    <section class="card single stack" aria-labelledby="page-title">
+      <h1 id="page-title" tabindex="-1">Your session recap</h1>
+      <p class="goal-note"><strong>My goal</strong> <span data-goal></span></p>
+      <h2>How sure you felt</h2>
+      <dl class="comparison">
+        <div><dt>Before practice</dt><dd id="before-score"></dd></div>
+        <div><dt>After practice</dt><dd id="after-score"></dd></div>
+      </dl>
+      <h2>Your reflections</h2>
+      <dl id="reflection-summary" class="reflection-list"></dl>
+      <div><button id="restart" class="primary" type="button">Start a new session</button></div>
+    </section>
+  </template>
+
+  <script>
+    const goals = {
+      main: {
+        label: 'Find the main idea',
+        questions: [
+          'What is this story mostly about?',
+          'What changes for Leo by the end?',
+          'Which part of the story helped you decide?',
+          'How would you describe this story in one sentence?'
+        ],
+        hints: [
+          'Where does Leo go after feeling lost?',
+          'Who does Leo meet in the park?',
+          'How does Leo feel in the last sentence?'
+        ]
+      },
+      feelings: {
+        label: 'Notice how Leo’s feelings change',
+        questions: [
+          'How does Leo feel at the start?',
+          'How does Leo feel at the end?',
+          'What might have helped Leo feel different?',
+          'Which words in the story show that change?'
+        ],
+        hints: [
+          'What feeling word comes after “At first”?',
+          'What feeling word appears in the last sentence?',
+          'Who talks to Leo on the bench?'
+        ]
+      },
+      clue: {
+        label: 'Find a clue in the story',
+        questions: [
+          'Which words show that Leo feels lost?',
+          'Which words show what Leo finds hard?',
+          'Which sentence shows that Leo feels better?',
+          'How does your clue help you understand Leo?'
+        ],
+        hints: [
+          'Can you find the sentence beginning “At first”?',
+          'What does Leo tell the man is hard?',
+          'What do you notice in the last sentence?'
+        ]
+      }
+    };
+    const reflectionQuestions = [
+      'What worked well for you today?',
+      'What was difficult?',
+      'What will you try differently next time?'
+    ];
+    const confidenceLabels = [
+      'Not sure', 'A bit unsure', 'Somewhat sure', 'Fairly sure', 'Very sure'
+    ];
+    const find = (selector) => document.querySelector(selector);
+    const screen = find('#screen');
+    const steps = [...document.querySelectorAll('.steps li')];
+    const audioStatus = find('#audio-status');
+    const settings = find('#settings');
+    const autoAudio = find('#auto-audio');
+    const browserSpeech = 'speechSynthesis' in window && 'SpeechSynthesisUtterance' in window;
+    let session = newSession();
+    let speakingButton = null;
+    let currentSpeech = null;
+
+    function newSession() {
+      return {
+        goal: 'main', before: 0, after: 0, question: '', replies: 0, hints: 0,
+        reflections: []
+      };
+    }
+
+    function display(template, stage, focusTitle = true) {
+      stopSpeech();
+      audioStatus.textContent = '';
+      screen.replaceChildren(find('#' + template).content.cloneNode(true));
+      steps.forEach((step, index) => {
+        step.classList.toggle('complete', index < stage || template === 'summary');
+        if (index === stage && template !== 'summary') {
+          step.setAttribute('aria-current', 'step');
+        } else {
+          step.removeAttribute('aria-current');
+        }
+      });
+      const goalPreview = find('[data-goal]');
+      if (goalPreview) goalPreview.textContent = goals[session.goal].label;
+      if (focusTitle) find('#page-title').focus();
+    }
+
+    function showPlan(focusTitle) {
+      display('plan', 0, focusTitle);
+      const goalForm = find('#goal-form');
+      goalForm.elements.goal.value = session.goal;
+      goalForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        session.goal = goalForm.elements.goal.value;
+        showConfidence(false);
+      });
+    }
+
+    function showConfidence(afterPractice) {
+      display('confidence', afterPractice ? 2 : 0, false);
+      const title = find('#page-title');
+      title.textContent = afterPractice
+        ? 'How sure do you feel now?'
+        : 'How sure do you feel about this goal?';
+      const grid = find('.rating-grid');
+      confidenceLabels.forEach((label, index) => {
+        const score = index + 1;
+        const button = document.createElement('button');
+        button.type = 'button';
+        const number = document.createElement('strong');
+        number.textContent = score;
+        button.append(number, label);
+        button.setAttribute('aria-label', score + ' out of 5, ' + label);
+        button.addEventListener('click', () => {
+          if (afterPractice) {
+            session.after = score;
+            showRecap();
+          } else {
+            session.before = score;
+            showPractice();
+          }
+        });
+        grid.append(button);
+      });
+      const back = find('#back-plan');
+      back.hidden = afterPractice;
+      back.addEventListener('click', () => showPlan());
+      title.focus();
+    }
+
+    function stopSpeech() {
+      if (!currentSpeech) return;
+      currentSpeech = null;
+      window.speechSynthesis.cancel();
+      if (speakingButton) {
+        speakingButton.textContent = speakingButton.dataset.label;
+        speakingButton = null;
+      }
+    }
+
+    function speak(value, button, manual = true) {
+      if (manual && currentSpeech && button === speakingButton) {
+        stopSpeech();
+        return;
+      }
+      stopSpeech();
+      audioStatus.textContent = '';
+      if (!browserSpeech) {
+        if (manual) audioStatus.textContent = 'Read-aloud is unavailable in this browser.';
+        return;
+      }
+      const speech = new SpeechSynthesisUtterance(value);
+      speech.lang = 'en-GB';
+      speech.rate = 0.86;
+      const voices = window.speechSynthesis.getVoices().filter((voice) =>
+        voice.localService && voice.lang.toLowerCase().startsWith('en')
+      );
+      if (voices.length) {
+        speech.voice = voices.find((voice) => voice.lang === 'en-GB') || voices[0];
+        speech.lang = speech.voice.lang;
+      }
+      currentSpeech = speech;
+      speakingButton = button;
+      if (button) {
+        button.dataset.label = button.textContent;
+        button.textContent = 'Stop audio';
+      }
+      function finish() {
+        if (currentSpeech !== speech) return;
+        currentSpeech = null;
+        if (button) button.textContent = button.dataset.label;
+        speakingButton = null;
+      }
+      speech.onend = finish;
+      speech.onerror = (event) => {
+        if (currentSpeech !== speech) return;
+        finish();
+        if (manual && event.error !== 'canceled' && event.error !== 'interrupted') {
+          audioStatus.textContent = 'Audio could not play. You can keep reading on screen.';
+        }
+      };
+      window.speechSynthesis.speak(speech);
+    }
+
+    function showPractice() {
+      display('practice', 1);
+      const reply = find('#reply');
+      const replyForm = find('#reply-form');
+      const send = find('#send-reply');
+      const storyButton = find('#listen-story');
+      const questionButton = find('#listen-question');
+      const story = [...find('#story-text').children].map((paragraph) => paragraph.textContent).join(' ');
+      storyButton.addEventListener('click', () => speak('A New City. ' + story, storyButton));
+      questionButton.addEventListener('click', () => speak(session.question, questionButton));
+      reply.addEventListener('input', () => { send.disabled = !reply.value.trim(); });
+      replyForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const answer = reply.value.trim();
+        if (!answer) return;
+        reply.value = '';
+        send.disabled = true;
+        advanceTutor(answer, /\b(?:don['’]t (?:know|understand)|no idea|not sure)\b/i.test(answer));
+        reply.focus();
+      });
+      find('#help').addEventListener('click', () => advanceTutor('I don’t understand', true));
+      find('#end-practice').addEventListener('click', showReflection);
+      ask(goals[session.goal].questions[0]);
+    }
+
+    function ask(question) {
+      session.question = question;
+      find('#tutor-question').textContent = question;
+      if (autoAudio.checked) speak(question, find('#listen-question'), false);
+    }
+
+    function advanceTutor(answer, needsHelp) {
+      const goal = goals[session.goal];
+      const item = document.createElement('li');
+      const question = document.createElement('p');
+      const reply = document.createElement('p');
+      question.textContent = 'LexiGuide: ' + session.question;
+      reply.textContent = 'You: ' + answer;
+      item.append(question, reply);
+      find('#turns').append(item);
+      find('#conversation').hidden = false;
+
+      if (needsHelp) {
+        const hint = goal.hints[session.hints % goal.hints.length];
+        session.hints += 1;
+        find('#guide-level').hidden = false;
+        ask(hint);
+        return;
+      }
+
+      find('#guide-level').hidden = true;
+      session.replies += 1;
+      const next = 1 + (session.replies - 1) % (goal.questions.length - 1);
+      ask(goal.questions[next]);
+    }
+
+    function showReflection() {
+      const index = session.reflections.length;
+      if (index === reflectionQuestions.length) {
+        showConfidence(true);
+        return;
+      }
+      display('reflection', 2, false);
+      find('#reflection-step').textContent = 'Reflection ' + (index + 1) + ' of ' + reflectionQuestions.length;
+      const title = find('#page-title');
+      title.textContent = reflectionQuestions[index];
+      const answer = find('#reflection-answer');
+      const continueButton = find('#save-reflection');
+      answer.addEventListener('input', () => { continueButton.disabled = !answer.value.trim(); });
+      find('#reflection-form').addEventListener('submit', (event) => {
+        event.preventDefault();
+        if (answer.value.trim()) saveReflection(answer.value.trim());
+      });
+      find('#skip-reflection').addEventListener('click', () => saveReflection(''));
+      title.focus();
+    }
+
+    function saveReflection(answer) {
+      session.reflections.push(answer);
+      showReflection();
+    }
+
+    function showRecap() {
+      display('summary', 2);
+      find('#before-score').textContent = session.before + ' / 5 · ' + confidenceLabels[session.before - 1];
+      find('#after-score').textContent = session.after + ' / 5 · ' + confidenceLabels[session.after - 1];
+      const summary = find('#reflection-summary');
+      session.reflections.forEach((answer, index) => {
+        const row = document.createElement('div');
+        const prompt = document.createElement('dt');
+        const note = document.createElement('dd');
+        prompt.textContent = reflectionQuestions[index];
+        note.textContent = answer || 'Skipped';
+        row.append(prompt, note);
+        summary.append(row);
+      });
+      find('#restart').addEventListener('click', () => {
+        session = newSession();
+        showPlan();
+      });
+    }
+
+    find('#show-settings').addEventListener('click', () => settings.showModal());
+    find('#text-size').addEventListener('change', (event) => {
+      document.documentElement.dataset.size = event.target.value;
+    });
+    find('#page-tint').addEventListener('change', (event) => {
+      document.documentElement.dataset.tint = event.target.value;
+    });
+    autoAudio.addEventListener('change', () => {
+      if (!autoAudio.checked) stopSpeech();
+    });
+    showPlan(false);
+  </script>
+</body>
+</html>

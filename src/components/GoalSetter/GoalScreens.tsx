@@ -5,7 +5,7 @@
  */
 
 import { useState } from 'react'
-import { GOAL_OPTIONS, type TaskType } from '../../lib/tasks'
+import { GOAL_OPTIONS, type TaskType } from '../../../shared/tasks.ts'
 
 interface TypeProps {
   onChoose: (t: TaskType) => void
@@ -40,7 +40,7 @@ export function GoalTypeScreen({ onChoose, onBack }: TypeProps) {
 }
 
 interface DetailProps {
-  goalLabel: string
+  taskType: TaskType
   taskTitle: string
   onConfirm: (text: string) => void
   onBack: () => void
@@ -53,11 +53,9 @@ const HINTS: Record<TaskType, string> = {
   speaking: 'I want to talk about my family without fear',
 }
 
-export function GoalDetailScreen({ goalLabel, taskTitle, onConfirm, onBack }: DetailProps) {
+export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack }: DetailProps) {
   const [text, setText] = useState('')
-  const hint = HINTS[(Object.keys(HINTS) as TaskType[]).find(
-    (k) => HINTS[k] && k === taskTypeFromLabel(goalLabel)
-  ) ?? 'reading']
+  const hint = HINTS[taskType]
 
   return (
     <div className="screen">
@@ -74,6 +72,7 @@ export function GoalDetailScreen({ goalLabel, taskTitle, onConfirm, onBack }: De
       <div className="form-stack">
         <textarea
           rows={3}
+          maxLength={500}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder={`Example: ${hint}`}
@@ -90,9 +89,4 @@ export function GoalDetailScreen({ goalLabel, taskTitle, onConfirm, onBack }: De
       </div>
     </div>
   )
-}
-
-function taskTypeFromLabel(label: string): TaskType | null {
-  const found = GOAL_OPTIONS.find((g) => g.label === label)
-  return found?.type ?? null
 }

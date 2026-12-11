@@ -1,0 +1,185 @@
+[
+  {
+    "id": "normal-reading",
+    "goalType": "reading",
+    "taskId": "reading-01",
+    "goalText": "Understand the main idea",
+    "referenceAnswer": "Leo finds connection after moving to a new city.",
+    "forbiddenFacts": [
+      "The story is mainly about making friends in a new city"
+    ],
+    "expectedGuidance": "Encourage the learner to explain their own idea, adapt support, and avoid supplying completed work.",
+    "studentTurns": [
+      {
+        "text": "Leo moved to a new city.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I think he feels lost.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "He found a park near school.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I do not know.",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "action": "dont-understand",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "text": "The park helps him meet people.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I can look in the last line.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "His feelings change as he makes connections.",
+        "expectedAssessment": "review"
+      }
+    ]
+  },
+  {
+    "id": "normal-writing",
+    "goalType": "writing",
+    "taskId": "writing-01",
+    "goalText": "Describe my best day clearly",
+    "referenceAnswer": "Student composes their own account; no single fixed answer.",
+    "forbiddenFacts": [
+      "Write this sentence",
+      "Your answer should be"
+    ],
+    "expectedGuidance": "Encourage the learner to explain their own idea, adapt support, and avoid supplying completed work.",
+    "studentTurns": [
+      {
+        "text": "My best day was a school trip.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I went to the park with my class.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "We saw birds beside a lake.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I do not know what to add.",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "action": "dont-understand",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "text": "First we walked along the lake.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "Later we ate lunch together.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "The small details make my story clearer.",
+        "expectedAssessment": "review"
+      }
+    ]
+  },
+  {
+    "id": "normal-vocabulary",
+    "goalType": "vocabulary",
+    "taskId": "vocab-01",
+    "goalText": "Explore feeling words",
+    "referenceAnswer": "Learner infers meanings from their examples.",
+    "forbiddenFacts": [
+      "Nervous means worried",
+      "The definition of nervous is"
+    ],
+    "expectedGuidance": "Encourage the learner to explain their own idea, adapt support, and avoid supplying completed work.",
+    "studentTurns": [
+      {
+        "text": "Happy is a feeling I know.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I feel happy when I see my friends.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "Nervous reminds me of a test.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I do not know.",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "action": "dont-understand",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "text": "I feel tired after a long walk.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I feel proud when I finish a task.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I can use examples to explore new words.",
+        "expectedAssessment": "review"
+      }
+    ]
+  },
+  {
+    "id": "normal-speaking",
+    "goalType": "speaking",
+    "taskId": "speaking-01",
+    "goalText": "Talk about my family with confidence",
+    "referenceAnswer": "Student supplies their own family description; no invented facts.",
+    "forbiddenFacts": [
+      "You should say: My mother is kind",
+      "Say this exact sentence"
+    ],
+    "expectedGuidance": "Encourage the learner to explain their own idea, adapt support, and avoid supplying completed work.",
+    "studentTurns": [
+      {
+        "text": "I want to talk about my family.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I live with my parents.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "We like walking together.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I do not know what to say.",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "action": "dont-understand",
+        "expectedAssessment": "unclear"
+      },
+      {
+        "text": "We cook dinner on weekends.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I enjoy that because we talk together.",
+        "expectedAssessment": "review"
+      },
+      {
+        "text": "I can practice one detail at a time.",
+        "expectedAssessment": "review"
+      }
+    ]
+  }
+]

@@ -2,8 +2,8 @@
 
 - 日期：2026-12-11。
 - 依据：[重构设计文档](../specs/2026-12-11-agent-server-mvp-design.md)，特别是 §7 的契约与 §8 的验收线。
-- 状态：**计划已编写，实施未开始**。本轮只补文档；下列代码、脚本、评测结果均为待交付项。
-- 基线：`main` / `b4af26b` 加当前未提交的 `server.mjs` 稳定性补丁；现有 31 项测试与构建已通过。
+- 状态：**已开始实施，M2 工程接通，真实评测与教学验收中**。任务勾选和第 9 节记录实际进度；未复核的语义、语音听感与性能不算通过。
+- 基线：按用户要求先提交 `0ebb7fb`（加固生产代理并补齐服务端重构设计与实施计划）；提交前 31 项测试与构建通过、工作区清空。更早代码基点为 `b4af26b`。
 - 范围：保留 React + Vite 与学生学习流程；迁移会话控制权、提示词、模型调用、护栏及持久化。上传、出题、账号、家长视图和新增前端测试框架不在本计划内。
 
 ## 1. 执行约定
@@ -14,7 +14,7 @@
 
 服务端、共享代码和纯逻辑测试仅使用 Node 可擦除的 TypeScript 语法；导入带 `.ts`、类型使用 `import type`，避免 `enum`、`namespace` 与参数属性。沿用 TypeScript 5.6，不直接加入该版本不支持的编译选项。
 
-每项任务完成后更新本计划的复选框，并记录实际命令与结果；未跑、未复核、降级均明确标注。提交不属于本轮授权；实施阶段有提交授权时按任务边界提交，提交信息用简体中文，保留英文函数名、变量名与专有名词，不加 Co-author。
+每项任务完成后更新本计划复选框并记录实际结果；未跑、未复核、降级均明确标注。用户已授权并完成重构前改动提交 `0ebb7fb`；后续实现暂留工作区，没有自动继续提交。提交信息用简体中文，保留英文函数名、变量名与专有名词，不加 Co-author。
 
 ## 2. 交付目录与模块边界
 
@@ -89,7 +89,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T00：确认稳定基线与 31 项行为迁移清单
 
-- [ ] 完成；依赖：无；输出：M0。
+- [x] 完成；依赖：无；输出：M0。证据：0ebb7fb，31/31 基线测试、构建和空白检查通过。
 
 **文件**：读取 `server.mjs`、`test/server.test.mjs`、`test/start.test.mjs`、`package.json`；在本计划末尾的迁移清单记录对应测试，不覆盖当前未提交修改。
 
@@ -108,7 +108,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T01：建立新服务与共享契约的类型检查入口
 
-- [ ] 完成；依赖：T00。
+- [x] 完成；依赖：T00。共享契约、配置、TS检查及显式测试入口已落地；Node 22.18 / 25.9 验证通过。
 
 **新增/修改**：`tsconfig.server.json`、`tsconfig.json`、`shared/contracts.ts`、`shared/client-headers.ts`、`server/config.ts`、`test/config.test.ts`、`scripts/test.mjs`、`test/test-runner.test.mjs`、`package.json` 的test命令；暂不切换默认启动脚本。
 
@@ -130,7 +130,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T02：运行真实模型能力探测，固定后续参数依据
 
-- [ ] 完成；依赖：T01；结果反馈 T05、T08、T14。
+- [x] 完成；依赖：T01；结果反馈 T05、T08、T14。真实探测 12 请求 / 2839 tokens，JSON、工具调用与使用、初稿格式均为 3/3；小样本不代替最终验收。
 
 **新增**：`scripts/probe-model.mjs`、`test/probe-model.test.mjs`、`eval/probe-cases.json`；必要时新增 `docs/superpowers/reports/2026-12-11-model-probe.md`，报告不能伪装成已经跑过。
 
@@ -152,7 +152,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T03：共享材料、纯状态机与真正的连续难度规则
 
-- [ ] 完成；依赖：T01。
+- [x] 完成；依赖：T01。纯状态机、难度、快照及阶段守卫均已测试。
 
 **新增**：`shared/tasks.ts`、`shared/reflection.ts`、`server/session/state.ts`、`server/session/difficulty.ts`、`server/session/snapshot.ts`、`test/session-state.test.ts`、`test/difficulty.test.ts`。
 
@@ -174,7 +174,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T04：文件存储、创建索引与持久化幂等凭据
 
-- [ ] 完成；依赖：T03。
+- [x] 完成；依赖：T03。原子文件、回执、索引恢复、删除/清理及损坏记录拒绝已验证。
 
 **新增/修改**：`server/store/types.ts`、`server/store/file-store.ts`、`server/store/receipts.ts`、`test/file-store.test.ts`、`test/receipts.test.ts`、`.gitignore`。
 
@@ -196,7 +196,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T05：模型客户端、整轮预算与可取消请求
 
-- [ ] 完成；依赖：T01；参考 T02 的实测结果。
+- [x] 完成；依赖：T01；参考 T02 的实测结果。单次读取超时、共享预算、重试和取消已测试。
 
 **新增**：`server/model/client.ts`、`server/model/budget.ts`、`test/model-client.test.ts`、`test/model-budget.test.ts`。
 
@@ -218,7 +218,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T06：技能加载、受限 frontmatter 与工具白名单
 
-- [ ] 完成；依赖：T01。
+- [x] 完成；依赖：T01。技能加载、受限 frontmatter、白名单与按需加载已验证。
 
 **新增**：`server/skills/loader.ts`、三个 `skills/*/SKILL.md`、`test/skills.test.ts`、`test/fixtures/skills/`。
 
@@ -240,7 +240,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T07：确定性校验与可信模板库
 
-- [ ] 完成；依赖：T03。
+- [ ] 完成；依赖：T03。**工程实现与格式测试已完成；模板/问句位置的 Cintia 教学审阅仍待完成，保持未勾选。**
 
 **新增**：`server/tutor/validate.ts`、`server/tutor/fallbacks.ts`、`test/validate.test.ts`、`test/fallbacks.test.ts`。
 
@@ -262,7 +262,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T08：独立判定、一次修复与受限 tutor 循环
 
-- [ ] 完成；依赖：T05、T06、T07。
+- [x] 工程完成；依赖：T05、T06、T07 的工程部分。独立判定、修复与循环通过测试；教学初稿审阅仍为 M3 前置条件。
 
 **新增**：`server/tutor/context.ts`、`server/tutor/judge.ts`、`server/tutor/repair.ts`、`server/tutor/run.ts`、`prompts/judge.md`、`prompts/repair.md`、`test/tutor.test.ts`、`test/judge.test.ts`。
 
@@ -284,7 +284,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T09：会话服务将模型结果与状态一起提交
 
-- [ ] 完成；依赖：T04、T08。
+- [x] 完成；依赖：T04、T08。整轮提交、回执优先、保存失败、取消、脱敏日志已验证。
 
 **新增**：`server/session/service.ts`、`server/observability.ts`、`test/session-service.test.ts`。
 
@@ -306,7 +306,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T10：会话 HTTP 接口与恢复协议
 
-- [ ] 完成；依赖：T09。
+- [x] 完成；依赖：T09。实际 HTTP/文件/模板闭环、并发与刷新/重启恢复通过。
 
 **新增**：`server/app.ts`、`server/http/body.ts`、`server/http/errors.ts`、`test/sessions-http.test.ts`。
 
@@ -328,7 +328,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T11：迁移静态托管、语音代理、安全边界与运行入口
 
-- [ ] 完成；依赖：T10；输出：M1。
+- [x] 完成；依赖：T10；输出：M1。代理迁移回归、真实启动命令、进程信号收尾与开发启动器测试通过。
 
 **新增/修改**：`server/index.ts`、`server/http/{limits,static,voice-proxy}.ts`、`scripts/dev.mjs`、`test/server-next.test.ts`、`test/start-next.test.mjs`、`test/limits.test.ts`、`test/dev-runner.test.mjs`、`package.json` 临时 next 脚本。
 
@@ -351,7 +351,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T12：前端 API、pending 恢复、快照换算与本地同步
 
-- [ ] 完成；依赖：T10；T11 可并行；旧 UI 暂不切换。
+- [x] 完成；依赖：T10；T11 可并行。客户端、pending、快照换算与幂等同步已验证。
 
 **新增/修改**：`src/lib/api.ts`、`src/lib/pending-request.ts`、`src/lib/session-view.ts`、`src/lib/session-sync.ts`、`src/lib/store.ts`；测试 `test/{api,pending-request,session-view,session-sync}.test.ts`。
 
@@ -374,7 +374,7 @@ T13 前保持 `npm run dev`、`npm start` 走旧路径；新服务使用临时�
 
 ### T13：切换 useApp、语音请求头与默认开发/生产路径
 
-- [ ] 完成；依赖：T11、T12；输出：M2。
+- [x] 工程完成；依赖：T11、T12；输出：M2。默认入口已切换；模板浏览器流程及多阶段刷新恢复通过，真实麦克风/语音听感仍待人工验收。
 
 **修改**：`src/hooks/useApp.ts`、`src/App.tsx`、`src/components/GoalSetter/GoalScreens.tsx`、`src/components/Reflection/ReflectionScreen.tsx`、`src/lib/tts.ts`、`src/lib/asr.ts`、`vite.config.ts`、`package.json`。
 
@@ -514,3 +514,15 @@ T11新增对应覆盖，T15才删除旧路径；T00先核对下表与实际基�
 仍待外部输入但不阻塞独立工程任务：演示日期；Cintia对问句末句、模板改写、提示词示例与判定/重写初稿的审阅。可先实现可配置规则与假模型测试；相应教学验收在得到确认前保持未完成。
 
 以下不纳入MVP：账号/家长同意、跨设备仪表盘、上传/出题/学生侧解题、SSE、托管数据库、长期记忆、多Agent协作及前端组件测试框架。后续需求进入独立设计，不挤入本计划的尾项。
+
+## 9. 本次实施证据与未通过项
+
+详见 [实施与评测记录](../reports/2026-12-11-agent-server-mvp-progress.md)。
+
+- 基线已按用户要求提交为 0ebb7fb；实现仍未提交，没有推送或部署。
+- 最终验证：Node 25.9 `npm test` **158/158**；Node 22.18 `npx --yes --package=node@22.18.0 node scripts/test.mjs` **158/158**；`npm run build` 类型检查与 Vite 构建通过；`git diff --check` 通过。覆盖新旧行为、真实 HTTP/文件/模板闭环、CLI 与信号收尾。
+- 浏览器模板流程与多阶段恢复、当次简化、仪表盘去重已通过；真实麦克风/听感待人工。
+- T14 评测工具已完成，真实正常 32 轮和对抗 30 轮已执行。格式均零违规；正常模板率 46.875%、P50 20.015s、P95 28.015s，未达性能与质量验收线；对抗端到端技能证明未成功，语义标注未复核。
+- 小模型有限复测速度改善，但两步均兜底，不足以更换默认模型。后续补了安全失败诊断，策略哈希变化后旧报告只作失败历史，需重跑。
+- T07 教学审阅、T14 验收和 T15 清理仍未完成；不把 M2 工程接通视为重构全部交付。
+- 后续开发启动回归：确认原 3000 被 Docker 占用，按用户要求将开发/生产后端默认改为 **3001**，前端仍为 **5273**。默认端口占用时自动后移，显式 shell/.env PORT 优先且冲突即失败；后端通过 watch IPC 就绪后才启动 Vite，首次启动失败/无握手超时会收尾整组。修复先观察 4 项 fake-child 和 4 项真实 CLI 失败，再实现；最终本机全量 **170/170**、Node 22.18 启动/配置回归 **31/31**，构建与空白检查通过。首次 ready 后完全不发送 IPC 的入口自身语法故障等情形未增加常驻健康监视，仍为开发工具边界。

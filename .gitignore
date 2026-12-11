@@ -5,3 +5,8 @@ dist
 .env
 .env.*
 public/
+data/
+eval-results/
+tsconfig.server.tsbuildinfo
+.playwright-cli/
+output/playwright/

@@ -6,6 +6,7 @@
 import { useState } from 'react'
 
 interface Props {
+  busy?: boolean
   studentName: string | null
   hasData: boolean
   onStart: () => void
@@ -17,7 +18,7 @@ interface Props {
 const GRADES = ['Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5', 'Form 6']
 
 export function WelcomeScreen({
-  studentName, hasData, onStart, onProgress, onSettings, onEnsureStudent,
+  studentName, hasData, onStart, onProgress, onSettings, onEnsureStudent, busy = false,
 }: Props) {
   const [name, setName] = useState('')
   const [grade, setGrade] = useState('Form 3')
@@ -54,7 +55,7 @@ export function WelcomeScreen({
           <button
             type="button"
             className="btn-primary"
-            disabled={!name.trim()}
+            disabled={busy || !name.trim()}
             onClick={() => onEnsureStudent(name.trim(), grade)}
           >
             Continue
@@ -69,13 +70,13 @@ export function WelcomeScreen({
       <h1>Hi {studentName}! 👋</h1>
       <p>Ready to learn?</p>
       <div className="form-stack" style={{ gap: '1.5rem' }}>
-        <button type="button" className="btn-primary" onClick={onStart} style={{ minHeight: 56 }}>
+        <button type="button" className="btn-primary" disabled={busy} onClick={onStart} style={{ minHeight: 56 }}>
           Start Session
         </button>
-        <button type="button" className="btn-secondary" onClick={onProgress} disabled={!hasData}>
+        <button type="button" className="btn-secondary" onClick={onProgress} disabled={busy || !hasData}>
           My Progress 📊
         </button>
-        <button type="button" className="btn-secondary" onClick={onSettings}>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={onSettings}>
           Settings ⚙️
         </button>
       </div>

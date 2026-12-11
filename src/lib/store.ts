@@ -7,8 +7,8 @@
  * 注意：难度计数器 ±3 与 confidence_before/after 已按 specs 建模。
  */
 
-import { REFLECTION_QUESTIONS } from '../prompts'
-import type { TaskType } from './tasks'
+import { REFLECTION_QUESTIONS } from '../../shared/reflection.ts'
+import type { TaskType } from '../../shared/contracts.ts'
 
 /* ---------- 类型（对应五表） ---------- */
 
@@ -44,6 +44,7 @@ export interface MessageRecord {
 export interface ReflectionRecord {
   reflectionId: string
   sessionId: string
+  questionIndex?: number
   question: string
   response: string
 }

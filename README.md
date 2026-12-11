@@ -35,29 +35,58 @@
 
 完整清单见 [`docs/PROJECT_SCAN_REPORT.md`](docs/PROJECT_SCAN_REPORT.md)；开发首日指引见 [`docs/DEV_START_HERE.md`](docs/DEV_START_HERE.md)。
 
-## 🏗️ 技术架构（规划）
+## 🏗️ 技术架构
 
 ```
-React (chat UI: react-chat-elements, charts: Recharts)
-  ├── TTS: Web Speech API · SpeechSynthesis（AI 消息自动播报，非可选）
-  ├── STT: Web Speech API · SpeechRecognition（语音输入）
-  ├── LLM: GPT-4 API + 动态系统提示词（难度自适应 ±3 规则）
-  └── 数据库/鉴权: Firebase 或 Supabase（Students/Sessions/Messages/Reflections/Settings 五表）
+React + TypeScript + Vite（界面、收音、按服务端快照恢复）
+  ├── /api/sessions* → Node TypeScript（阶段、连续 ±3、计时、版本与幂等）
+  │     ├── skills/*/SKILL.md → 受限 tutor + 只读 load_skill
+  │     ├── 格式护栏 → 独立判定 → 一次修复 → 模板兜底
+  │     ├── OpenAI 兼容模型客户端（硅基流动；共享超时与调用预算）
+  │     └── DATA_DIR/sessions/*.json（状态与回执原子提交）
+  ├── /api/tts → CosyVoice；失败走浏览器语音降级
+  ├── /api/asr → Qwen / SenseVoice；失败走浏览器识别降级
+  └── localStorage：档案/设置/已完成记录/反思；活动会话从服务端恢复
 ```
 
 ## ▶️ 运行
 
 ```bash
 npm install
-npm run dev        # 开发（/api/* 由 vite.config.ts 代理）
-npm test           # 测试：生产服务器与启动命令
+npm run dev        # 后端就绪后启动 Vite（页面 5273，API 从默认 3001 选择空闲端口）
+npm test           # 显式收集 .test.ts / .test.mjs，本机假上游与临时文件
 npm run build      # 构建产物到 dist/
-npm start          # 生产：托管 dist/ 并转发 /api/*（server.mjs）
+npm start          # 生产：托管 dist/index.html，运行相同 Node 会话服务
+npm run probe:model # 有限真实模型探测，需要密钥并消耗少量额度
+npm run eval:adversarial # 真实对抗评测，生成待人工复核报告
+npm run eval:dialogue   # 真实正常对话与性能评测
 ```
 
-- 构建产物本身不含代理：`/api/*` 在开发时由 Vite 转发，部署后由 `server.mjs` 转发（改写路径、注入服务端密钥）。
-- `npm start` 需要环境变量 `SILICONFLOW_API_KEY`（本地可放在 `.env`）；可选 `PORT`（默认 3000）、`UPSTREAM`（默认 `https://api.siliconflow.cn`）。Node ≥ 22.18。
-- 是否走真实 LLM 在**构建时**由 `VITE_USE_REAL_LLM=1` 决定；未设置时前端使用内置 Mock，不会请求 `/api/llm`。
+- Node ≥ 22.18。开发与生产的 `/api` 都经过 Node；生产启动前检查 dist/index.html。Ctrl-C 会收尾开发的两个子进程。
+- 开发默认 API 端口 3001 被占用时会自动向后选择空闲端口，并同步更新 Vite 代理；实际地址以启动日志为准。shell 或 `.env` 显式配置 PORT 时优先使用该值，冲突就报错，不能悄悄覆盖；PORT=0 可选一个固定的临时端口。首次后端启动失败会退出整组开发进程，Vite 不会单独留下等待。前端固定 5273，重启前先 Ctrl-C 停掉旧的开发命令。
+- 密钥只从服务端环境变量或 `.env` 读取；未配置 `SILICONFLOW_API_KEY` 时服务显式以模板模式启动，语音依靠现有浏览器降级。`GET /api/health` 显示 model/template；该模式说明配置，不代表外部模型当前一定可用。
+- 所有业务 API 携带 `X-LexiGuide-Client: web`；公开健康检查例外。`/api/llm` 已取消，`VITE_USE_REAL_LLM` 不再使用；更换服务端模型无需重建前端。
+- 模型一轮默认最多 28 秒、6 次 HTTP 尝试（整轮一次传输重试），之后选择合规模板；完整请求预留 2 秒提交，浏览器等 45 秒。磁盘失败返回错误，不假报保存成功。
+- 评测先输出 `eval-results/*.json` 与 `.annotations.json`，状态 REVIEW_REQUIRED、非零退出是待复核状态。逐条人工标注后，用原命令附 `-- --review <报告路径> --annotations <标注路径>` 离线复核；格式、语义、样本和正常对话指标全部过线才 PASS。
+
+| 环境变量 | 默认值 / 作用 |
+|---|---|
+| SILICONFLOW_API_KEY | 可空；空值进入模板模式 |
+| PORT / HOST | 3001 / 0.0.0.0 |
+| UPSTREAM | https://api.siliconflow.cn |
+| TUTOR_MODEL / JUDGE_MODEL | zai-org/GLM-5.3-Flash |
+| DATA_DIR / SKILLS_DIR | data / skills |
+| SESSION_CAP_MINUTES / MAX_TURNS | 20 分钟软提醒 / 60 轮（含提示按钮） |
+| SESSION_RETENTION_DAYS | 30；0 表示不清理 |
+| TURN_TIMEOUT_MS | 30000；须大于 2000 且不超过 40000 |
+| TRUST_PROXY | 0；仅在可信反向代理后设为 1 |
+| STATIC_DIR | dist；生产静态入口 |
+
+公网部署使用 HTTPS 反向代理或托管平台，麦克风需要 HTTPS 或 localhost。DATA_DIR 必须位于持久磁盘，当前文件存储仅支持单 Node 进程写入；技能/提示词 Markdown 改动后重启服务。会话默认按最后成功提交时间保留 30 天，`DELETE /api/sessions/:id` 可删除服务端会话。
+
+当前无账号体系，会话 id 是访问凭据；自定义头只防浏览器跨站请求，IP/会话/全局限流降低滥用速率，不能当作账单硬上限。原型只用测试档案，真实学生使用前仍需完成家长同意流程。
+
+重构细节见 [设计文档](docs/superpowers/specs/2026-12-11-agent-server-mvp-design.md) 和 [实施计划](docs/superpowers/plans/2026-12-11-agent-server-mvp.md)。
 
 ## 🧭 开发路线（MVP → Techathon 决赛）
 
@@ -73,7 +102,7 @@ npm start          # 生产：托管 dist/ 并转发 /api/*（server.mjs）
 
 ## ⚖️ 不可妥协的 10 条规则
 
-1. 所有 AI 消息自动 TTS 播报 2. AI 永不给答案只提问 3. 一次一问 ≤10 词 4. 会话 ≤20 分钟 5. 连对/错 3 次调难度 6. 每次会话含目标+反思 7. 米白背景+无衬线+大间距 8. 无动画/计时器/游戏化 9. 未成年人数据家长同意 10. "I don't understand" 按钮常驻
+1. 所有 AI 消息自动 TTS 播报 2. AI 永不给答案只提问 3. 一次一问、最多 3 句、每句 ≤20 词 4. 会话 ≤20 分钟 5. 连对/错 3 次调难度 6. 每次会话含目标+反思 7. 米白背景+无衬线+大间距 8. 无动画/计时器/游戏化 9. 未成年人数据家长同意 10. "I don't understand" 按钮常驻
 
 ## 📝 开发日志
 

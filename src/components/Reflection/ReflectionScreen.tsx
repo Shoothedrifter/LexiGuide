@@ -6,6 +6,7 @@
 import { useState } from 'react'
 
 interface Props {
+  busy?: boolean
   question: string
   index: number
   total: number
@@ -13,14 +14,14 @@ interface Props {
   onSkip: () => void
 }
 
-export function ReflectionScreen({ question, index, total, onSubmit, onSkip }: Props) {
+export function ReflectionScreen({ question, index, total, onSubmit, onSkip, busy = false }: Props) {
   const [text, setText] = useState('')
 
   return (
     <div className="screen" style={{ justifyContent: 'center' }}>
       <div className="topbar">
         <h2 style={{ margin: 0 }}>📝 Reflection</h2>
-        <button type="button" className="btn-secondary" onClick={onSkip}>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={onSkip}>
           Skip
         </button>
       </div>
@@ -42,6 +43,8 @@ export function ReflectionScreen({ question, index, total, onSubmit, onSkip }: P
       <div className="form-stack">
         <textarea
           rows={4}
+          maxLength={500}
+          disabled={busy}
           value={text}
           onChange={(e) => setText(e.target.value)}
           placeholder="Type your answer…"
@@ -50,7 +53,7 @@ export function ReflectionScreen({ question, index, total, onSubmit, onSkip }: P
         <button
           type="button"
           className="btn-primary"
-          disabled={!text.trim()}
+          disabled={busy || !text.trim()}
           onClick={() => onSubmit(text)}
         >
           Next →

@@ -5,6 +5,7 @@
  */
 
 interface Props {
+  busy?: boolean
   title: string
   subtitle: string
   onSubmit: (value: number) => void
@@ -18,7 +19,7 @@ const FACES: ReadonlyArray<{ face: string; label: string }> = [
   { face: '😊', label: 'Very sure' },
 ]
 
-export function ConfidenceScreen({ title, subtitle, onSubmit }: Props) {
+export function ConfidenceScreen({ title, subtitle, onSubmit, busy = false }: Props) {
   return (
     <div className="screen" style={{ justifyContent: 'center' }}>
       <h2>{title}</h2>
@@ -34,6 +35,7 @@ export function ConfidenceScreen({ title, subtitle, onSubmit }: Props) {
             type="button"
             className="btn-secondary"
             style={{ flexDirection: 'column', minWidth: 96, gap: '0.2rem' }}
+            disabled={busy}
             onClick={() => onSubmit(v)}
             aria-label={`Confidence ${v} of 5: ${FACES[v - 1].label}`}
           >

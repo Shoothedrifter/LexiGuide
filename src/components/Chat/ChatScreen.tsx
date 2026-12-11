@@ -66,7 +66,7 @@ export function ChatScreen(props: Props) {
           <span aria-hidden="true">📖</span>
           <span>Goal: {goalText}</span>
         </div>
-        <button type="button" className="btn-secondary" onClick={onEnd}>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={onEnd}>
           End Session
         </button>
       </div>

@@ -8,7 +8,7 @@ import { useApp } from './hooks/useApp'
 import { useTTS } from './hooks/useTTS'
 import { useSTT } from './hooks/useSTT'
 import { loadSettings, loadSessions, saveSettings, type Settings } from './lib/store'
-import { REFLECTION_QUESTIONS } from './prompts'
+import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
 import { WelcomeScreen } from './components/GoalSetter/WelcomeScreen'
 import { GoalTypeScreen, GoalDetailScreen } from './components/GoalSetter/GoalScreens'
 import { ConfidenceScreen } from './components/Reflection/ConfidenceScreen'
@@ -31,7 +31,7 @@ export default function App() {
     if (app.student) {
       setHasHistory(loadSessions(app.student.studentId).length > 0)
     }
-  }, [app.student, app.screen])
+  }, [app.student, app.screen, app.busy])
 
   const tts = useTTS({
     rate: settings.ttsSpeed,
@@ -79,11 +79,13 @@ export default function App() {
   const lastAi =
     [...app.messages].reverse().find((m) => m.role === 'ai')?.content ?? null
 
+  const content = (() => {
   switch (app.screen) {
     case 'welcome':
       return (
         <WelcomeScreen
           studentName={app.student?.name ?? null}
+          busy={app.busy}
           hasData={hasHistory}
           onStart={app.startSession}
           onProgress={goDashboard}
@@ -98,7 +100,7 @@ export default function App() {
     case 'goal-detail':
       return app.task ? (
         <GoalDetailScreen
-          goalLabel={app.task.type}
+          taskType={app.task.type}
           taskTitle={app.task.title}
           onConfirm={app.confirmGoal}
           onBack={() => app.setScreen('goal-type')}
@@ -108,6 +110,7 @@ export default function App() {
     case 'confidence':
       return (
         <ConfidenceScreen
+          busy={app.busy}
           title="How do you feel about this goal?"
           subtitle="Pick the face that shows how sure you feel right now."
           onSubmit={(v) => void app.beginChat(v)}
@@ -142,6 +145,8 @@ export default function App() {
     case 'reflection':
       return (
         <ReflectionScreen
+          key={`${app.sessionId}:${app.reflectionIndex}`}
+          busy={app.busy}
           question={REFLECTION_QUESTIONS[app.reflectionIndex]}
           index={app.reflectionIndex}
           total={REFLECTION_QUESTIONS.length}
@@ -153,6 +158,7 @@ export default function App() {
     case 'done':
       return (
         <ConfidenceScreen
+          busy={app.busy}
           title="Great work today! 🎉"
           subtitle="How do you feel about your goal now? Pick the face."
           onSubmit={app.finishWithConfidence}
@@ -162,4 +168,13 @@ export default function App() {
     default:
       return null
   }
+  })()
+  return <>
+    {app.error && <div className="screen" role="alert" style={{ paddingBottom: 0 }}>
+      <p>{app.error}</p>
+      <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
+    </div>}
+    {app.working && <p role="status" style={{ textAlign: 'center' }}>Loading session…</p>}
+    {content}
+  </>
 }
