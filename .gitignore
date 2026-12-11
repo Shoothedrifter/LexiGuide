@@ -4,5 +4,4 @@ dist
 .DS_Store
 .env
 .env.*
-public/google-voice-demo.html
 public/

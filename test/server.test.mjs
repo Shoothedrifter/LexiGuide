@@ -1,7 +1,7 @@
 /**
  * 生产服务器（server.mjs）测试
  *
- * 验证两件事：dist 静态托管、/api/* 转发。
+ * 验证三件事：dist 静态托管、/api/* 转发（含上游出错时的降级与日志）、启动前的配置校验。
  * 转发目标用本地假上游替代硅基流动（外部服务），
  * 断言的是本服务器在边界上发出的请求与返回的响应。
  */
@@ -28,14 +28,51 @@ async function serve(handler) {
   }
 }
 
-/** 用指定上游另起一个服务器实例，静态目录共用 before 里准备的那份 */
-function startAppWith(upstream) {
-  return startServer({ port: 0, host: '127.0.0.1', staticDir, upstream, apiKey: 'test-key' })
+/** 先占用再释放一个端口，得到一个确定没人监听的上游地址 */
+async function deadUpstreamUrl() {
+  const probe = await serve()
+  const url = probe.url
+  await probe.close()
+  return url
+}
+
+/** 用指定上游另起一个服务器实例，静态目录共用 before 里准备的那份；默认不打印错误日志 */
+function startAppWith(upstream, options = {}) {
+  return startServer({
+    port: 0,
+    host: '127.0.0.1',
+    staticDir,
+    upstream,
+    apiKey: 'test-key',
+    log: () => {},
+    ...options,
+  })
 }
 
 /** ms 后以 value 结算的 Promise；不阻止进程退出 */
 function later(ms, value) {
   return new Promise((resolve) => setTimeout(resolve, ms, value).unref())
+}
+
+/** 轮询到条件成立返回 true；timeout 内一直不成立返回 false */
+async function waitUntil(condition, timeout = 3000) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline) {
+    if (condition()) return true
+    await later(10)
+  }
+  return condition()
+}
+
+/** 断言服务器拒绝启动；万一启动成功了先关掉它，否则监听中的端口会让测试进程挂住 */
+async function assertRefusesToStart(options, pattern) {
+  const outcome = await startServer(options).then(
+    (started) => started.close().then(() => null),
+    (err) => err
+  )
+
+  assert.ok(outcome, '应当拒绝启动，却启动成功了')
+  assert.match(outcome.message, pattern)
 }
 
 /** 假上游：记录收到的每个请求，固定返回 200 + JSON */
@@ -135,6 +172,14 @@ test('POST /api/asr 到达上游的 /v1/audio/transcriptions', async () => {
   assert.equal(res.status, 200)
 })
 
+test('/api/* 带查询串时仍然转发，查询串原样带给上游', async () => {
+  const res = await fetch(`${app.url}/api/llm?trace=1`, { method: 'POST', body: '{}' })
+
+  assert.equal(upstream.received.length, 1)
+  assert.equal(upstream.received[0].url, '/v1/chat/completions?trace=1')
+  assert.equal(res.status, 200)
+})
+
 test('转发请求以服务端密钥鉴权，客户端自带的 authorization 被覆盖', async () => {
   await fetch(`${app.url}/api/llm`, {
     method: 'POST',
@@ -153,6 +198,20 @@ test('转发请求的 Host 指向上游主机，而不是透传客户端的 Host
 
 test('GET / 返回 index.html', async () => {
   const res = await fetch(`${app.url}/`)
+
+  assert.equal(res.status, 200)
+  assert.equal(await res.text(), '<h1>LexiGuide test page</h1>')
+})
+
+test('首页地址带查询串时仍返回 index.html', async () => {
+  const res = await fetch(`${app.url}/?from=poster`)
+
+  assert.equal(res.status, 200)
+  assert.equal(await res.text(), '<h1>LexiGuide test page</h1>')
+})
+
+test('静态文件地址带查询串时仍返回该文件', async () => {
+  const res = await fetch(`${app.url}/index.html?v=2`)
 
   assert.equal(res.status, 200)
   assert.equal(await res.text(), '<h1>LexiGuide test page</h1>')
@@ -193,11 +252,7 @@ test('静态路径不能穿越到静态目录之外', async () => {
 })
 
 test('上游连不上时返回 502', async () => {
-  // 先占用再释放一个端口，得到一个确定没人监听的上游地址
-  const probe = await serve()
-  const deadUrl = probe.url
-  await probe.close()
-  const broken = await startAppWith(deadUrl)
+  const broken = await startAppWith(await deadUpstreamUrl())
 
   try {
     const res = await fetch(`${broken.url}/api/llm`, { method: 'POST', body: '{}' })
@@ -205,6 +260,46 @@ test('上游连不上时返回 502', async () => {
   } finally {
     await broken.close()
   }
+})
+
+test('上游连不上时记录日志，日志里不含密钥', async () => {
+  const logs = []
+  const broken = await startAppWith(await deadUpstreamUrl(), { log: (line) => logs.push(line) })
+
+  try {
+    const res = await fetch(`${broken.url}/api/llm`, { method: 'POST', body: '{}' })
+    assert.equal(res.status, 502)
+    assert.ok(await waitUntil(() => logs.length > 0), '没有记录上游请求失败')
+  } finally {
+    await broken.close()
+  }
+
+  assert.deepEqual(logs, ['上游请求失败：POST /api/llm（ECONNREFUSED）'])
+  assert.ok(!logs.join('').includes('test-key'))
+})
+
+test('上游返回错误状态时记录日志', async () => {
+  const logs = []
+  // 坏上游：对每个请求都回 503
+  const failing = await serve((req, res) => {
+    req.resume()
+    res.writeHead(503, { 'content-type': 'application/json' })
+    res.end('{"error":"busy"}')
+  })
+  const failingApp = await startAppWith(failing.url, { log: (line) => logs.push(line) })
+
+  try {
+    const res = await fetch(`${failingApp.url}/api/tts`, { method: 'POST', body: '{}' })
+    // 错误响应仍原样回传给客户端
+    assert.equal(res.status, 503)
+    assert.equal(await res.text(), '{"error":"busy"}')
+    assert.ok(await waitUntil(() => logs.length > 0), '没有记录上游的错误状态')
+  } finally {
+    await failingApp.close()
+    await failing.close()
+  }
+
+  assert.deepEqual(logs, ['上游返回 503：POST /api/tts'])
 })
 
 test('上游响应中途断开时客户端请求以错误结束', async () => {
@@ -231,6 +326,78 @@ test('上游响应中途断开时客户端请求以错误结束', async () => {
   } finally {
     await flakyApp.close()
     await flaky.close()
+  }
+})
+
+test('上游响应中途断开时记录日志，日志里不含密钥', async () => {
+  const logs = []
+  // 坏上游：状态码是正常的 200，但 body 写一半就断开连接
+  const flaky = await serve((req, res) => {
+    req.resume()
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.write('{"partial":', () => res.socket.destroy())
+  })
+  const flakyApp = await startAppWith(flaky.url, { log: (line) => logs.push(line) })
+
+  try {
+    const res = await fetch(`${flakyApp.url}/api/tts`, {
+      method: 'POST',
+      body: '{}',
+      signal: AbortSignal.timeout(3000),
+    })
+    await res.text().catch(() => {})
+    assert.ok(await waitUntil(() => logs.length > 0), '没有记录上游响应中断')
+  } finally {
+    await flakyApp.close()
+    await flaky.close()
+  }
+
+  assert.deepEqual(logs, ['上游响应中断：POST /api/tts（ECONNRESET）'])
+})
+
+test('上游在客户端上传期间回包并断开时，服务不退出', async () => {
+  // 坏上游：立刻回 401 但先不断开，等测试发话再掐断（此时客户端的请求体远未传完）
+  let cutOffUpstream = () => {}
+  const early = await serve((req, res) => {
+    cutOffUpstream = () => req.socket.resetAndDestroy()
+    res.writeHead(401, { 'content-type': 'application/json' })
+    res.end('{"error":"bad key"}')
+  })
+  const logs = []
+  const earlyApp = await startAppWith(early.url, { log: (line) => logs.push(line) })
+  let sock
+
+  try {
+    sock = connect(earlyApp.port, '127.0.0.1')
+    await new Promise((resolve, reject) => {
+      sock.once('connect', resolve)
+      sock.once('error', reject)
+    })
+    // 之后服务器断开时 socket 可能报错，不能让它变成未捕获异常
+    sock.on('error', () => {})
+    let received = ''
+    sock.on('data', (chunk) => (received += chunk))
+    // 声明 1 MB 的请求体只发一小段：请求能到达上游，客户端的上传却停在一开始
+    sock.write('POST /api/asr HTTP/1.1\r\nHost: x\r\nContent-Length: 1048576\r\n\r\n{"partial":')
+    // 等客户端收到完整的 401：说明服务器已经把上游的响应转给了客户端，响应头已发出
+    assert.ok(await waitUntil(() => received.includes('bad key')), '客户端没收到完整的 401 响应')
+
+    // 上游在这时断开：转发请求出错，而客户端这边的响应头已经发出去了
+    cutOffUpstream()
+    // 等服务器处理完这次断开：它会留下一条上游请求失败的日志（在更早的 401 日志之后）
+    const failed = '上游请求失败：POST /api/asr（ECONNRESET）'
+    assert.ok(await waitUntil(() => logs.includes(failed)), '服务器没有处理上游的断开')
+    assert.deepEqual(logs, ['上游返回 401：POST /api/asr', failed])
+
+    // 回归：此时错误处理不能再写响应头，否则抛 ERR_HTTP_HEADERS_SENT，整个进程退出。
+    // 响应体要读完再关服务器：没读完的 keep-alive 连接会让 close() 多等几秒
+    const page = await fetch(`${earlyApp.url}/`)
+    assert.equal(page.status, 200)
+    assert.equal(await page.text(), '<h1>LexiGuide test page</h1>')
+  } finally {
+    sock?.destroy()
+    await earlyApp.close()
+    await early.close()
   }
 })
 
@@ -265,9 +432,54 @@ test('客户端中途断开时关闭到上游的连接', async () => {
   }
 })
 
+test('客户端中途断开时不记上游请求失败的日志', async () => {
+  let onRequestArrived = () => {}
+  const target = await serve((req, res) => {
+    req.on('end', () => res.end('{"from":"upstream"}'))
+    onRequestArrived()
+  })
+  const logs = []
+  const guardedApp = await startAppWith(target.url, { log: (line) => logs.push(line) })
+
+  try {
+    const arrived = new Promise((resolve) => (onRequestArrived = resolve))
+    const sock = connect(guardedApp.port, '127.0.0.1')
+    await new Promise((resolve) => sock.on('connect', resolve))
+    sock.on('error', () => {})
+    // 声明了 1000 字节的 body 却只发一半：上游会一直等剩下的部分
+    sock.write('POST /api/llm HTTP/1.1\r\nHost: x\r\nContent-Length: 1000\r\n\r\n{"partial":')
+    await arrived
+    sock.destroy()
+
+    // 服务器撤回上游请求时会触发转发请求的 error：这是客户端取消，不是上游故障
+    await later(100)
+    assert.deepEqual(logs, [])
+  } finally {
+    await guardedApp.close()
+    await target.close()
+  }
+})
+
 test('缺少 SILICONFLOW_API_KEY 时拒绝启动', async () => {
   const options = { port: 0, host: '127.0.0.1', staticDir, upstream: upstream.url }
 
   await assert.rejects(startServer({ ...options, apiKey: '' }), /SILICONFLOW_API_KEY/)
   await assert.rejects(startServer(options), /SILICONFLOW_API_KEY/)
+})
+
+test('静态目录不存在时拒绝启动', async () => {
+  const options = { port: 0, host: '127.0.0.1', upstream: upstream.url, apiKey: 'test-key' }
+
+  // 路径不存在；路径存在但不是目录
+  await assertRefusesToStart({ ...options, staticDir: join(root, 'no-such-dir') }, /静态目录/)
+  await assertRefusesToStart({ ...options, staticDir: join(root, 'dist-secret.txt') }, /静态目录/)
+})
+
+test('上游地址不是完整的 http(s) 地址时拒绝启动', async () => {
+  const options = { port: 0, host: '127.0.0.1', staticDir, apiKey: 'test-key' }
+
+  // 缺协议；协议不支持；完全没给
+  await assertRefusesToStart({ ...options, upstream: 'api.siliconflow.cn' }, /UPSTREAM/)
+  await assertRefusesToStart({ ...options, upstream: 'ftp://api.siliconflow.cn' }, /UPSTREAM/)
+  await assertRefusesToStart({ ...options, upstream: undefined }, /UPSTREAM/)
 })

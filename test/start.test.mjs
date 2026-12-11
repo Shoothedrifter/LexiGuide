@@ -2,7 +2,7 @@
  * 启动命令测试（端到端）
  *
  * 以子进程方式运行 server.mjs，命令行与 package.json 的 "start" 脚本一致。
- * 验证启动命令这一层的职责：读 .env、监听 PORT、托管 ./dist、缺密钥时失败退出。
+ * 验证启动命令这一层的职责：读 .env、监听 PORT、托管 ./dist、配置不全时失败退出并提示。
  * 上游用本地假服务替代硅基流动（外部服务）。
  */
 import { test } from 'node:test'
@@ -40,12 +40,12 @@ async function freePort() {
   return port
 }
 
-/** 假上游的请求处理：记录路径与请求头，固定返回 200 + JSON */
-function upstreamHandler(received) {
+/** 假上游的请求处理：记录路径与请求头，固定返回 status + JSON */
+function upstreamHandler(received, status = 200) {
   return (req, res) => {
     req.resume()
     received.push({ url: req.url, headers: req.headers })
-    res.writeHead(200, { 'content-type': 'application/json' })
+    res.writeHead(status, { 'content-type': 'application/json' })
     res.end('{"from":"upstream"}')
   }
 }
@@ -56,10 +56,10 @@ function forceClose(server) {
   return new Promise((resolve) => server.close(resolve))
 }
 
-/** http 假上游，返回 { url, received, close } */
-async function startUpstream() {
+/** http 假上游，返回 { url, received, close }；status 指定固定返回的状态码 */
+async function startUpstream({ status } = {}) {
   const received = []
-  const server = createServer(upstreamHandler(received))
+  const server = createServer(upstreamHandler(received, status))
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
   return { received, url: `http://127.0.0.1:${server.address().port}`, close: () => forceClose(server) }
 }
@@ -91,15 +91,18 @@ async function makeProject() {
   return dir
 }
 
-/** 按 "start" 脚本的命令行启动服务器，返回 { child, output, exit } */
+/** 按 "start" 脚本的命令行启动服务器，返回 { child, output, errors, exit } */
 function launch(cwd, env = {}) {
   const child = spawn(process.execPath, START_ARGS, { cwd, env: { ...cleanEnv(), ...env } })
   let output = ''
+  let errors = ''
   child.stdout.setEncoding('utf8').on('data', (chunk) => (output += chunk))
-  child.stderr.setEncoding('utf8').on('data', (chunk) => (output += chunk))
+  child.stderr.setEncoding('utf8').on('data', (chunk) => ((errors += chunk), (output += chunk)))
   return {
     child,
     output: () => output,
+    /** 只取 stderr：服务器把错误日志写到这里 */
+    errors: () => errors,
     /** 等进程退出并返回退出码；5 秒内不退出则强杀（此时退出码为 null） */
     exit: () =>
       new Promise((resolve) => {
@@ -140,6 +143,21 @@ test('缺少 SILICONFLOW_API_KEY 时启动失败并提示', async () => {
   }
 })
 
+test('有密钥但没有 dist/ 时启动失败并提示先构建', async () => {
+  // 只有 .env、没有 dist/：忘了 npm run build 就 npm start 的情形
+  const dir = await mkdtemp(join(tmpdir(), 'lexiguide-start-'))
+  await writeFile(join(dir, '.env'), `SILICONFLOW_API_KEY=${DOTENV_KEY}\n`)
+  const port = await freePort()
+  try {
+    const proc = launch(dir, { PORT: String(port) })
+
+    assert.equal(await proc.exit(), 1, proc.output())
+    assert.match(proc.output(), /npm run build/)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
 test('启动命令读取 .env、监听 PORT 并托管 ./dist', async () => {
   const dir = await makeProject()
   const upstream = await startUpstream()
@@ -153,6 +171,34 @@ test('启动命令读取 .env、监听 PORT 并托管 ./dist', async () => {
     assert.equal(await page.text(), '<h1>built page</h1>')
     await fetch(`${url}/api/llm`, { method: 'POST', body: '{}' })
     assert.equal(upstream.received[0]?.headers.authorization, `Bearer ${DOTENV_KEY}`)
+  } finally {
+    proc.child.kill('SIGTERM')
+    await proc.exit()
+    await upstream.close()
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('上游返回错误状态时在 stderr 记录日志', async () => {
+  const dir = await makeProject()
+  // 上游对每个请求都回 503：平时前端会静默退回 Mock，运维这边只能靠日志发现
+  const upstream = await startUpstream({ status: 503 })
+  const port = await freePort()
+  const proc = launch(dir, { PORT: String(port), UPSTREAM: upstream.url })
+  try {
+    const url = `http://127.0.0.1:${port}`
+    await waitForServer(proc, `${url}/`)
+
+    const res = await fetch(`${url}/api/tts`, { method: 'POST', body: '{}' })
+    assert.equal(res.status, 503)
+    // 日志经管道从子进程传来，可能比 HTTP 响应晚到：轮询等待
+    const deadline = Date.now() + 3000
+    while (!proc.errors().includes('上游返回 503：POST /api/tts') && Date.now() < deadline) {
+      await delay(20)
+    }
+    assert.match(proc.errors(), /上游返回 503：POST \/api\/tts/)
+    // 日志里不能出现密钥
+    assert.ok(!proc.errors().includes(DOTENV_KEY))
   } finally {
     proc.child.kill('SIGTERM')
     await proc.exit()
