@@ -5,13 +5,19 @@
  */
 
 import { useState } from 'react'
+import type { PlaybackState } from '../../hooks/useTTS'
 import { DEFAULT_SETTINGS, type Settings } from '../../lib/store'
-import { VOICE_OPTIONS } from '../../lib/tts'
+import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
+import { VOICE_CHARACTERS } from '../../lib/voice-characters'
+import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
+import './settings.css'
 
 interface Props {
   settings: Settings
   onChange: (s: Settings) => void
   onBack: () => void
+  onPreview: (voice: VoiceName) => void
+  playback: PlaybackState | null
 }
 
 const BG_OPTIONS: Array<{ key: Settings['bgColor']; label: string; swatch: string }> = [
@@ -21,7 +27,13 @@ const BG_OPTIONS: Array<{ key: Settings['bgColor']; label: string; swatch: strin
   { key: 'green', label: 'Light green', swatch: '#e8f5e9' },
 ]
 
-export function SettingsScreen({ settings, onChange, onBack }: Props) {
+const PREVIEW_STATUS: Record<PlaybackState['phase'], string> = {
+  loading: 'Loading…',
+  playing: 'Playing…',
+  unavailable: 'Sample unavailable',
+}
+
+export function SettingsScreen({ settings, onChange, onBack, onPreview, playback }: Props) {
   const [draft, setDraft] = useState<Settings>(settings)
 
   const apply = (patch: Partial<Settings>) => {
@@ -132,22 +144,70 @@ export function SettingsScreen({ settings, onChange, onBack }: Props) {
 
           {/* CosyVoice 音色选择 */}
           {draft.ttsEngine === 'cosyvoice' && (
-            <div>
-              <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>Voice style</p>
-              <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
-                {VOICE_OPTIONS.map((v) => (
-                  <button
-                    key={v.key}
-                    type="button"
-                    className={draft.ttsVoice === v.key ? 'btn-primary' : 'btn-secondary'}
-                    onClick={() => apply({ ttsVoice: v.key })}
-                    aria-pressed={draft.ttsVoice === v.key}
-                    style={{ flexDirection: 'column', gap: '0.15rem' }}
-                  >
-                    <span>{v.label}</span>
-                    <span style={{ fontSize: '0.8rem', fontWeight: 'normal' }}>{v.description}</span>
-                  </button>
-                ))}
+            <div role="group" aria-labelledby="voice-style" className="voice-style-picker">
+              <p id="voice-style" className="voice-style-heading">Voice style</p>
+              <div className="voice-motion-setting">
+                <button
+                  type="button"
+                  className="btn-secondary voice-motion-button"
+                  onClick={() => apply({ characterMotionEnabled: !draft.characterMotionEnabled })}
+                  role="switch"
+                  aria-checked={draft.characterMotionEnabled}
+                  aria-describedby="character-motion-help"
+                >
+                  Character motion <span aria-hidden="true">{draft.characterMotionEnabled ? 'On' : 'Off'}</span>
+                </button>
+                <p id="character-motion-help">One small movement when the voice starts.</p>
+              </div>
+              <div className="voice-character-options">
+                {VOICE_OPTIONS.map((v) => {
+                  const selected = draft.ttsVoice === v.key
+                  const preview = playback?.target.kind === 'preview' && playback.target.id === v.key
+                    ? playback
+                    : null
+                  const previewActive = preview?.phase === 'playing' || preview?.phase === 'loading'
+
+                  return (
+                    <div key={v.key} className="voice-character-option" data-selected={selected}>
+                      <button
+                        type="button"
+                        className="voice-character-select"
+                        onClick={() => apply({ ttsVoice: v.key })}
+                        aria-pressed={selected}
+                      >
+                        <span className="voice-character-art" style={{ backgroundColor: VOICE_CHARACTERS[v.key].backdrop }}>
+                          <VoiceCharacter
+                            voice={v.key}
+                            className="voice-settings-portrait"
+                            motionEnabled={draft.characterMotionEnabled}
+                            playbackId={preview?.phase === 'playing' ? preview.requestId : null}
+                          />
+                        </span>
+                        <span className="voice-character-name">
+                          {v.label}
+                          {selected && <span aria-hidden="true">✓</span>}
+                        </span>
+                        <span className="voice-character-description">{v.description}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-secondary voice-preview-button"
+                        onClick={() => onPreview(v.key)}
+                        aria-label={previewActive ? `Stop ${v.label} sample` : `Listen to ${v.label}`}
+                      >
+                        <span aria-hidden="true">{previewActive ? '■' : '▷'}</span> {previewActive ? 'Stop' : 'Listen'}
+                      </button>
+                      <span role="status" className="voice-preview-status">
+                        {preview && (
+                          <>
+                            <span className="visually-hidden">{v.label}. </span>
+                            {PREVIEW_STATUS[preview.phase]}
+                          </>
+                        )}
+                      </span>
+                    </div>
+                  )
+                })}
               </div>
             </div>
           )}

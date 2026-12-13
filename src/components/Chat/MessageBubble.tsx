@@ -4,31 +4,34 @@
  */
 
 import type { ChatMessage } from '../../hooks/useApp'
+import type { PlaybackState } from '../../hooks/useTTS'
+import { ChatAudioControl } from './ChatAudioControl'
 
 interface Props {
   message: ChatMessage
-  onReplay: (text: string) => void
-  speaking: boolean
+  playbackPhase?: PlaybackState['phase']
+  playbackEnabled: boolean
+  onReplay: (message: ChatMessage) => void
+  onStopPlayback: () => void
 }
 
-export function MessageBubble({ message, onReplay, speaking }: Props) {
+export function MessageBubble({ message, playbackPhase, playbackEnabled, onReplay, onStopPlayback }: Props) {
   const isAI = message.role === 'ai'
   return (
     <div className={isAI ? 'bubble bubble-ai' : 'bubble bubble-student'}>
-      <p style={{ margin: 0 }}>{message.content}</p>
+      <p style={{ margin: 0 }}>
+        <span className="visually-hidden">{isAI ? 'LexiGuide. ' : 'You. '}</span>
+        {message.content}
+      </p>
       {isAI && (
-        <div className="bubble-header">
-          <button
-            type="button"
-            className="btn-icon"
-            aria-label="Replay this message"
-            onClick={() => onReplay(message.content)}
-            disabled={speaking}
-            title="Replay"
-          >
-            🔊
-          </button>
-          <span className="bubble-name">{speaking ? 'Reading…' : 'LexiGuide'}</span>
+        <div className="bubble-header" aria-live="off">
+          <ChatAudioControl
+            target="message"
+            phase={playbackPhase}
+            enabled={playbackEnabled}
+            onPlay={() => onReplay(message)}
+            onStop={onStopPlayback}
+          />
         </div>
       )}
     </div>

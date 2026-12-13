@@ -1,0 +1,23 @@
+.voice-character {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform-origin: center 72%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-character[data-speaking-motion='true'] {
+    /* The app-wide no-motion rule still applies outside this opt-in portrait. */
+    animation: voice-character-cue 230ms ease-out 1 both !important;
+  }
+
+  .voice-character[data-voice-character='benjamin'] {
+    --voice-cue-angle: 1.3deg;
+  }
+}
+
+@keyframes voice-character-cue {
+  0%, 100% { transform: none; }
+  45% { transform: translateY(-2px) rotate(var(--voice-cue-angle, -1.6deg)); }
+}

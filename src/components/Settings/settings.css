@@ -1,0 +1,108 @@
+.voice-style-picker {
+  display: grid;
+  gap: 0.65rem;
+  min-inline-size: 0;
+}
+
+.voice-style-heading {
+  margin: 0;
+  font-weight: bold;
+}
+
+.voice-character-options {
+  display: grid;
+  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+}
+
+.voice-character-option {
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  gap: 0.25rem;
+  padding: 0.45rem;
+  border: 2px solid var(--muted);
+  border-radius: 12px;
+}
+
+.voice-character-option[data-selected='true'],
+.voice-motion-button[aria-checked='true'] {
+  border-color: var(--primary);
+}
+
+.voice-character-select {
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  min-inline-size: 0;
+  color: var(--text);
+  text-align: left;
+  padding: 0;
+  background: transparent;
+}
+
+.voice-character-art {
+  min-block-size: 7rem;
+  display: grid;
+  place-items: center;
+  margin-block-end: 0.2rem;
+  border-radius: 8px;
+}
+
+.voice-character-art .voice-settings-portrait {
+  inline-size: min(100%, 7rem);
+  block-size: auto;
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+
+.voice-character-name {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.3rem;
+  font-weight: bold;
+  overflow-wrap: anywhere;
+}
+
+.voice-character-description,
+.voice-preview-status,
+.voice-motion-setting p {
+  font-size: 0.85rem;
+  letter-spacing: 0.025em;
+}
+
+.voice-preview-button {
+  min-inline-size: 0;
+  margin-block-start: 0.15rem;
+  padding-inline: 0.45rem;
+}
+
+.voice-preview-status {
+  min-block-size: 1.6em;
+  text-align: center;
+}
+
+.voice-motion-setting {
+  display: grid;
+  justify-items: start;
+  gap: 0.3rem;
+}
+
+.voice-motion-button {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 0.6em;
+  align-items: center;
+  justify-content: space-between;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+  padding-inline: 0.6rem;
+  text-align: left;
+}
+
+.voice-motion-button > span {
+  font-weight: bold;
+}
+
+.voice-motion-setting p {
+  margin: 0;
+}

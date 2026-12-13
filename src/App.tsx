@@ -3,11 +3,13 @@
  * 会话流：welcome → goal-type → goal-detail → confidence → chat → reflection → done → welcome
  */
 
-import { useCallback, useEffect, useState } from 'react'
-import { useApp } from './hooks/useApp'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { useApp, type ChatMessage } from './hooks/useApp'
 import { useTTS } from './hooks/useTTS'
 import { useSTT } from './hooks/useSTT'
 import { loadSettings, loadSessions, saveSettings, type Settings } from './lib/store'
+import type { VoiceName } from './lib/tts'
+import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
 import { WelcomeScreen } from './components/GoalSetter/WelcomeScreen'
 import { GoalTypeScreen, GoalDetailScreen } from './components/GoalSetter/GoalScreens'
@@ -33,13 +35,49 @@ export default function App() {
     }
   }, [app.student, app.screen, app.busy])
 
-  const tts = useTTS({
+  const { playback, speak, speakAuto, stop: stopSpeech } = useTTS({
     rate: settings.ttsSpeed,
     enabled: settings.ttsEnabled,
     engine: settings.ttsEngine,
     voice: settings.ttsVoice,
   })
   const stt = useSTT((text) => void app.sendStudent(text), settings.voiceInputEnabled, settings.asrLanguage)
+  const lastAnnouncedTurn = useRef<string | null>(null)
+
+  useEffect(() => {
+    stopSpeech()
+  }, [app.screen, overlay, stopSpeech])
+
+  useEffect(() => {
+    const turn = app.autoReadTurn
+    if (!turn || lastAnnouncedTurn.current === turn.id) return
+    lastAnnouncedTurn.current = turn.id
+    if (app.screen !== 'chat' || overlay || stt.listening || stt.processing) return
+    speakAuto({ target: { kind: 'message', id: turn.id }, text: turn.content })
+  }, [app.autoReadTurn, app.screen, overlay, speakAuto, stt.listening, stt.processing])
+
+  const replayMessage = (message: ChatMessage) => {
+    speak({ target: { kind: 'message', id: message.id }, text: message.content })
+  }
+
+  const replayTask = () => {
+    if (!app.task) return
+    const { id, title, content } = app.task
+    speak({ target: { kind: 'task', id }, text: `${title}. ${content}` })
+  }
+
+  const previewVoice = (voice: VoiceName) => {
+    if (playback?.target.kind === 'preview' && playback.target.id === voice && playback.phase !== 'unavailable') {
+      stopSpeech()
+      return
+    }
+    speak({
+      target: { kind: 'preview', id: voice },
+      text: CHARACTER_PREVIEW_TEXT,
+      voice,
+      sampleUrl: VOICE_CHARACTERS[voice].preview,
+    })
+  }
 
   /* 设置 → body 属性（背景色/字号即时生效） */
   useEffect(() => {
@@ -72,12 +110,11 @@ export default function App() {
         settings={settings}
         onChange={handleSettingsChange}
         onBack={() => setOverlay(null)}
+        onPreview={previewVoice}
+        playback={playback}
       />
     )
   }
-
-  const lastAi =
-    [...app.messages].reverse().find((m) => m.role === 'ai')?.content ?? null
 
   const content = (() => {
   switch (app.screen) {
@@ -128,17 +165,20 @@ export default function App() {
           busy={app.busy}
           timeCapReached={app.timeCapReached}
           onSend={(t) => void app.sendStudent(t)}
-          onReplay={tts.speak}
+          onReplay={replayMessage}
+          onPlayTask={replayTask}
+          onStopPlayback={stopSpeech}
           onDontUnderstand={app.dontUnderstand}
-          onEnd={app.endSession}
-          speaking={tts.speaking}
+          onEnd={() => { stopSpeech(); app.endSession() }}
+          playback={playback}
+          voice={settings.ttsEngine === 'cosyvoice' ? settings.ttsVoice : null}
+          characterMotionEnabled={settings.characterMotionEnabled}
+          ttsEnabled={settings.ttsEnabled}
           sttSupported={settings.voiceInputEnabled && stt.supported}
           sttListening={stt.listening}
           sttProcessing={stt.processing}
-          onMicDown={stt.toggle}
+          onMicDown={() => { stopSpeech(); stt.toggle() }}
           onMicUp={() => void stt.onFinish()}
-          lastAiContent={lastAi}
-          onAutoPlay={tts.speakAuto}
         />
       ) : null
 

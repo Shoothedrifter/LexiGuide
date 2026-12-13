@@ -36,15 +36,7 @@ export function InputBar({
       : 'Speak'
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        gap: '0.6rem',
-        alignItems: 'flex-end',
-        paddingTop: '0.75rem',
-        borderTop: '2px solid var(--muted)',
-      }}
-    >
+    <div className="chat-input">
       <textarea
         ref={inputRef}
         rows={2}
@@ -60,12 +52,11 @@ export function InputBar({
           }
         }}
         disabled={busy}
-        style={{ flex: 1, resize: 'none' }}
       />
       {sttSupported && (
         <button
           type="button"
-          className={sttListening ? 'btn-primary' : 'btn-icon'}
+          className={`chat-mic ${sttListening ? 'btn-primary' : 'btn-icon'}`}
           aria-label={micLabel}
           aria-pressed={sttListening}
           title={micLabel}

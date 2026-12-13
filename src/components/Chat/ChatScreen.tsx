@@ -7,10 +7,14 @@
  * - 20 分钟软提醒（无倒计时动画）
  */
 
-import { useEffect, useRef } from 'react'
 import type { ChatMessage } from '../../hooks/useApp'
+import type { PlaybackState } from '../../hooks/useTTS'
+import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
+import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
+import { ChatAudioControl } from './ChatAudioControl'
 import { MessageBubble } from './MessageBubble'
 import { InputBar } from './InputBar'
+import './chat.css'
 
 interface Props {
   taskTitle: string
@@ -21,18 +25,20 @@ interface Props {
   busy: boolean
   timeCapReached: boolean
   onSend: (text: string) => void
-  onReplay: (text: string) => void
+  onReplay: (message: ChatMessage) => void
+  onPlayTask: () => void
+  onStopPlayback: () => void
   onDontUnderstand: () => void
   onEnd: () => void
-  speaking: boolean
+  playback: PlaybackState | null
+  voice: VoiceName | null
+  characterMotionEnabled: boolean
+  ttsEnabled: boolean
   sttSupported: boolean
   sttListening: boolean
   sttProcessing: boolean
   onMicDown: () => void
   onMicUp: () => void
-  /** 最新 AI 消息（自动播报用） */
-  lastAiContent: string | null
-  onAutoPlay: (text: string) => void
 }
 
 const DIFFICULTY_LABEL = {
@@ -44,22 +50,24 @@ const DIFFICULTY_LABEL = {
 export function ChatScreen(props: Props) {
   const {
     taskTitle, taskContent, goalText, difficulty, messages, busy,
-    timeCapReached, onSend, onReplay, onDontUnderstand, onEnd,
-    speaking, sttSupported, sttListening, sttProcessing, onMicDown, onMicUp,
-    lastAiContent, onAutoPlay,
+    timeCapReached, onSend, onReplay, onPlayTask, onStopPlayback, onDontUnderstand, onEnd,
+    playback, voice, characterMotionEnabled, ttsEnabled,
+    sttSupported, sttListening, sttProcessing, onMicDown, onMicUp,
   } = props
 
-  // 自动播报最新 AI 消息（0.5s 延迟在 useTTS 内处理）
-  const autoPlayed = useRef<string | null>(null)
-  useEffect(() => {
-    if (lastAiContent && autoPlayed.current !== lastAiContent) {
-      autoPlayed.current = lastAiContent
-      onAutoPlay(lastAiContent)
-    }
-  }, [lastAiContent, onAutoPlay])
+  const canPlayAudio = ttsEnabled && !sttListening && !sttProcessing
+  const taskPlayback = playback?.target.kind === 'task' ? playback : null
+  const messagePlayback = playback?.target.kind === 'message' ? playback : null
+  const chatPlayback = taskPlayback ?? messagePlayback
+  const characterName = VOICE_OPTIONS.find((option) => option.key === voice)?.label
+  const playingGoogle = chatPlayback?.phase === 'playing' && chatPlayback.channel === 'google'
+  const characterPlaybackId = chatPlayback?.phase === 'playing' &&
+    chatPlayback.channel === 'cosyvoice' && chatPlayback.voice === voice
+    ? chatPlayback.requestId
+    : null
 
   return (
-    <div className="screen">
+    <div className="screen chat-screen">
       {/* 顶栏：目标 + 结束 */}
       <div className="topbar">
         <div className="goal-banner">
@@ -78,17 +86,15 @@ export function ChatScreen(props: Props) {
 
       {/* 学习材料卡片 */}
       <div className="card">
-        <div className="topbar">
-          <h3 style={{ margin: 0 }}>{taskTitle}</h3>
-          <button
-            type="button"
-            className="btn-icon"
-            aria-label="Replay the task"
-            onClick={() => onReplay(`${taskTitle}. ${taskContent}`)}
-            title="Replay task"
-          >
-            🔊
-          </button>
+        <div className="topbar chat-task-header">
+          <h3>{taskTitle}</h3>
+          <ChatAudioControl
+            target="task"
+            phase={taskPlayback?.phase}
+            enabled={canPlayAudio}
+            onPlay={onPlayTask}
+            onStop={onStopPlayback}
+          />
         </div>
         <p style={{ whiteSpace: 'pre-line' }}>{taskContent}</p>
       </div>
@@ -103,16 +109,40 @@ export function ChatScreen(props: Props) {
         </div>
       )}
 
-      {/* 聊天流 */}
-      <div className="chat-log" aria-live="polite" aria-label="Conversation">
-        {messages.map((m) => (
-          <MessageBubble key={m.id} message={m} onReplay={onReplay} speaking={speaking} />
-        ))}
-        {busy && (
-          <div className="bubble bubble-ai" aria-label="LexiGuide is thinking">
-            <p style={{ margin: 0 }}>…</p>
+      <div className="chat-conversation">
+        {voice && (
+          <div className="chat-character">
+            <div className="chat-character-portrait">
+              {playingGoogle ? (
+                <span aria-hidden="true">🔊</span>
+              ) : (
+                <VoiceCharacter
+                  voice={voice}
+                  motionEnabled={characterMotionEnabled}
+                  playbackId={characterPlaybackId}
+                />
+              )}
+            </div>
+            <span className="chat-character-name">{playingGoogle ? 'Google voice' : characterName}</span>
           </div>
         )}
+        <div className="chat-log" aria-live="polite" aria-label="Conversation">
+          {messages.map((message) => (
+            <MessageBubble
+              key={message.id}
+              message={message}
+              playbackPhase={messagePlayback?.target.id === message.id ? messagePlayback.phase : undefined}
+              playbackEnabled={canPlayAudio}
+              onReplay={onReplay}
+              onStopPlayback={onStopPlayback}
+            />
+          ))}
+          {busy && (
+            <div className="bubble bubble-ai" aria-label="LexiGuide is thinking">
+              <p style={{ margin: 0 }}>…</p>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* I don't understand 常驻 */}

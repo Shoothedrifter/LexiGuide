@@ -9,6 +9,7 @@
 
 import { REFLECTION_QUESTIONS } from '../../shared/reflection.ts'
 import type { TaskType } from '../../shared/contracts.ts'
+import { isVoiceName, type VoiceName } from './tts.ts'
 
 /* ---------- 类型（对应五表） ---------- */
 
@@ -58,7 +59,8 @@ export interface Settings {
   /** TTS 引擎：cosyvoice 高品质（硅基流动）| system 系统语音（离线） */
   ttsEngine: 'cosyvoice' | 'system'
   /** CosyVoice 音色（8 个官方预置） */
-  ttsVoice: 'alex' | 'benjamin' | 'charles' | 'david' | 'anna' | 'bella' | 'claire' | 'diana'
+  ttsVoice: VoiceName
+  characterMotionEnabled: boolean
   /** 语音识别语言：'auto' 多语言（粤语/中英夹杂）| 'en' 纯英文 */
   asrLanguage: 'auto' | 'en'
 }
@@ -92,6 +94,7 @@ export const DEFAULT_SETTINGS: Settings = {
   ttsEnabled: true,
   ttsEngine: 'cosyvoice',
   ttsVoice: 'anna',
+  characterMotionEnabled: false,
   asrLanguage: 'auto',
 }
 
@@ -138,7 +141,12 @@ export function saveStudent(name: string, grade: string): Student {
 /* ---------- Settings ---------- */
 
 export function loadSettings(): Settings {
-  return { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) }
+  const settings = { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) }
+  return {
+    ...settings,
+    ttsVoice: isVoiceName(settings.ttsVoice) ? settings.ttsVoice : DEFAULT_SETTINGS.ttsVoice,
+    characterMotionEnabled: settings.characterMotionEnabled === true,
+  }
 }
 
 export function saveSettings(s: Settings): void {

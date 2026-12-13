@@ -33,6 +33,10 @@ export const VOICE_OPTIONS: ReadonlyArray<{
   { key: 'david', label: 'David', description: 'Cheerful male' },
 ] as const
 
+export function isVoiceName(voice: unknown): voice is VoiceName {
+  return VOICE_OPTIONS.some(({ key }) => key === voice)
+}
+
 const MODEL = 'FunAudioLLM/CosyVoice2-0.5B'
 
 /** 语速映射：App 档位（0.8–1.2）→ CosyVoice speed 参数 */
@@ -45,10 +49,11 @@ function mapRate(appRate: number): number {
  * 合成语音（mp3 Blob）
  * @throws 网络或服务错误时抛出，由调用方降级
  */
-export async function synthesize(text: string, voice: VoiceName, rate: number): Promise<Blob> {
+export async function synthesize(text: string, voice: VoiceName, rate: number, signal?: AbortSignal): Promise<Blob> {
   const res = await fetch('/api/tts', {
     method: 'POST',
     headers: clientHeaders(true),
+    signal,
     body: JSON.stringify({
       model: MODEL,
       input: text,

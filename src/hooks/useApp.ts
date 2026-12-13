@@ -23,6 +23,7 @@ export function useApp() {
   const [goalText, setGoalText] = useState('')
   const [task, setTask] = useState<(typeof TASKS)[TaskType][number] | null>(null)
   const [snapshot, setSnapshot] = useState<SessionSnapshot | null>(null)
+  const [autoReadTurn, setAutoReadTurn] = useState<ChatMessage | null>(null)
   const current = useRef<SessionSnapshot | null>(null)
   const [working, setWorking] = useState(true)
   const busyRef = useRef(false)
@@ -48,7 +49,7 @@ export function useApp() {
     },
   })
 
-  const accept = useCallback((response: SessionResponse, token: number) => {
+  const accept = useCallback((response: SessionResponse, token: number, announce = false) => {
     if (!mounted.current || token !== epoch.current) return
     const s = response.session
     if (s.studentRef !== studentRef.current?.studentId) throw new Error('This session belongs to another profile')
@@ -57,6 +58,12 @@ export function useApp() {
     // 先完成可重做的本地同步，再解除 pending；任一步失败仍能用服务端固化记录恢复。
     if (!syncSessionResponse(response, studentRef.current.studentId, storage.current)) throw new Error('Could not sync this session')
     const view = sessionView(response)
+    const previous = current.current
+    const tutor = announce && s.phase === 'chat'
+      ? s.turns.filter((turn) => turn.role === 'ai').at(-1)
+      : undefined
+    const alreadyDisplayed = previous?.sessionId === s.sessionId && previous.turns.some((turn) => turn.id === tutor?.id)
+    setAutoReadTurn(tutor && !alreadyDisplayed ? tutor : null)
     current.current = s
     setSnapshot(s)
     setTask(view.task)
@@ -92,6 +99,7 @@ export function useApp() {
           pendingRef.current = null
           current.current = null
           setSnapshot(null)
+          setAutoReadTurn(null)
           setHasPending(false)
           setScreen('welcome')
           setError('This session has expired. Please start a new session.')
@@ -140,7 +148,7 @@ export function useApp() {
     pendingRef.current = pending
     setHasPending(true)
     savePending(storage.current, pending)
-    accept(await api.current(path, { method: 'POST', body }), token)
+    accept(await api.current(path, { method: 'POST', body }), token, true)
   }), [run, accept])
 
   const ensureStudent = useCallback((name: string, grade: string) => {
@@ -154,6 +162,7 @@ export function useApp() {
     if (busyRef.current || pendingRef.current || current.current) return
     epoch.current += 1
     setSnapshot(null)
+    setAutoReadTurn(null)
     setGoalType(null)
     setGoalText('')
     setTask(null)
@@ -196,6 +205,7 @@ export function useApp() {
   return {
     student, ensureStudent, screen, setScreen, goalType, goalText, task, sessionId: snapshot?.sessionId ?? null,
     messages: (snapshot?.turns ?? []) as ChatMessage[],
+    autoReadTurn,
     busy: working || hasPending, working, error, retry: resume,
     difficulty: snapshot?.difficulty ?? 'standard', timeCapReached,
     confidenceBefore: snapshot?.confidenceBefore ?? 3,
