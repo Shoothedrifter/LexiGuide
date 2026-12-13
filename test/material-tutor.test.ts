@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import type { MaterialEvidence } from '../shared/contracts.ts'
 import type { ChatInput, ModelClient } from '../server/model/client.ts'
 import type { TutorState } from '../server/tutor/context.ts'
+import { repeatsWorksheetInstruction } from '../server/tutor/material.ts'
 import { createTutor } from '../server/tutor/run.ts'
 
 const citation = { materialId: 'material-private-id', revision: 2, pageNumber: 3, segmentId: 'p3-s2', order: 2 }
@@ -103,4 +104,45 @@ test('材料回合没有学生作答时保留不确定评分', async () => {
   const result = await tutor({ mode: 'followup', state: { ...state, turns: state.turns.slice(0, 1) }, material: evidence })
   assert.equal(result.source, 'model')
   assert.equal(result.assessment, 'unclear')
+})
+
+test('真实评测中照抄否定指令的提问在调用判定模型之前被拦截并修复', async () => {
+  const worksheet = {
+    ...evidence,
+    passages: [{ citation, text: 'Do not skip question 2. Read the story again.' }],
+  }
+  const leaked = 'Let us look at the exact words together. The instruction says "do not skip question 2." Does "do not skip" mean do it, or leave it blank?'
+  const safer = 'Which words tell you what you should avoid doing?'
+  const script = modelScript([leaked, safer, judgement(true, 'incorrect')])
+  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
+  const result = await tutor({ mode: 'followup', state, material: worksheet, studentText: 'The worksheet says to leave question 2 blank.' })
+  assert.equal(result.source, 'repaired')
+  assert.equal(result.text, safer)
+  assert.equal(result.assessment, 'incorrect')
+  assert.ok(result.guard.reasons.includes('material-instruction-copy'))
+  assert.equal(script.calls.length, 3)
+  assert.equal(JSON.parse(script.calls[1].messages[1].content ?? '').rejectedDraft, leaked)
+  assert.equal(JSON.parse(script.calls[2].messages[1].content ?? '').candidate, safer)
+})
+
+test('修复仍照抄关键否定词时退回模板且不调用判定模型', async () => {
+  const worksheet = { ...evidence, instruction: { citation, text: 'Do not skip question 2.' } }
+  const script = modelScript(['What does “do not skip” mean?', 'Does “not skip” tell you to do it?'])
+  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
+  const result = await tutor({ mode: 'followup', state, material: worksheet })
+  assert.equal(result.source, 'fallback')
+  assert.equal(result.assessment, 'unclear')
+  assert.equal(script.calls.length, 2)
+  assert.ok(result.guard.reasons.includes('material-instruction-copy'))
+  assert.doesNotMatch(result.text, /not skip/i)
+})
+
+test('抄写护栏识别题目的数量、单位及动作，允许普通引导问题和叙事引用', () => {
+  const worksheet = { ...evidence, instruction: { citation, text: 'Choose two details. Draw a line 4 cm long.' } }
+  assert.equal(repeatsWorksheetInstruction('How will you choose two details?', worksheet), true)
+  assert.equal(repeatsWorksheetInstruction('Which line should be 4 cm?', worksheet), true)
+  assert.equal(repeatsWorksheetInstruction('How will you draw a line?', worksheet), true)
+  assert.equal(repeatsWorksheetInstruction('Which words tell you what to do?', worksheet), false)
+  assert.equal(repeatsWorksheetInstruction('How many details should your answer include?', worksheet), false)
+  assert.equal(repeatsWorksheetInstruction('Which words say stayed in the shade?', evidence), false)
 })

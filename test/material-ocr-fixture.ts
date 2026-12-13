@@ -2,6 +2,7 @@ import { mkdir, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createCanvas } from '@napi-rs/canvas'
+import sharp from 'sharp'
 
 const width = 1200
 const height = 800
@@ -124,9 +125,14 @@ export function makeOcrFixtures() {
   }
 }
 
+export function makeDefocusedPng() {
+  return sharp(makeImagePng()).blur(5).png().toBuffer()
+}
+
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const directory = process.argv[2]
   if (!directory) throw new Error('Usage: node test/material-ocr-fixture.ts /path/to/directory')
   await mkdir(directory, { recursive: true })
   await Promise.all(Object.entries(makeOcrFixtures()).map(([name, contents]) => writeFile(join(directory, name), contents)))
+  await writeFile(join(directory, 'defocused.png'), await makeDefocusedPng())
 }

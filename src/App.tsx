@@ -120,6 +120,7 @@ export default function App() {
 
   const goDashboard = useCallback(() => setOverlay('progress'), [])
   const goSettings = useCallback(() => setOverlay('settings'), [])
+  const focusMaterialStep = useCallback((element: HTMLElement | null) => element?.focus(), [])
   const openReader = useCallback(() => {
     setReaderTarget(undefined)
     window.location.hash = readerHash
@@ -199,6 +200,7 @@ export default function App() {
           taskTitle={app.task?.title ?? 'your selected passage'}
           suggestedGoals={app.materialDraft ? materialGoals : undefined}
           initialText={app.materialDraft ? app.goalText : undefined}
+          onHeadingMount={app.materialDraft ? focusMaterialStep : undefined}
           onConfirm={app.confirmGoal}
           onBack={() => {
             if (!app.materialDraft) app.setScreen('goal-type')
@@ -214,6 +216,7 @@ export default function App() {
           title="How do you feel about this goal?"
           subtitle="Pick the face that shows how sure you feel right now."
           onSubmit={(v) => void app.beginChat(v)}
+          onHeadingMount={app.materialDraft ? focusMaterialStep : undefined}
           onBack={app.materialDraft ? () => app.setScreen('goal-detail') : undefined}
         />
       )
@@ -223,6 +226,7 @@ export default function App() {
       return app.task || source ? (
         <ChatScreen
           taskTitle={app.task?.title ?? 'Guided reading'}
+          onHeadingMount={source ? focusMaterialStep : undefined}
           taskContent={app.task?.content ?? ''}
           goalText={app.goalText}
           difficulty={app.difficulty}
@@ -265,6 +269,7 @@ export default function App() {
           question={REFLECTION_QUESTIONS[app.reflectionIndex]}
           index={app.reflectionIndex}
           total={REFLECTION_QUESTIONS.length}
+          onQuestionMount={materialMode ? focusMaterialStep : undefined}
           onSubmit={app.submitReflection}
           onSkip={() => app.submitReflection('')}
         />
@@ -277,6 +282,7 @@ export default function App() {
           title="Great work today! 🎉"
           subtitle="How do you feel about your goal now? Pick the face."
           onSubmit={app.finishWithConfidence}
+          onHeadingMount={materialMode ? focusMaterialStep : undefined}
         />
       )
 

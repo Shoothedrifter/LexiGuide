@@ -10,7 +10,7 @@ import { buildContext, buildMaterialContext } from './context.ts'
 import type { TutorInput } from './context.ts'
 import { chooseFallback, FALLBACKS } from './fallbacks.ts'
 import { parseJudgement, parseMaterialJudgement } from './judge.ts'
-import { assertsSourcePosition, chooseMaterialFallback, materialData, MATERIAL_JUDGE } from './material.ts'
+import { assertsSourcePosition, chooseMaterialFallback, materialData, MATERIAL_JUDGE, repeatsWorksheetInstruction } from './material.ts'
 import { repairMessages, repairMaterialMessages } from './repair.ts'
 import { validateMessage } from './validate.ts'
 
@@ -77,6 +77,10 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
       const structural = validateMessage(candidate, previous)
       if (!structural.ok) { reasons.push(...structural.reasons); return false }
       if (grounded && assertsSourcePosition(candidate)) { reasons.push('material-source-position'); return false }
+      if (grounded && repeatsWorksheetInstruction(candidate, grounded.material)) {
+        reasons.push('material-instruction-copy')
+        return false
+      }
       const data = grounded
         ? { ...materialData(grounded), previousQuestion: previous, candidate }
         : { task, goal: input.state.goal, mode: input.mode, previousQuestion: previous, student: input.studentText ?? input.state.turns.at(-1)?.content, candidate }

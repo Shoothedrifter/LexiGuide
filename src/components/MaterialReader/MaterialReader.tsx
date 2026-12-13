@@ -24,7 +24,7 @@ interface Props {
   onStartGuide?: (selection: { source: MaterialSessionSource; ocrReviewed?: true }) => void
 }
 
-type SelectedFile = { file: File; requestId: string }
+type SelectedFile = { file: File; requestId: string; fromCamera?: true }
 type RequestIssue = { kind: 'upload' | 'status' | 'page' | 'preview' | 'remove'; message: string }
 
 function restorePosition(): ReaderPosition | null {
@@ -109,6 +109,8 @@ export function MaterialReader({
   const [issue, setIssue] = useState<RequestIssue | null>(null)
   const [retry, setRetry] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+  const cameraPicker = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController | null>(null)
   const readingRun = useRef(0)
 
@@ -387,12 +389,13 @@ export function MaterialReader({
       {uploading && !readOnly ? (
         <section className="card material-upload" aria-labelledby="material-upload-title">
           <h2 id="material-upload-title">Read your own schoolwork</h2>
-          <p>Upload a PDF, JPG, or PNG. Clear photos and scans work best.</p>
+          <p>Upload a PDF, JPG, or PNG. On a phone, you can take a photo of your work.</p>
           <form className="form-stack" onSubmit={(event) => void upload(event)}>
             <label className="material-file-label" htmlFor="material-file">
               Choose PDF or image
               <input
                 id="material-file"
+                ref={filePicker}
                 type="file"
                 accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
                 disabled={busy}
@@ -404,6 +407,27 @@ export function MaterialReader({
               />
             </label>
             <div className="material-reader-controls">
+              <input
+                id="material-camera"
+                ref={cameraPicker}
+                type="file"
+                accept="image/jpeg,image/png"
+                capture="environment"
+                hidden
+                disabled={busy}
+                onChange={(event) => {
+                  const input = event.currentTarget
+                  const file = input.files?.[0]
+                  input.value = ''
+                  if (!file) return
+                  if (filePicker.current) filePicker.current.value = ''
+                  setSelectedFile({ file, requestId: crypto.randomUUID(), fromCamera: true })
+                  setIssue(null)
+                }}
+              />
+              <button className="btn-secondary" type="button" disabled={busy} onClick={() => cameraPicker.current?.click()}>
+                Take a photo
+              </button>
               <button className="btn-primary" type="submit" disabled={!selectedFile || busy}>Upload file</button>
               {busy && <button className="btn-secondary" type="button" onClick={() => request.current?.abort()}>Cancel upload</button>}
               {position && !busy && (
@@ -414,6 +438,7 @@ export function MaterialReader({
                 }}>Return to reading</button>
               )}
             </div>
+            {selectedFile?.fromCamera && <p role="status">Photo selected. Choose Upload file to continue.</p>}
             {busy && <p role="status">Uploading your file…</p>}
           </form>
         </section>

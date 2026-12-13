@@ -46,6 +46,7 @@ interface DetailProps {
   onBack: () => void
   suggestedGoals?: readonly string[]
   initialText?: string
+  onHeadingMount?: (heading: HTMLHeadingElement | null) => void
 }
 
 const HINTS: Record<TaskType, string> = {
@@ -55,14 +56,14 @@ const HINTS: Record<TaskType, string> = {
   speaking: 'I want to talk about my family without fear',
 }
 
-export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack, suggestedGoals, initialText = '' }: DetailProps) {
+export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack, suggestedGoals, initialText = '', onHeadingMount }: DetailProps) {
   const [text, setText] = useState(initialText)
   const hint = suggestedGoals?.[0] ?? HINTS[taskType]
 
   return (
     <div className="screen">
       <div className="topbar">
-        <h2 style={{ margin: 0 }}>What specifically do you want to improve?</h2>
+        <h2 ref={onHeadingMount} tabIndex={onHeadingMount ? -1 : undefined} style={{ margin: 0 }}>What specifically do you want to improve?</h2>
         <button type="button" className="btn-secondary" onClick={onBack}>
           ← Back
         </button>

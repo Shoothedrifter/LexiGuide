@@ -12,6 +12,7 @@ import './chat.css'
 
 interface Props {
   taskTitle: string
+  onHeadingMount?: (heading: HTMLHeadingElement | null) => void
   taskContent: string
   goalText: string
   difficulty: 'standard' | 'harder' | 'simpler'
@@ -50,7 +51,7 @@ const DIFFICULTY_LABEL = {
 
 export function ChatScreen(props: Props) {
   const {
-    taskTitle, taskContent, goalText, difficulty, messages, busy, error, retrying, onRetry,
+    taskTitle, onHeadingMount, taskContent, goalText, difficulty, messages, busy, error, retrying, onRetry,
     timeCapReached, onSend, onReplay, onPlayTask, onOpenMaterial, onOpenCitation, onStopPlayback, onDontUnderstand, onEnd,
     playback, voice, characterMotionEnabled, ttsEnabled,
     sttSupported, sttListening, sttProcessing, onMicDown, onMicUp, answerDraft, onAnswerDraftChange,
@@ -97,7 +98,7 @@ export function ChatScreen(props: Props) {
       <header className="chat-topbar">
         <div className="chat-session">
           <div className="chat-session-title">
-            <h1>{taskTitle}</h1>
+            <h1 ref={onHeadingMount} tabIndex={onHeadingMount ? -1 : undefined}>{taskTitle}</h1>
             <span className="badge chat-level">{DIFFICULTY_LABEL[difficulty]}</span>
           </div>
           <p className="chat-goal"><strong>Goal:</strong> {goalText}</p>

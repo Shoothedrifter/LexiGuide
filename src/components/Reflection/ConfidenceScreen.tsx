@@ -10,6 +10,7 @@ interface Props {
   subtitle: string
   onSubmit: (value: number) => void
   onBack?: () => void
+  onHeadingMount?: (heading: HTMLHeadingElement | null) => void
 }
 
 const FACES: ReadonlyArray<{ face: string; label: string }> = [
@@ -20,11 +21,11 @@ const FACES: ReadonlyArray<{ face: string; label: string }> = [
   { face: '😊', label: 'Very sure' },
 ]
 
-export function ConfidenceScreen({ title, subtitle, onSubmit, busy = false, onBack }: Props) {
+export function ConfidenceScreen({ title, subtitle, onSubmit, busy = false, onBack, onHeadingMount }: Props) {
   return (
     <div className="screen" style={{ justifyContent: 'center' }}>
       <div className="card form-stack screen-panel">
-        <h2>{title}</h2>
+        <h2 ref={onHeadingMount} tabIndex={onHeadingMount ? -1 : undefined}>{title}</h2>
         <p>{subtitle}</p>
         {onBack && <button type="button" className="btn-secondary" onClick={onBack} disabled={busy}>Back to goal</button>}
         <div

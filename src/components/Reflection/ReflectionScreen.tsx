@@ -12,9 +12,10 @@ interface Props {
   total: number
   onSubmit: (response: string) => void
   onSkip: () => void
+  onQuestionMount?: (element: HTMLParagraphElement | null) => void
 }
 
-export function ReflectionScreen({ question, index, total, onSubmit, onSkip, busy = false }: Props) {
+export function ReflectionScreen({ question, index, total, onSubmit, onSkip, busy = false, onQuestionMount }: Props) {
   const [text, setText] = useState('')
 
   return (
@@ -38,7 +39,7 @@ export function ReflectionScreen({ question, index, total, onSubmit, onSkip, bus
         <div style={{ width: `${(index / total) * 100}%` }} />
       </div>
 
-      <p style={{ fontWeight: 'bold' }}>{question}</p>
+      <p ref={onQuestionMount} tabIndex={onQuestionMount ? -1 : undefined} style={{ fontWeight: 'bold' }}>{question}</p>
 
       <div className="card form-stack screen-panel">
         <textarea

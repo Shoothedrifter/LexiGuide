@@ -102,6 +102,8 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 
 用 `node test/material-ocr-fixture.ts /tmp/lexiguide-ocr-fixtures` 可生成 JPG、PNG 和扫描 PDF 合成演示文件。
 
+[合成作业演示验收、OCR 测量和真实导师评测](MATERIAL_DEMO_VALIDATION.md)
+
 ### 材料 API
 
 请求经同源 Vite 代理提交。
