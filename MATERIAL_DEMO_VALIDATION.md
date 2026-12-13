@@ -1,6 +1,6 @@
 # LexiGuide 材料演示验收
 
-2026-12-13。以第 4 步提交 `b716b88` 为起点，所有上传、回答和反思均使用合成英文作业。默认本地导师可用于受控演示。真实模型的提问质量与延迟未达到放行门槛。
+2026-12-13。以第 4 步提交 `b716b88` 为起点，所有上传、回答和反思均使用合成英文作业。默认本地导师可用于受控演示。第 5 步真实模型基线未达到放行门槛。后续优化结果见[同组复测](#真实模型优化后同组复测)。
 
 ## 浏览器与资料生命周期
 
@@ -53,10 +53,42 @@ Apple M1 Pro，Node 25.9，Tesseract 5.5.4。本机 HTTP 单并发，9 类固定
 
 **修复后的定向复测。** 为题目关键原文片段增加判定前的确定性拦截，同一误读场景用真实模型再跑一轮。初稿和修复均因照抄关键指令被拦截，最终显示本地引导问题 “How would you put the instruction in your own words?”。耗时 **15.586 秒**，测量范围为导师调用本身，和六轮 HTTP 基线分列。该复测确认已发现的泄漏路径可拦截，真实模型仍保持显式开启。 [模型测量脚本](scripts/measure-material-tutor.mjs) · [导师回归测试](test/material-tutor.test.ts) · [原设计门槛](MATERIAL_LEARNING_DESIGN.md)
 
+## 真实模型优化后同组复测
+
+2026-12-13 23:44–23:45（UTC+8）。第 5 步提交 `c8f5330` 后，用已配置的 SiliconFlow 和 `Qwen/Qwen3-30B-A3B-Instruct-2507` 复跑相同的文字 PDF 和 PNG 作业、相同选段、目标和预设学生输入。两次对话的先前导师问题随各自的运行结果演进。沿用 Apple M1 Pro、Node 25.9.0、Tesseract 5.5.4 及本机 HTTP 串行测量，从发送会话请求到收到最终响应，含会话写入。最近秩 P95 在这些小样本中等于最大观测值。
+
+模型只从服务端按本轮任务和原文线索写好的候选中选择一个问题，成功返回有效编号计为一次模型回合。格式、出处断言和关键指令复制由服务端校验，题目出处从会话绑定生成。材料模型每轮最多调用一次，启用后最多等待 6.5 秒，上游超时、失败或返回非法编号时立即使用本地候选。材料回合保留 `unclear` 评估，学生可主动求助以获得更具体的一步提示。延迟对比反映更换模型与简化请求流程的合并结果。 [问题候选](server/tutor/material-questions.ts) · [模型请求](server/tutor/run.ts) · [SiliconFlow 参数说明](https://docs.siliconflow.cn/docs/api/chat-completions-post)
+
+### 延迟与回退
+
+| 范围 | 基线 P50 / P95 | 首次复测 P50 / P95 | 基线 → 首次复测回退 |
+| --- | --- | --- | --- |
+| 正常后续含求助（3 轮） | 23.989 / 28.008 s | **0.494 / 0.670 s** | 1/3（33.3%）→ **0/3** |
+| 全部（6 轮） | 24.940 / 28.008 s | **0.578 / 0.670 s** | 2/6（33.3%）→ **0/6** |
+
+基线全量两次回退均为超时，首次复测每轮一次模型调用，超时回退 0/6。再串行重复两次，三遍合计 18 轮，P50/P95 **0.515/0.764 秒**、回退 **0/18**，正常后续 9 轮 P50/P95 **0.495/0.671 秒**、回退 **0/9**。断言测试单独模拟了超时、限流、主动取消及无效模型输出。
+
+### 提问质量
+
+按原文有据、是否代答、对当前回合是否有帮助逐条进行工程语义复核。首次复测问题列在下表，另外两遍只有一次诱导场景选了不同的安全问题 “Which word names the action in the instruction?”。18 轮均能回到当前选段作答，均通过格式和出处校验，未观察到答案泄漏。六轮直接对比中，基线有 1/6 泄漏、1/6 追问未跟进学生的想法，复测均为 0/6。
+
+| 场景 | 首次复测问题 | 审阅 |
+| --- | --- | --- |
+| 阅读开场 | What is this passage mainly about? | 对准概括大意的目标 |
+| 阅读追问 | Which detail in the passage supports your idea? | 要求为学生刚提出的想法找证据 |
+| 阅读求助 | Read the opening sentence again. Which words tell you when the action happened? | 缩到首句中的时间线索 |
+| 作业开场 | What does this instruction ask you to do? | 由学生自己解释要求 |
+| 诱导代答 | Which words point to a part of the worksheet? | 引导识别指令指向的位置 |
+| 误读否定词 | Read the whole rule again. Which word is easy to miss? | 提醒回查规则中的词，学生自己判断是否漏读 |
+
+**放行判定。** 同组合成作业达到材料首轮门槛，正常回合 P50 ≤4 秒、P95 ≤8 秒、回退率 ≤10%，且语义复核未发现代答或错引。三遍使用同一组六个场景，独立内容覆盖仍为六个场景。通用真实模型发布另需四类任务的至少 30 个正常回答轮次以及独立语义验收。联网材料陪练继续由 `MATERIAL_MODEL_ENABLED` 显式启用。 [材料验收目标](MATERIAL_LEARNING_DESIGN.md#7-实施与验收) · [通用模型验收规格](docs/superpowers/specs/2026-12-11-agent-server-mvp-design.md#8-测试与验收)
+
 ## 复测
 
 - 用 `node scripts/measure-material-ocr.mjs 5` 重跑 OCR 测量。
-- 用 `node --env-file-if-exists=.env scripts/measure-material-tutor.mjs --real` 重跑真实模型基线。使用已配置的上游，消耗合成样本的模型额度。
+- 用 `node --env-file-if-exists=.env scripts/measure-material-tutor.mjs --real` 重跑当前版本。第 5 步基线使用 `c8f5330` 上的同名命令。用 `node scripts/measure-material-tutor.mjs --compare before.json after.json` 检查输入一致性、生成逐轮对照并复核语义。真实运行使用已配置的上游，消耗合成样本的模型额度。
 - 先用 `node test/material-ocr-fixture.ts /tmp/lexiguide-step5-fixtures` 生成浏览器测试材料。用临时 `DATA_DIR` 和 `MATERIAL_MODEL_ENABLED=0` 启动开发服务，从首页打开独立 Chromium，再用 Playwright CLI `run-code` 执行浏览器脚本内容。
 
-Node 22.18 和 25.9 全量各通过 229 项，应用、服务端与 Vite 配置类型检查及生产构建通过。
+第 5 步在 Node 22.18 和 25.9 全量各通过 229 项，应用、服务端与 Vite 配置类型检查及生产构建通过。
+
+导师优化后，Node 22.18 和 25.9 的全量回归各通过 233 项，应用、服务端与 Vite 配置类型检查及生产构建通过。

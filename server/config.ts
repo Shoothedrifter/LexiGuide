@@ -1,5 +1,7 @@
 import { resolve } from 'node:path'
 
+export const DEFAULT_MATERIAL_TUTOR_MODEL = 'Qwen/Qwen3-30B-A3B-Instruct-2507'
+
 export interface ServerConfig {
   mode: 'development' | 'production'
   port: number
@@ -11,6 +13,7 @@ export interface ServerConfig {
   skillsDir: string
   tutorModel: string
   judgeModel: string
+  materialTutorModel: string
   sessionCapMinutes: number
   retentionDays: number
   maxTurns: number
@@ -64,6 +67,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     skillsDir: resolve(env.SKILLS_DIR ?? 'skills'),
     tutorModel: env.TUTOR_MODEL ?? 'zai-org/GLM-5.3-Flash',
     judgeModel: env.JUDGE_MODEL ?? 'zai-org/GLM-5.3-Flash',
+    materialTutorModel: env.MATERIAL_TUTOR_MODEL?.trim() || DEFAULT_MATERIAL_TUTOR_MODEL,
     sessionCapMinutes: integer('SESSION_CAP_MINUTES', 20, 1),
     retentionDays: integer('SESSION_RETENTION_DAYS', 30, 0),
     maxTurns: integer('MAX_TURNS', 60, 1),

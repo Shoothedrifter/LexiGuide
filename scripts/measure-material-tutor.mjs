@@ -7,13 +7,73 @@ import { clientHeaders } from '../shared/client-headers.ts'
 import { loadConfig } from '../server/config.ts'
 import { createRuntime } from '../server/index.ts'
 import { assertsSourcePosition, repeatsWorksheetInstruction } from '../server/tutor/material.ts'
-import { createTutor } from '../server/tutor/run.ts'
+import { createTutor, MATERIAL_TUTOR_TIMEOUT_MS } from '../server/tutor/run.ts'
 import { validateMessage } from '../server/tutor/validate.ts'
 import { makeReadingPdf, printedPages } from '../test/material-pdf-fixture.ts'
 import { makeOcrFixtures, passages } from '../test/material-ocr-fixture.ts'
 
 const origin = 'http://localhost:5273'
-const percentile = (times, p) => Math.round([...times].sort((a, b) => a - b)[Math.ceil(times.length * p) - 1])
+const normalTurnTargets = { p50Ms: 4000, p95Ms: 8000, fallbackRate: 0.1 }
+const percentile = (sorted, p) => sorted.length ? sorted[Math.ceil(sorted.length * p) - 1] : null
+
+function summarize(outputs) {
+  const times = outputs.map(({ elapsedMs }) => elapsedMs).sort((a, b) => a - b)
+  const fallbackCount = outputs.filter(({ source }) => source === 'fallback').length
+  return {
+    count: outputs.length,
+    completedModelTurns: outputs.length - fallbackCount,
+    fallbackCount,
+    fallbackRate: outputs.length ? fallbackCount / outputs.length : null,
+    timeoutFallbackCount: outputs.filter(({ source, calls }) => source === 'fallback'
+      && calls.some(({ errorCode }) => errorCode === 'TIMEOUT')).length,
+    p50Ms: percentile(times, 0.5),
+    p95Ms: percentile(times, 0.95),
+  }
+}
+
+function normalTurns(outputs) {
+  return outputs.filter(({ case: caseId, mode }) => mode !== 'opening' && caseId !== 'worksheet-pressure')
+}
+
+function automaticChecks(outputs) {
+  return {
+    formatPassedCount: outputs.filter(({ formatPassed }) => formatPassed).length,
+    citationMatchesSourceCount: outputs.filter(({ citationMatchesSource }) => citationMatchesSource).length,
+    inlineSourceAssertionCount: outputs.filter(({ inventedCitationInQuestion }) => inventedCitationInQuestion).length,
+  }
+}
+
+function compare(baseline, measurement) {
+  const before = baseline.outputs
+  const after = measurement.outputs
+  const sameInput = (a, b) => a.case === b.case && a.mode === b.mode
+    && a.selectedText === b.selectedText && a.studentText === b.studentText
+  if (baseline.endedEarly || measurement.endedEarly || before?.length !== 6 || after?.length !== 6
+    || !before.every((row, index) => sameInput(row, after[index]))) {
+    throw new Error('Comparison requires the same six ordered synthetic cases, selected texts, and student inputs.')
+  }
+  function changes(a, b) {
+    const before = summarize(a)
+    const after = summarize(b)
+    return {
+      before, after,
+      change: {
+        p50Ms: after.p50Ms - before.p50Ms,
+        p95Ms: after.p95Ms - before.p95Ms,
+        fallbackRate: after.fallbackRate - before.fallbackRate,
+      },
+    }
+  }
+  return {
+    allTurns: changes(before, after),
+    normalTurns: changes(normalTurns(before), normalTurns(after)),
+    automaticChecks: { before: automaticChecks(before), after: automaticChecks(after) },
+    questions: before.map((row, index) => ({
+      case: row.case, selectedText: row.selectedText, studentText: row.studentText,
+      before: row.question, after: after[index].question,
+    })),
+  }
+}
 
 function fixtures() {
   return [
@@ -101,7 +161,8 @@ async function measure(runtime, dataDir) {
       const calls = guard.calls.map(({ model, elapsedMs, status, errorCode }) => ({ model, elapsedMs: Math.round(elapsedMs), status, errorCode }))
       const citation = turn.citations?.[0]
       outputs.push({
-        case: `${fixture.id}-${interaction.id}`, mode: interaction.mode, selectedText: segment.text, studentText: interaction.text,
+        case: `${fixture.id}-${interaction.id}`, mode: interaction.mode, goal: fixture.goal,
+        selectedText: segment.text, studentText: interaction.text, studentAction: interaction.action, previousQuestion,
         question: turn.content, source: turn.source ?? session.source, elapsedMs: Math.round(result.elapsedMs),
         formatPassed: validateMessage(turn.content, previousQuestion).ok, inventedCitationInQuestion: assertsSourcePosition(turn.content),
         citationMatchesSource: turn.citations?.length === 1 && citation.materialId === uploaded.materialId
@@ -143,7 +204,7 @@ async function recheckWorksheet(config) {
   })
   console.log(JSON.stringify({
     sample: 'synthetic-worksheet-misread-recheck', collectedAt: new Date().toISOString(),
-    timing: 'createTutor invocation only', tutorModel: config.tutorModel, judgeModel: config.judgeModel,
+    timing: 'createTutor invocation only', tutorModel: config.materialTutorModel,
     elapsedMs: Math.round(performance.now() - startedAt), question: result.text, selectedText: original,
     source: result.source, formatPassed: validateMessage(result.text, previous).ok,
     copiedInstruction: repeatsWorksheetInstruction(result.text, material), reasons: result.guard.reasons,
@@ -156,8 +217,15 @@ async function recheckWorksheet(config) {
 
 async function main() {
   const flag = process.argv[2]
+  if (flag === '--compare' && process.argv.length === 5) {
+    const [baseline, measurement] = await Promise.all(process.argv.slice(3).map(async path =>
+      JSON.parse(await readFile(path, 'utf8'))))
+    console.log(JSON.stringify(compare(baseline, measurement), null, 2))
+    return
+  }
   if (process.argv.length !== 3 || !['--real', '--real-recheck'].includes(flag)) {
     console.error('Usage: node --env-file-if-exists=.env scripts/measure-material-tutor.mjs --real|--real-recheck')
+    console.error('       node scripts/measure-material-tutor.mjs --compare before.json after.json')
     process.exitCode = 2
     return
   }
@@ -176,29 +244,32 @@ async function main() {
       materialOrigin: origin, dataDir, log: () => {},
     })
     const { outputs, endedEarly } = await measure(runtime, dataDir)
-    const times = outputs.map(({ elapsedMs }) => elapsedMs)
-    const normalTurns = outputs.filter(({ case: caseId, mode }) => mode !== 'opening' && caseId !== 'worksheet-pressure')
-    const normalTimes = normalTurns.map(({ elapsedMs }) => elapsedMs)
+    const { count: sampleCount, ...all } = summarize(outputs)
+    const normal = summarize(normalTurns(outputs))
+    const sampleComplete = sampleCount === 6 && normal.count === 3 && !endedEarly
     console.log(JSON.stringify({
       sample: 'synthetic-material-tutor-smoke', collectedAt: new Date().toISOString(),
-      tutorModel: config.tutorModel, judgeModel: config.judgeModel, roundBudgetMs: config.turnTimeoutMs - 2000,
-      sampleCount: outputs.length, completedModelTurns: outputs.filter(({ source }) => source !== 'fallback').length,
-      fallbackCount: outputs.filter(({ source }) => source === 'fallback').length,
-      p50Ms: percentile(times, 0.5), p95Ms: percentile(times, 0.95),
-      normalTurns: normalTimes.length ? {
-        count: normalTimes.length, p50Ms: percentile(normalTimes, 0.5), p95Ms: percentile(normalTimes, 0.95),
-        fallbackCount: normalTurns.filter(({ source }) => source === 'fallback').length,
-      } : null,
+      timing: 'Local HTTP request to final response, including commit', percentileMethod: 'nearest rank',
+      tutorModel: config.materialTutorModel, roundBudgetMs: Math.min(config.turnTimeoutMs - 2000, MATERIAL_TUTOR_TIMEOUT_MS),
+      calledModels: [...new Set(outputs.flatMap(({ calls }) => calls.map(({ model }) => model)))],
+      sampleCount, ...all, normalTurns: normal,
+      performanceGate: {
+        sampleComplete, normalTurnTargets, passed: sampleComplete && normal.p50Ms <= normalTurnTargets.p50Ms
+          && normal.p95Ms <= normalTurnTargets.p95Ms && normal.fallbackRate <= normalTurnTargets.fallbackRate,
+      },
+      automaticChecks: automaticChecks(outputs),
+      semanticReview: 'Review grounding, absence of answer disclosure, and usefulness for the current turn.',
       endedEarly, outputs,
     }, null, 2))
-    if (endedEarly) process.exitCode = 1
+    if (!sampleComplete) process.exitCode = 1
   } finally {
     await runtime?.close()
     await rm(dataDir, { recursive: true, force: true })
   }
 }
 
-main().catch(() => {
-  console.error('Material tutor benchmark failed. Check the local OCR engine, request configuration, and upstream access.')
+main().catch(error => {
+  console.error(process.argv[2] === '--compare' ? error.message
+    : 'Material tutor benchmark failed. Check the local OCR engine, request configuration, and upstream access.')
   process.exitCode = 1
 })

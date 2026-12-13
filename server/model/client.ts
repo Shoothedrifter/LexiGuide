@@ -6,7 +6,7 @@ export interface ModelMessage { role: 'system'|'user'|'assistant'|'tool'; conten
 export interface ModelReply { text: string; toolCalls: ToolCall[]; usage: Record<string, number>; elapsedMs: number }
 export interface ChatInput {
   model: string; messages: ModelMessage[]; budget: ModelBudget; signal?: AbortSignal
-  tools?: unknown[]; temperature?: number; maxTokens?: number
+  tools?: unknown[]; temperature?: number; maxTokens?: number; enableThinking?: boolean
 }
 export interface ModelClient { chat(input: ChatInput): Promise<ModelReply> }
 interface ClientOptions { apiKey?: string; upstream?: string; fetch?: typeof globalThis.fetch; sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; perCallTimeoutMs?: number }
@@ -52,7 +52,8 @@ export function createModelClient(options: ClientOptions): ModelClient {
               method: 'POST', signal: controller.signal,
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${options.apiKey}` },
               body: JSON.stringify({ model: input.model, temperature: input.temperature ?? 0.6, max_tokens: input.maxTokens ?? 300,
-                thinking: { type: 'disabled' }, messages: input.messages, ...(input.tools?.length ? { tools: input.tools } : {}) }),
+                thinking: { type: 'disabled' }, ...(input.enableThinking === undefined ? {} : { enable_thinking: input.enableThinking }),
+                messages: input.messages, ...(input.tools?.length ? { tools: input.tools } : {}) }),
             })
             responseStatus = response.status
             if (!response.ok) {

@@ -222,10 +222,7 @@ test('删除材料会拦住尚未提交的联网导师开场，模型只收到�
       capture(request)
       await waiting
       if (res.destroyed) return
-      const { messages } = JSON.parse(request) as { messages: Array<{ content?: string }> }
-      const content = messages.some(message => message.content?.includes('"candidate"'))
-        ? '{"student_answer":"unclear","leaks_answer":false,"grounded":true}'
-        : 'What did the students check after lunch?'
+      const content = '{"question":1}'
       res.setHeader('Content-Type', 'application/json')
       res.end(JSON.stringify({ choices: [{ message: { content } }] }))
     })().catch(() => res.destroy())

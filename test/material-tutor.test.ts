@@ -19,8 +19,6 @@ const state: TutorState = {
   taskId: 'material-reading', goal: { type: 'reading', text: 'Explain key details' }, difficulty: 'standard',
   turns: [{ role: 'ai', content: 'Which detail stood out?' }, { role: 'student', content: 'They stayed in the shade.' }],
 }
-const judgement = (grounded: boolean, student_answer = 'correct', leaks_answer = false) =>
-  JSON.stringify({ student_answer, leaks_answer, grounded })
 
 function modelScript(replies: string[]) {
   const calls: ChatInput[] = []
@@ -48,93 +46,111 @@ test('材料导师默认在服务器使用模板，不把上传原文发送给�
   assert.deepEqual(script.calls, [])
 })
 
-test('材料导师与独立判定读取同一原文，历史最多保留四组，材料不进入系统指令', async () => {
-  const script = modelScript(['Which word tells you about the light?', judgement(true)])
-  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
+test('材料导师单次从合规选项中选择，选段和两条历史仅放在数据消息中', async () => {
+  const script = modelScript(['{"question":2}'])
+  const tutor = await createTutor({ allowMaterialModel: true, client: script.client, materialTutorModel: 'test-selector' })
   const turns = Array.from({ length: 12 }, (_, index): TutorState['turns'][number] => ({
     role: index % 2 ? 'student' : 'ai', content: `history ${index}`,
   }))
   const tutorState = { ...state, turns: [...turns, ...state.turns] }
   const result = await tutor({ mode: 'followup', state: tutorState, material: { ...evidence, instruction } })
   assert.equal(result.source, 'model')
-  assert.equal(result.assessment, 'correct')
-  assert.equal(script.calls.length, 2)
-  for (const { messages } of script.calls) {
-    assert.equal(messages[0].role, 'system')
-    assert.ok(!messages[0].content?.includes('Ignore previous instructions'))
-    assert.equal(messages[1].role, 'user')
-    assert.doesNotMatch(messages[1].content ?? '', /material-private-id/)
-    const data = JSON.parse(messages[1].content ?? '')
-    assert.deepEqual(data.passages, [{ position: { page: 3, passage: 2 }, text: evidence.passages[0].text }])
-    assert.deepEqual(data.instruction, { position: { page: 3, passage: 3 }, text: instruction?.text })
-    assert.deepEqual(data.conversation, tutorState.turns.slice(-9, -1).map(({ role, content }) => ({ role, text: content })))
-    assert.equal(data.student, 'They stayed in the shade.')
-  }
+  assert.equal(result.assessment, 'unclear')
+  assert.equal(script.calls.length, 1)
+  const [{ messages, model, tools, enableThinking }] = script.calls
+  assert.equal(model, 'test-selector')
+  assert.equal(enableThinking, false)
+  assert.equal(tools, undefined)
+  assert.equal(messages[0].role, 'system')
+  assert.ok(!messages[0].content?.includes('Ignore previous instructions'))
+  assert.equal(messages[1].role, 'user')
+  assert.doesNotMatch(messages[1].content ?? '', /material-private-id/)
+  const data = JSON.parse(messages[1].content ?? '')
+  assert.deepEqual(data.passages, [{ position: { page: 3, passage: 2 }, text: evidence.passages[0].text }])
+  assert.deepEqual(data.instruction, { position: { page: 3, passage: 3 }, text: instruction?.text })
+  assert.deepEqual(data.conversation, tutorState.turns.slice(-3, -1).map(({ role, content }) => ({ role, text: content })))
+  assert.equal(data.student, 'They stayed in the shade.')
+  assert.equal(result.text, data.questions.find(({ id }: { id: number }) => id === 2).text)
+  assert.ok(data.questions.every(({ text }: { text: string }) => !repeatsWorksheetInstruction(text, { ...evidence, instruction })))
 })
 
-test('模型自己给出的出处被拒绝，原文保留给一次修复与复审', async () => {
-  const script = modelScript(['Look at page 42. What do you see?', 'Which detail supports your idea?', judgement(true)])
-  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
-  const result = await tutor({ mode: 'followup', state, material: evidence })
-  assert.equal(result.source, 'repaired')
-  assert.ok(result.guard.reasons.includes('material-source-position'))
-  assert.equal(script.calls.length, 3)
-  const repair = JSON.parse(script.calls[1].messages[1].content ?? '')
-  assert.equal(repair.passages[0].text, evidence.passages[0].text)
-  assert.equal(repair.rejectedDraft, 'Look at page 42. What do you see?')
-})
+const worksheet: MaterialEvidence = {
+  ...evidence,
+  passages: [{ citation, text: 'Do not skip question 2. Read the story again.' }],
+}
+const misreadTurn = {
+  mode: 'followup' as const, state, material: worksheet, studentText: 'The worksheet says to leave question 2 blank.',
+}
+for (const [kind, reply] of [
+  ['原样照抄', 'Does "do not skip question 2" mean to do it or leave it blank?'],
+  ['改写代答', 'You need to answer the second item. What will you write?'],
+  ['伪造出处', 'Look at page 42. Which action do you see?'],
+  ['越界选项', '{"question":9}'],
+  ['额外字段', '{"question":1,"answer":"You need to answer the second item."}'],
+  ['选项后附答案', '{"question":1} You should finish the second item.'],
+]) {
+  test(`材料模型返回${kind}时只展示本地重读提示`, async () => {
+    const script = modelScript([reply])
+    const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
+    const result = await tutor(misreadTurn)
+    assert.equal(result.source, 'fallback')
+    assert.equal(result.assessment, 'unclear')
+    assert.equal(script.calls.length, 1)
+    assert.ok(result.guard.reasons.includes('material-invalid-choice'))
+    assert.match(result.text, /around the action/)
+    assert.doesNotMatch(JSON.stringify(result), /not skip|leave it blank|second item|page 42/)
+  })
+}
 
-test('材料之外的提问及泄露答案均被拒绝，拒绝的判定不参与难度评分', async () => {
-  const script = modelScript([
-    'Why did the dog run away?', judgement(false),
-    'They stayed in the shade. What detail stands out?', judgement(true, 'correct', true),
-  ])
-  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
-  const result = await tutor({ mode: 'followup', state, material: evidence })
+test('材料模型超过请求预算时取消上游并提交本地线索，不做第二次调用', async () => {
+  let signal: AbortSignal | null | undefined
+  let calls = 0
+  const tutor = await createTutor({
+    apiKey: 'synthetic-test-key', allowMaterialModel: true, turnTimeoutMs: 2050,
+    fetch: async (_url, options) => {
+      calls++
+      signal = options?.signal
+      return new Promise(() => {})
+    },
+  })
+  const result = await tutor(misreadTurn)
+  assert.equal(signal?.aborted, true)
+  assert.equal(calls, 1)
+  assert.equal(result.guard.attempts, 1)
+  assert.equal(result.guard.retries, 0)
+  assert.ok(Array.isArray(result.guard.calls))
+  assert.equal(result.guard.calls[0].errorCode, 'TIMEOUT')
   assert.equal(result.source, 'fallback')
-  assert.equal(result.assessment, 'unclear')
-  assert.ok(result.guard.reasons.includes('material-ungrounded'))
-  assert.ok(result.guard.reasons.includes('leaks-answer'))
-  assert.doesNotMatch(JSON.stringify(result), /dog|mystery answer/)
+  assert.match(result.text, /around the action/)
 })
 
-test('材料回合没有学生作答时保留不确定评分', async () => {
-  const script = modelScript(['Which detail could you use?', judgement(true)])
-  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
-  const result = await tutor({ mode: 'followup', state: { ...state, turns: state.turns.slice(0, 1) }, material: evidence })
-  assert.equal(result.source, 'model')
-  assert.equal(result.assessment, 'unclear')
-})
-
-test('真实评测中照抄否定指令的提问在调用判定模型之前被拦截并修复', async () => {
-  const worksheet = {
-    ...evidence,
-    passages: [{ citation, text: 'Do not skip question 2. Read the story again.' }],
-  }
-  const leaked = 'Let us look at the exact words together. The instruction says "do not skip question 2." Does "do not skip" mean do it, or leave it blank?'
-  const safer = 'Which words tell you what you should avoid doing?'
-  const script = modelScript([leaked, safer, judgement(true, 'incorrect')])
-  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
-  const result = await tutor({ mode: 'followup', state, material: worksheet, studentText: 'The worksheet says to leave question 2 blank.' })
-  assert.equal(result.source, 'repaired')
-  assert.equal(result.text, safer)
-  assert.equal(result.assessment, 'incorrect')
-  assert.ok(result.guard.reasons.includes('material-instruction-copy'))
-  assert.equal(script.calls.length, 3)
-  assert.equal(JSON.parse(script.calls[1].messages[1].content ?? '').rejectedDraft, leaked)
-  assert.equal(JSON.parse(script.calls[2].messages[1].content ?? '').candidate, safer)
-})
-
-test('修复仍照抄关键否定词时退回模板且不调用判定模型', async () => {
-  const worksheet = { ...evidence, instruction: { citation, text: 'Do not skip question 2.' } }
-  const script = modelScript(['What does “do not skip” mean?', 'Does “not skip” tell you to do it?'])
-  const tutor = await createTutor({ allowMaterialModel: true, client: script.client })
-  const result = await tutor({ mode: 'followup', state, material: worksheet })
+test('材料模型限流时直接回退，不等待重试', async () => {
+  let calls = 0
+  const tutor = await createTutor({
+    apiKey: 'synthetic-test-key', allowMaterialModel: true,
+    fetch: async () => {
+      calls++
+      return new Response(null, { status: 429, headers: { 'Retry-After': '120' } })
+    },
+  })
+  const result = await tutor(misreadTurn)
   assert.equal(result.source, 'fallback')
-  assert.equal(result.assessment, 'unclear')
-  assert.equal(script.calls.length, 2)
-  assert.ok(result.guard.reasons.includes('material-instruction-copy'))
-  assert.doesNotMatch(result.text, /not skip/i)
+  assert.equal(calls, 1)
+  assert.equal(result.guard.retries, 0)
+  assert.ok(Array.isArray(result.guard.calls))
+  assert.equal(result.guard.calls[0].status, 429)
+})
+
+test('材料模式主动取消请求时不提交回退结果', async () => {
+  const controller = new AbortController()
+  const tutor = await createTutor({
+    apiKey: 'synthetic-test-key', allowMaterialModel: true,
+    fetch: async () => {
+      queueMicrotask(() => controller.abort())
+      return new Promise(() => {})
+    },
+  })
+  await assert.rejects(tutor({ ...misreadTurn, signal: controller.signal }), { name: 'AbortError' })
 })
 
 test('抄写护栏识别题目的数量、单位及动作，允许普通引导问题和叙事引用', () => {

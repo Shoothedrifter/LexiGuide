@@ -66,7 +66,7 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 - 开发默认 API 端口 3001 被占用时会自动向后选择空闲端口，并同步更新 Vite 代理；实际地址以启动日志为准。shell 或 `.env` 显式配置 PORT 时优先使用该值，冲突就报错，不能悄悄覆盖；PORT=0 可选一个固定的临时端口。首次后端启动失败会退出整组开发进程，Vite 不会单独留下等待。前端固定 5273，重启前先 Ctrl-C 停掉旧的开发命令。
 - 密钥只从服务端环境变量或 `.env` 读取；未配置 `SILICONFLOW_API_KEY` 时服务显式以模板模式启动，语音依靠现有浏览器降级。`GET /api/health` 显示 model/template；该模式说明配置，不代表外部模型当前一定可用。
 - 所有业务 API 携带 `X-LexiGuide-Client: web`；公开健康检查例外。`/api/llm` 已取消，`VITE_USE_REAL_LLM` 不再使用；更换服务端模型无需重建前端。
-- 模型一轮默认最多 28 秒、6 次 HTTP 尝试（整轮一次传输重试），之后选择合规模板；完整请求预留 2 秒提交，浏览器等 45 秒。磁盘失败返回错误，不假报保存成功。
+- 内置任务的模型一轮默认最多 28 秒、6 次 HTTP 尝试（整轮一次传输重试）。材料陪练每轮最多请求模型一次，最多等待 6.5 秒，然后使用服务端本地问题。完整请求预留 2 秒提交，浏览器等 45 秒。磁盘失败时返回错误。
 - 评测先输出 `eval-results/*.json` 与 `.annotations.json`，状态 REVIEW_REQUIRED、非零退出是待复核状态。逐条人工标注后，用原命令附 `-- --review <报告路径> --annotations <标注路径>` 离线复核；格式、语义、样本和正常对话指标全部过线才 PASS。
 
 | 环境变量 | 默认值 / 作用 |
@@ -83,7 +83,8 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 | STATIC_DIR | dist；生产静态入口 |
 | MATERIAL_ORIGIN | 开发默认 `http://localhost:5273`。生产启用材料 API 时填写页面的 HTTPS 来源 |
 | MATERIAL_MAX_BYTES / MATERIAL_RETENTION_DAYS | 15 MiB / 7 天 |
-| MATERIAL_MODEL_ENABLED | 默认 `0`，材料陪练在服务端用模板提问。设为 `1` 并提供模型密钥后，把已选片段用于导师和判定请求 |
+| MATERIAL_MODEL_ENABLED | 默认 `0`，材料陪练在服务端用本地问题。设为 `1` 并提供模型密钥后，把已选片段和最近对话用于模型选择问题 |
+| MATERIAL_TUTOR_MODEL | `Qwen/Qwen3-30B-A3B-Instruct-2507`，只用于已启用联网选择的材料陪练 |
 | TESSERACT_PATH | 默认 `tesseract`。可填写服务器本机的程序路径 |
 
 公网部署使用 HTTPS 反向代理或托管平台，麦克风需要 HTTPS 或 localhost。DATA_DIR 必须位于持久磁盘，当前文件存储仅支持单 Node 进程写入；技能/提示词 Markdown 改动后重启服务。会话默认按最后成功提交时间保留 30 天，`DELETE /api/sessions/:id` 可删除服务端会话。
@@ -98,7 +99,7 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 
 选中一段清晰原文即可开始引导式阅读。OCR 段落需要先对照原图确认。设好目标和信心后，导师围绕该段提问，点击问题旁的页码和段落可回看出处，再返回同一会话。结束对话后可完成反思和信心后测。刷新重新取得已提交的会话状态，浏览器只保留材料与请求标识及仪表盘汇总所需字段。
 
-开发验证可使用默认的本地提问模式。若为获准的材料启用联网导师，设置 `MATERIAL_MODEL_ENABLED=1`，并使用已获准的模型处理方。
+开发验证可使用默认的本地提问模式。若为获准的材料启用联网导师，设置 `MATERIAL_MODEL_ENABLED=1`，并使用已获准的模型处理方。模型每轮从服务端提供的问题中选择，服务端附上出处。材料模式保留 `unclear` 评估，学生可用求助按钮获取更小一步的提示。
 
 用 `node test/material-ocr-fixture.ts /tmp/lexiguide-ocr-fixtures` 可生成 JPG、PNG 和扫描 PDF 合成演示文件。
 
