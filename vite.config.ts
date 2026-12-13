@@ -10,6 +10,7 @@ export default defineConfig(() => {
       port: 5273,
       strictPort: true,
       open: false,
+      fs: { deny: ['.env', '.env.*', '*.{crt,pem}', '**/.git/**', '**/materials/**'] },
       proxy: {
         // 开发与生产共用 Node 编排服务，Vite 不再持有密钥或模型路由。
         '/api': {

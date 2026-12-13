@@ -1,0 +1,211 @@
+import { randomUUID } from 'node:crypto'
+import { rm } from 'node:fs/promises'
+import type { IncomingMessage } from 'node:http'
+import { ApiError } from '../../shared/contracts.ts'
+import type { MaterialPageStatus, MaterialStatus } from '../../shared/materials.ts'
+import { MaterialStore, recordStatus } from './store.ts'
+import type { MaterialRecord } from './store.ts'
+import type { MaterialParser, ParsedMaterialPage } from './parser.ts'
+import { receiveUpload } from './upload.ts'
+
+interface Options {
+  dataDir: string
+  maxBytes: number
+  retentionDays: number
+  parser: MaterialParser
+  now?: () => number
+  log?: (event: { event: string }) => void
+}
+
+const dayMs = 86400000
+const notFound = () => new ApiError(404, 'NOT_FOUND', '材料不存在或不可访问')
+const busy = () => new ApiError(429, 'RATE_LIMITED', '材料服务繁忙，请稍后重试')
+const working = (record: MaterialRecord) => record.status === 'queued' || record.status === 'processing'
+const pageStatuses = new Set<MaterialPageStatus>(['ready', 'needs_review', 'failed'])
+
+function resultStatus(pages: ParsedMaterialPage[]): MaterialStatus {
+  if (pages.length < 1 || pages.length > 10 || pages.some(({ pageNumber, status }, index) =>
+    pageNumber !== index + 1 || !pageStatuses.has(status))) throw new Error('解析页索引无效')
+  if (pages.some(page => page.status === 'ready')) return 'ready'
+  if (pages.some(page => page.status === 'needs_review')) return 'needs_review'
+  return 'failed'
+}
+
+export class MaterialService {
+  private readonly store: MaterialStore
+  private readonly now: () => number
+  private readonly options: Options
+  private active = new Map<string, { abort: AbortController; done: Promise<void> }>()
+  private writes = Promise.resolve()
+  private uploads = 0
+  private stopping = false
+
+  constructor(options: Options) {
+    this.options = options
+    this.store = new MaterialStore(options.dataDir)
+    this.now = options.now ?? Date.now
+  }
+
+  async initialize() {
+    await this.store.initialize()
+    await this.cleanup()
+    // processing 记录可能是进程退出前的未完成工作，沿用原文件和材料 ID。
+    for (const record of this.store.all()) {
+      if (record.status === 'processing') await this.store.update({ ...record, status: 'queued' })
+    }
+    this.pump()
+  }
+
+  private serialize<T>(action: () => Promise<T>): Promise<T> {
+    const result = this.writes.then(action)
+    this.writes = result.then(() => {}, () => {})
+    return result
+  }
+
+  private expired(record: MaterialRecord) { return Date.parse(record.expiresAt) <= this.now() }
+
+  private requireOwned(ownerId: string, id: string, includeDeleted = false) {
+    const record = this.store.get(id)
+    if (!record || record.ownerId !== ownerId || this.expired(record)
+      || (!includeDeleted && record.status === 'deleted')) throw notFound()
+    return record
+  }
+
+  async upload(ownerId: string, req: IncomingMessage, signal: AbortSignal) {
+    if (this.stopping || this.uploads >= 4) throw busy()
+    this.uploads++
+    try {
+      const received = await receiveUpload(req, this.store.incoming, this.options.maxBytes, signal)
+      try {
+        const record = await this.serialize(async () => {
+          signal.throwIfAborted()
+          if (this.stopping) throw busy()
+          const previous = this.store.find(ownerId, received.requestId)
+          if (previous) {
+            if (previous.status === 'deleted' || this.expired(previous)) throw notFound()
+            if (previous.kind !== received.kind || previous.hash !== received.hash) {
+              throw new ApiError(409, 'IDEMPOTENCY_CONFLICT', '上传请求标识已用于其他材料')
+            }
+            return previous
+          }
+          const pending = this.store.all().filter(working)
+          if (pending.length >= 32 || pending.filter(item => item.ownerId === ownerId).length >= 2) throw busy()
+          const now = this.now()
+          const created: MaterialRecord = {
+            schemaVersion: 1, materialId: randomUUID(), ownerId, requestId: received.requestId,
+            hash: received.hash, kind: received.kind, status: 'queued', revision: 1, pages: [],
+            createdAt: new Date(now).toISOString(),
+            expiresAt: new Date(now + this.options.retentionDays * dayMs).toISOString(),
+          }
+          await this.store.create(created, received.path)
+          return created
+        })
+        this.pump()
+        return recordStatus(record)
+      } finally {
+        await rm(received.path, { force: true })
+      }
+    } finally {
+      this.uploads--
+    }
+  }
+
+  async status(ownerId: string, id: string) { return recordStatus(this.requireOwned(ownerId, id)) }
+
+  private requirePage(ownerId: string, id: string, revision: number, page: number) {
+    const record = this.requireOwned(ownerId, id)
+    const entry = record.pages[page - 1]
+    if (record.revision !== revision || !entry) throw notFound()
+    return entry
+  }
+
+  page(ownerId: string, id: string, revision: number, page: number) {
+    return this.serialize(async () => {
+      this.requirePage(ownerId, id, revision, page)
+      return this.store.page(id, page)
+    })
+  }
+
+  preview(ownerId: string, id: string, revision: number, page: number) {
+    return this.serialize(async () => {
+      if (!this.requirePage(ownerId, id, revision, page).hasPreview) throw notFound()
+      return this.store.preview(id, page)
+    })
+  }
+
+  async delete(ownerId: string, id: string) {
+    await this.serialize(async () => {
+      const record = this.requireOwned(ownerId, id, true)
+      if (record.status !== 'deleted') await this.store.update({ ...record, status: 'deleted', pages: [] })
+      this.active.get(id)?.abort.abort()
+      await this.store.removeSource(id)
+      await this.store.removePages(id)
+    })
+  }
+
+  cleanup() {
+    return this.serialize(async () => {
+      for (const record of this.store.all()) {
+        const id = record.materialId
+        if (this.expired(record)) {
+          this.active.get(id)?.abort.abort()
+          await this.store.purge(record)
+        } else if (!working(record)) {
+          await this.store.removeSource(id)
+          if (record.status === 'deleted' || !record.pages.length) await this.store.removePages(id)
+        }
+      }
+    })
+  }
+
+  private pump() {
+    while (!this.stopping && this.active.size < 2) {
+      const record = this.store.all().find(item =>
+        item.status === 'queued' && !this.active.has(item.materialId) && !this.expired(item))
+      if (!record) return
+      const id = record.materialId
+      const abort = new AbortController()
+      const done = this.process(record, abort.signal).catch(() => {
+        try { this.options.log?.({ event: 'material_processing_failed' }) }
+        catch { /* 日志失败不能中断队列。 */ }
+      }).finally(() => {
+        this.active.delete(id)
+        this.pump()
+      })
+      this.active.set(id, { abort, done })
+    }
+  }
+
+  private async process(record: MaterialRecord, signal: AbortSignal) {
+    const id = record.materialId
+    const started = await this.serialize(async () => {
+      if (signal.aborted || this.store.get(id)?.status !== 'queued' || this.expired(record)) return false
+      await this.store.update({ ...record, status: 'processing' })
+      return true
+    })
+    if (!started) return
+    let pages: ParsedMaterialPage[] = []
+    let status: MaterialStatus = 'failed'
+    try {
+      const result = await this.options.parser({ path: this.store.source(id), kind: record.kind, signal })
+      status = resultStatus(result.pages)
+      pages = result.pages
+    } catch {
+      // 文件识别失败可见于状态接口，只有进程中断的任务在重启后恢复。
+    }
+    await this.serialize(async () => {
+      if (signal.aborted || this.store.get(id)?.status !== 'processing' || this.expired(record)) return
+      const published = await this.store.writePages(record, pages)
+      await this.store.update({ ...record, status, pages: published, ...(status === 'failed' ? { errorCode: 'PARSE_FAILED' } : {}) })
+      await this.store.removeSource(id)
+    })
+  }
+
+  async close() {
+    this.stopping = true
+    const active = [...this.active.values()]
+    for (const job of active) job.abort.abort()
+    await Promise.all(active.map(job => job.done))
+    await this.writes
+  }
+}

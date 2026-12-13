@@ -16,6 +16,17 @@ export interface ServerConfig {
   maxTurns: number
   trustProxy: boolean
   turnTimeoutMs: number
+  materialOrigin?: string
+  materialMaxBytes: number
+  materialRetentionDays: number
+}
+
+export function normalizeMaterialOrigin(value: string): string {
+  const url = new URL(value)
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
+  if (url.origin === 'null' || url.pathname !== '/' || url.search || url.hash || url.username || url.password
+    || !(url.protocol === 'https:' || (url.protocol === 'http:' && loopback))) throw new Error('origin')
+  return url.origin
 }
 /** 所有可配数值启动时验证，避免第一条请求才暴露配置错误。 */
 export function loadConfig(env: Record<string, string | undefined> = process.env): ServerConfig {
@@ -30,6 +41,11 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('URL')
   } catch { throw new Error('UPSTREAM 必须是完整且不含凭据/查询串的 http(s) 地址') }
   if (env.TRUST_PROXY !== undefined && !['0','1'].includes(env.TRUST_PROXY)) throw new Error('TRUST_PROXY 必须是 0 或 1')
+  let materialOrigin: string | undefined
+  if (env.MATERIAL_ORIGIN !== undefined) {
+    try { materialOrigin = normalizeMaterialOrigin(env.MATERIAL_ORIGIN) }
+    catch { throw new Error('MATERIAL_ORIGIN 必须是 HTTPS 来源或本机回环 HTTP 来源') }
+  }
   const mode = env.NODE_ENV === 'development' ? 'development' : 'production'
   return {
     mode,
@@ -47,5 +63,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     maxTurns: integer('MAX_TURNS', 60, 1),
     trustProxy: env.TRUST_PROXY === '1',
     turnTimeoutMs: integer('TURN_TIMEOUT_MS', 30000, 2001, 40000),
+    materialOrigin,
+    materialMaxBytes: integer('MATERIAL_MAX_BYTES', 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
+    materialRetentionDays: integer('MATERIAL_RETENTION_DAYS', 7, 1, 30),
   }
 }

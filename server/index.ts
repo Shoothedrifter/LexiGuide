@@ -4,8 +4,9 @@ import type { ServerConfig } from './config.ts'
 import { FileSessionStore } from './store/file-store.ts'
 import { SessionService } from './session/service.ts'
 import { createTutor } from './tutor/run.ts'
+import type { MaterialParser } from './materials/parser.ts'
 
-export async function createRuntime(options: Partial<ServerConfig> & { log?: (value: unknown) => void } = {}) {
+export async function createRuntime(options: Partial<ServerConfig> & { log?: (value: unknown) => void; materialParser?: MaterialParser } = {}) {
   const config = { ...loadConfig({}), ...options }
   const log = options.log ?? (value => console.error(JSON.stringify(value)))
   const tutor = await createTutor(config)
@@ -13,11 +14,26 @@ export async function createRuntime(options: Partial<ServerConfig> & { log?: (va
   await store.initialize()
   await store.cleanup()
   const service = new SessionService({ store, tutor, sessionCapMinutes: config.sessionCapMinutes, maxTurns: config.maxTurns, log })
-  const app = await startApp({ ...config, service, staticDir: config.mode === 'development' ? undefined : config.staticDir, log })
+  const staticDir = config.mode === 'development' ? undefined : config.staticDir
+  const materials = config.materialOrigin
+    ? await (await import('./materials/runtime.ts')).createMaterialRuntime({ ...config, staticDir }, log, options.materialParser)
+    : undefined
+  const app = await startApp({ ...config, service, materials, staticDir, log }).catch(async error => {
+    await materials?.service.close()
+    throw error
+  })
   const timer = setInterval(() => { void store.cleanup().catch(() => log({ event: 'cleanup_failed' })) }, 86400000)
   timer.unref()
+  const materialTimer = materials && setInterval(() => {
+    void materials.service.cleanup().catch(() => log({ event: 'material_cleanup_failed' }))
+  }, 60000)
+  materialTimer?.unref()
   log({ event: 'started', mode: config.apiKey ? 'model' : 'template', tutorModel: config.tutorModel, judgeModel: config.judgeModel, skillCount: tutor.metadata?.skillCount ?? 0 })
-  return { ...app, close: async () => { clearInterval(timer); await app.close() } }
+  return { ...app, close: async () => {
+    clearInterval(timer)
+    clearInterval(materialTimer)
+    await Promise.all([app.close(), materials?.service.close()])
+  } }
 }
 export async function main() {
   const app = await createRuntime(loadConfig())

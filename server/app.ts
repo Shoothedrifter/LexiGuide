@@ -13,9 +13,12 @@ import { RateLimits } from './http/limits.ts'
 import type { LimitConfig } from './http/limits.ts'
 import { serveStatic } from './http/static.ts'
 import { proxyVoice } from './http/voice-proxy.ts'
+import { handleMaterialRequest } from './materials/http.ts'
+import type { MaterialHttpOptions } from './materials/http.ts'
 
 interface AppOptions {
   service?: Pick<SessionService, 'create' | 'execute' | 'get' | 'delete'>
+  materials?: MaterialHttpOptions
   host?: string; port?: number; staticDir?: string; apiKey?: string; upstream?: string; trustProxy?: boolean
   limits?: Partial<LimitConfig>; now?: () => number; log?: (value: unknown) => void; voiceTimeoutMs?: number
 }
@@ -64,12 +67,17 @@ export async function startApp(options: AppOptions = {}) {
       const rawPath = (req.url ?? '/').split('?', 1)[0]
       if (!rawPath.startsWith('/api/')) return serveStatic(req, res, options.staticDir, rawPath)
       const url = new URL(req.url!, 'http://localhost')
-      limits.take('global', 'all'); limits.take('ip', ipOf(req, options.trustProxy ?? false))
+      const ip = ipOf(req, options.trustProxy ?? false)
+      limits.take('global', 'all'); limits.take('ip', ip)
       if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, mode: options.apiKey ? 'model' : 'template' })
       if (req.headers[CLIENT_HEADER.toLowerCase()] !== CLIENT_HEADER_VALUE) throw new ApiError(403, 'FORBIDDEN', '缺少客户端请求头')
+      if (url.pathname === '/api/materials' || url.pathname.startsWith('/api/materials/')) {
+        if (!options.materials) throw new ApiError(404, 'NOT_FOUND', '材料服务未启用')
+        return handleMaterialRequest(req, res, url, options.materials, abort.signal, limits, ip)
+      }
       if (req.method === 'POST' && ['/api/tts', '/api/asr'].includes(url.pathname)) return proxyVoice(req, res, url, { ...options, log, timeoutMs: options.voiceTimeoutMs })
       if (req.method === 'POST' && url.pathname === '/api/sessions') {
-        limits.take('create', ipOf(req, options.trustProxy ?? false))
+        limits.take('create', ip)
         const input = validateCreate(await readJson(req))
         if (!options.service) throw Error('会话服务未初始化')
         return json(res, 200, await options.service.create(input, abort.signal))

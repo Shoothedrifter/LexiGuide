@@ -81,10 +81,21 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 | TURN_TIMEOUT_MS | 30000；须大于 2000 且不超过 40000 |
 | TRUST_PROXY | 0；仅在可信反向代理后设为 1 |
 | STATIC_DIR | dist；生产静态入口 |
+| MATERIAL_ORIGIN | 默认关闭材料 API。启用时填写页面的 HTTPS 来源，或本机开发的 `http://localhost:5273` |
+| MATERIAL_MAX_BYTES / MATERIAL_RETENTION_DAYS | 15 MiB / 7 天 |
 
 公网部署使用 HTTPS 反向代理或托管平台，麦克风需要 HTTPS 或 localhost。DATA_DIR 必须位于持久磁盘，当前文件存储仅支持单 Node 进程写入；技能/提示词 Markdown 改动后重启服务。会话默认按最后成功提交时间保留 30 天，`DELETE /api/sessions/:id` 可删除服务端会话。
 
 当前无账号体系，会话 id 是访问凭据；自定义头只防浏览器跨站请求，IP/会话/全局限流降低滥用速率，不能当作账单硬上限。原型只用测试档案，真实学生使用前仍需完成家长同意流程。
+
+### 材料 API 演示
+
+用 `MATERIAL_ORIGIN=http://localhost:5273 npm run dev` 启用，使用合成 PDF、JPG、PNG 或粘贴文本测试。当前解析器返回标记为 `sourceMethod: fixture` 的固定段落和占位预览。请求经同源 Vite 代理提交。
+
+1. `POST /api/materials/access` 获取签名访客 Cookie，后续请求沿用此 Cookie。POST 和 DELETE 还须发送与 `MATERIAL_ORIGIN` 一致的 `Origin`。材料 API 沿用 `X-LexiGuide-Client: web`。
+2. `POST /api/materials` 提交 multipart 表单，字段为 UUID `requestId` 以及 `file` 或 `text`。收到 `202` 后记录 `materialId`。响应丢失时，同一访客用原请求编号和原内容重试。
+3. `GET /api/materials/:id` 查看状态。材料就绪后，用 `GET /api/materials/:id/revisions/1/pages/1` 读取页面，在路径末尾加 `/preview` 读取 PNG。
+4. `DELETE /api/materials/:id` 撤销访问并清理文件。保持同一持久 `DATA_DIR` 可在服务重启后继续查询或重试。
 
 重构细节见 [设计文档](docs/superpowers/specs/2026-12-11-agent-server-mvp-design.md) 和 [实施计划](docs/superpowers/plans/2026-12-11-agent-server-mvp.md)。
 
