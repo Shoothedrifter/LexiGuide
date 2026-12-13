@@ -1,15 +1,8 @@
-/**
- * 苏格拉底会话屏（核心）
- * - 顶栏：目标 banner + End Session
- * - 任务材料卡片（可 Replay 朗读）
- * - 聊天流（AI 自动播报 + Replay）
- * - I don't understand 常驻按钮（不可妥协规则 #10）
- * - 20 分钟软提醒（无倒计时动画）
- */
-
+import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from '../../hooks/useApp'
 import type { PlaybackState } from '../../hooks/useTTS'
 import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
+import { VOICE_CHARACTERS } from '../../lib/voice-characters'
 import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
 import { ChatAudioControl } from './ChatAudioControl'
 import { MessageBubble } from './MessageBubble'
@@ -23,6 +16,9 @@ interface Props {
   difficulty: 'standard' | 'harder' | 'simpler'
   messages: ChatMessage[]
   busy: boolean
+  error: string | null
+  retrying: boolean
+  onRetry: () => void
   timeCapReached: boolean
   onSend: (text: string) => void
   onReplay: (message: ChatMessage) => void
@@ -49,123 +45,198 @@ const DIFFICULTY_LABEL = {
 
 export function ChatScreen(props: Props) {
   const {
-    taskTitle, taskContent, goalText, difficulty, messages, busy,
+    taskTitle, taskContent, goalText, difficulty, messages, busy, error, retrying, onRetry,
     timeCapReached, onSend, onReplay, onPlayTask, onStopPlayback, onDontUnderstand, onEnd,
     playback, voice, characterMotionEnabled, ttsEnabled,
     sttSupported, sttListening, sttProcessing, onMicDown, onMicUp,
   } = props
 
+  const [materialOpen, setMaterialOpen] = useState(false)
+  const [canJumpToLatest, setCanJumpToLatest] = useState(false)
+  const logRef = useRef<HTMLDivElement>(null)
+  const endRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const log = logRef.current
+    const end = endRef.current
+    if (!log || !end) return
+    const observer = new IntersectionObserver(([entry]) => {
+      setCanJumpToLatest(!entry.isIntersecting)
+    }, { root: log })
+    observer.observe(end)
+    return () => observer.disconnect()
+  }, [])
+
+  function jumpToLatest() {
+    const log = logRef.current
+    if (!log) return
+    log.focus({ preventScroll: true })
+    log.scrollTop = log.scrollHeight
+  }
+
   const canPlayAudio = ttsEnabled && !sttListening && !sttProcessing
   const taskPlayback = playback?.target.kind === 'task' ? playback : null
   const messagePlayback = playback?.target.kind === 'message' ? playback : null
   const chatPlayback = taskPlayback ?? messagePlayback
+  const taskActive = taskPlayback?.phase === 'loading' || taskPlayback?.phase === 'playing'
   const characterName = VOICE_OPTIONS.find((option) => option.key === voice)?.label
   const playingGoogle = chatPlayback?.phase === 'playing' && chatPlayback.channel === 'google'
   const characterPlaybackId = chatPlayback?.phase === 'playing' &&
     chatPlayback.channel === 'cosyvoice' && chatPlayback.voice === voice
     ? chatPlayback.requestId
     : null
+  const displayVoice = playingGoogle ? null : voice
 
   return (
-    <div className="screen chat-screen">
-      {/* 顶栏：目标 + 结束 */}
-      <div className="topbar">
-        <div className="goal-banner">
-          <span aria-hidden="true">📖</span>
-          <span>Goal: {goalText}</span>
+    <main className="chat-screen" aria-label="Learning session">
+      <header className="chat-topbar">
+        <div className="chat-session">
+          <div className="chat-session-title">
+            <h1>{taskTitle}</h1>
+            <span className="badge chat-level">{DIFFICULTY_LABEL[difficulty]}</span>
+          </div>
+          <p className="chat-goal"><strong>Goal:</strong> {goalText}</p>
         </div>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={onEnd}>
-          End Session
+        <button type="button" className="btn-secondary chat-end" aria-label="End Session" disabled={busy} onClick={onEnd}>
+          End<span className="chat-end-detail"> Session</span>
         </button>
-      </div>
+      </header>
 
-      {/* 难度徽标（教师可见信息，学生侧弱化措辞） */}
-      <span className="badge" aria-label="Current level">
-        {DIFFICULTY_LABEL[difficulty]}
-      </span>
+      <div className="chat-workspace">
+        <aside className="chat-character" aria-label="Learning companion">
+          <div className="chat-character-portrait" style={{ backgroundColor: displayVoice ? VOICE_CHARACTERS[displayVoice].backdrop : undefined }}>
+            {displayVoice ? (
+              <VoiceCharacter
+                voice={displayVoice}
+                motionEnabled={characterMotionEnabled}
+                playbackId={characterPlaybackId}
+              />
+            ) : (
+              <span aria-hidden="true">🔊</span>
+            )}
+          </div>
+          <div className="chat-character-info">
+            <h2 className="chat-character-name">{displayVoice ? characterName : 'Google voice'}</h2>
+            {chatPlayback?.phase === 'playing' && <span className="chat-character-state">Reading aloud</span>}
+          </div>
+        </aside>
 
-      {/* 学习材料卡片 */}
-      <div className="card">
-        <div className="topbar chat-task-header">
-          <h3>{taskTitle}</h3>
-          <ChatAudioControl
-            target="task"
-            phase={taskPlayback?.phase}
-            enabled={canPlayAudio}
-            onPlay={onPlayTask}
-            onStop={onStopPlayback}
-          />
-        </div>
-        <p style={{ whiteSpace: 'pre-line' }}>{taskContent}</p>
-      </div>
+        <section className="chat-conversation" aria-labelledby="chat-heading">
+          <header className="chat-conversation-header">
+            <div className="chat-toolbar">
+              <h2 id="chat-heading">Conversation</h2>
+              <div className="chat-toolbar-actions">
+                {!materialOpen && taskActive && (
+                  <div className="chat-task-stop">
+                    <ChatAudioControl
+                      target="task"
+                      phase={taskPlayback.phase}
+                      enabled={canPlayAudio}
+                      onPlay={onPlayTask}
+                      onStop={onStopPlayback}
+                    />
+                  </div>
+                )}
+                <button
+                  type="button"
+                  className="btn-secondary chat-material-toggle"
+                  aria-label={materialOpen ? 'Back to chat' : 'Lesson material'}
+                  aria-controls="chat-material"
+                  aria-expanded={materialOpen}
+                  onClick={() => setMaterialOpen(!materialOpen)}
+                >
+                  {materialOpen ? 'Back to chat' : <>Lesson<span className="chat-material-detail"> material</span></>}
+                </button>
+              </div>
+            </div>
+            {timeCapReached && (
+              <p className="chat-time-notice" role="status">20 minutes in. Keep going or end to reflect.</p>
+            )}
+            {error && (
+              <div className="chat-error" role="alert">
+                <p>{error}</p>
+                <button type="button" className="btn-secondary" disabled={retrying} onClick={onRetry}>Try again</button>
+              </div>
+            )}
+          </header>
 
-      {/* 20 分钟软提醒（静态文案，无动画） */}
-      {timeCapReached && (
-        <div className="card" role="status">
-          <p style={{ margin: 0 }}>
-            You have been working for 20 minutes. Great effort! You can keep
-            going, or tap End Session to reflect.
-          </p>
-        </div>
-      )}
+          <div className="chat-history">
+            <section id="chat-material" className="chat-material" aria-label="Lesson material" tabIndex={0} hidden={!materialOpen}>
+              <p className="chat-material-goal"><strong>Goal:</strong> {goalText}</p>
+              <p className="chat-material-text">{taskContent}</p>
+              <ChatAudioControl
+                target="task"
+                phase={taskPlayback?.phase}
+                enabled={canPlayAudio}
+                onPlay={onPlayTask}
+                onStop={onStopPlayback}
+              />
+            </section>
+            <div
+              ref={logRef}
+              id="chat-log"
+              className={`chat-log${materialOpen ? ' chat-log-covered' : ''}`}
+              role="log"
+              aria-label="Conversation"
+              aria-hidden={materialOpen || undefined}
+              tabIndex={0}
+            >
+              <div className="chat-log-content">
+                {messages.map((message) => (
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    playbackPhase={messagePlayback?.target.id === message.id ? messagePlayback.phase : undefined}
+                    playbackEnabled={canPlayAudio}
+                    onReplay={onReplay}
+                    onStopPlayback={onStopPlayback}
+                  />
+                ))}
+                {busy && (
+                  <div className="bubble bubble-ai" aria-label="LexiGuide is thinking">
+                    <p style={{ margin: 0 }}>…</p>
+                  </div>
+                )}
+              </div>
+              <div ref={endRef} className="chat-log-end" aria-hidden="true" />
+            </div>
+          </div>
 
-      <div className="chat-conversation">
-        {voice && (
-          <div className="chat-character">
-            <div className="chat-character-portrait">
-              {playingGoogle ? (
-                <span aria-hidden="true">🔊</span>
-              ) : (
-                <VoiceCharacter
-                  voice={voice}
-                  motionEnabled={characterMotionEnabled}
-                  playbackId={characterPlaybackId}
-                />
+          <footer className="chat-composer">
+            <div className="chat-composer-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={onDontUnderstand}
+                disabled={busy}
+                aria-label="I do not understand, simplify"
+              >
+                I don&apos;t understand
+              </button>
+              {!materialOpen && canJumpToLatest && (
+                <button
+                  type="button"
+                  className="btn-secondary chat-latest"
+                  aria-label="Latest message"
+                  aria-controls="chat-log"
+                  onClick={jumpToLatest}
+                >
+                  <span aria-hidden="true">↓</span> Latest
+                </button>
               )}
             </div>
-            <span className="chat-character-name">{playingGoogle ? 'Google voice' : characterName}</span>
-          </div>
-        )}
-        <div className="chat-log" aria-live="polite" aria-label="Conversation">
-          {messages.map((message) => (
-            <MessageBubble
-              key={message.id}
-              message={message}
-              playbackPhase={messagePlayback?.target.id === message.id ? messagePlayback.phase : undefined}
-              playbackEnabled={canPlayAudio}
-              onReplay={onReplay}
-              onStopPlayback={onStopPlayback}
+            <InputBar
+              onSend={onSend}
+              busy={busy}
+              sttSupported={sttSupported}
+              sttListening={sttListening}
+              sttProcessing={sttProcessing}
+              onMicDown={onMicDown}
+              onMicUp={onMicUp}
             />
-          ))}
-          {busy && (
-            <div className="bubble bubble-ai" aria-label="LexiGuide is thinking">
-              <p style={{ margin: 0 }}>…</p>
-            </div>
-          )}
-        </div>
+          </footer>
+        </section>
       </div>
-
-      {/* I don't understand 常驻 */}
-      <button
-        type="button"
-        className="btn-secondary"
-        onClick={onDontUnderstand}
-        disabled={busy}
-        aria-label="I do not understand, simplify"
-      >
-        🙋 I don&apos;t understand
-      </button>
-
-      {/* 输入栏 */}
-      <InputBar
-        onSend={onSend}
-        busy={busy}
-        sttSupported={sttSupported}
-        sttListening={sttListening}
-        sttProcessing={sttProcessing}
-        onMicDown={onMicDown}
-        onMicUp={onMicUp}
-      />
-    </div>
+    </main>
   )
 }

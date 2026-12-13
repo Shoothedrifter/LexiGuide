@@ -163,6 +163,9 @@ export default function App() {
           difficulty={app.difficulty}
           messages={app.messages}
           busy={app.busy}
+          error={app.error}
+          retrying={app.working}
+          onRetry={() => void app.retry()}
           timeCapReached={app.timeCapReached}
           onSend={(t) => void app.sendStudent(t)}
           onReplay={replayMessage}
@@ -209,12 +212,13 @@ export default function App() {
       return null
   }
   })()
+  const showPageStatus = app.screen !== 'chat' || !app.task
   return <>
-    {app.error && <div className="screen" role="alert" style={{ paddingBottom: 0 }}>
+    {showPageStatus && app.error && <div className="screen" role="alert" style={{ paddingBottom: 0 }}>
       <p>{app.error}</p>
       <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
     </div>}
-    {app.working && <p role="status" style={{ textAlign: 'center' }}>Loading session…</p>}
+    {showPageStatus && app.working && <p role="status" style={{ textAlign: 'center' }}>Loading session…</p>}
     {content}
   </>
 }
