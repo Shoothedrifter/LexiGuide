@@ -98,6 +98,50 @@ test('TTS改写路径并保留查询串/body/业务头，上游Host和密钥由�
   assert.equal(received?.headers['content-type'], 'application/json')
   for (const name of ['cookie', 'forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-lexiguide-client']) assert.equal(received?.headers[name], undefined, name)
 })
+test('Claire 和 Bella 使用各自的参考音频，Alex 和 Anna 使用原有预置音色，Diana 使用 Claire 的预置音色', async t => {
+  const received: Array<{ input: string; speed: number; voice: string; references?: Array<{ audio: string; text: string }> }> = []
+  const { app } = await fixture(t, (req, res) => {
+    let body = ''
+    req.setEncoding('utf8').on('data', chunk => { body += chunk })
+    req.on('end', () => { received.push(JSON.parse(body)); res.end('mp3') })
+  })
+  const model = 'FunAudioLLM/CosyVoice2-0.5B'
+  const input = 'What do you notice? '.repeat(30).slice(0, 500)
+  const clientReference = { audio: 'data:audio/mpeg;base64,dGVzdA==', text: 'Caller-supplied reference.' }
+  const settings = [
+    { name: 'claire', speed: 1, expectedSpeed: 0.96, referenceText: /^The lighthouse keeper/ },
+    { name: 'bella', speed: 0.8, expectedSpeed: 0.736, referenceText: /^I followed the line/ },
+  ]
+  const referenceAudio = new Set<string>()
+  for (const { name, speed, expectedSpeed, referenceText } of settings) {
+    const voice = `${model}:${name}`
+    const result = await fetch(`${app.url}/api/tts`, {
+      ...postOptions,
+      body: JSON.stringify({ model, input, speed, voice, references: [clientReference] }),
+    })
+    assert.equal(result.status, 200)
+    await result.arrayBuffer()
+    const actual = received.at(-1)!
+    assert.equal(actual.voice, '')
+    assert.equal(actual.input, input)
+    assert.ok(Math.abs(actual.speed - expectedSpeed) < 1e-9)
+    assert.equal(actual.references?.length, 1)
+    const [reference] = actual.references!
+    assert.match(reference.text, referenceText)
+    assert.match(reference.audio, /^data:audio\/mpeg;base64,[A-Za-z0-9+/=]+$/)
+    assert.notEqual(reference.audio, clientReference.audio)
+    referenceAudio.add(reference.audio)
+  }
+  assert.equal(referenceAudio.size, 2)
+
+  for (const [character, preset] of [['diana', 'claire'], ['anna', 'anna'], ['alex', 'alex']]) {
+    const payload = { model, input, speed: 1.2, voice: `${model}:${character}` }
+    const result = await fetch(`${app.url}/api/tts`, { ...postOptions, body: JSON.stringify(payload) })
+    assert.equal(result.status, 200)
+    await result.arrayBuffer()
+    assert.deepEqual(received.at(-1), { ...payload, voice: `${model}:${preset}` })
+  }
+})
 test('ASR保留multipart原始body与boundary并改写上游路径', async t => {
   const body = '--speech-boundary\r\nContent-Disposition: form-data; name="model"\r\n\r\nasr-model\r\n--speech-boundary--\r\n'
   let received: { path?: string; body: string; type?: string } | undefined

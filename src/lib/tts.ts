@@ -13,20 +13,16 @@ export type VoiceName =
   | 'alex' | 'benjamin' | 'charles' | 'david'
   | 'anna' | 'bella' | 'claire' | 'diana'
 
-/**
- * 官方 8 个预置音色（性别与风格按硅基流动文档标注）
- * 男生：alex 沉稳 / benjamin 低沉 / charles 磁性 / david 欢快
- * 女生：anna 沉稳 / bella 激情 / claire 温柔 / diana 欢快
- */
+/** 角色音色选项使用稳定的角色键，实际音色由服务端映射。 */
 export const VOICE_OPTIONS: ReadonlyArray<{
   key: VoiceName
   label: string
   description: string
 }> = [
   { key: 'anna', label: 'Anna', description: 'Calm female' },
-  { key: 'claire', label: 'Claire', description: 'Gentle female' },
-  { key: 'diana', label: 'Diana', description: 'Cheerful female' },
-  { key: 'bella', label: 'Bella', description: 'Energetic female' },
+  { key: 'claire', label: 'Claire', description: 'Warm and upbeat' },
+  { key: 'diana', label: 'Diana', description: 'Gentle female' },
+  { key: 'bella', label: 'Bella', description: 'Grounded and confident' },
   { key: 'alex', label: 'Alex', description: 'Calm male' },
   { key: 'benjamin', label: 'Benjamin', description: 'Deep male' },
   { key: 'charles', label: 'Charles', description: 'Rich male' },
