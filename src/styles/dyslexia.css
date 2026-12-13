@@ -1,7 +1,7 @@
 /* ============================================================
    LexiGuide 全局无障碍样式
    依据：functions_uxui_specs.md §3 F3 + pain_points_to_functions.md
-   - 米白背景（非纯白），深炭灰文字
+   - 暖色马卡龙背景、奶白卡片、深棕文字
    - Arial / Atkinson Hyperlegible，基准 18px（16-24 可调）
    - 字距 0.05em / 词距 0.1em / 行高 1.6
    - 仅左对齐，禁止两端对齐
@@ -9,27 +9,54 @@
    - 触控目标 ≥44px（WCAG 2.1）
    ============================================================ */
 
-/* ---- 设计令牌（唯一颜色来源：5 色） ---- */
+/* ---- 背景与卡片 ---- */
 :root {
-  /* 背景可选项（设置面板切换，data-theme 生效） */
-  --bg: #fafafa;           /* off-white 默认 */
+  --bg: #fbfaf6;
+  --bg-off-white: #fafafa;
   --bg-cream: #fff8e7;
   --bg-blue: #e3f2fd;
   --bg-green: #e8f5e9;
+  --bg-macaron:
+    radial-gradient(ellipse at 14% 10%, rgba(255, 255, 255, 0.48), transparent 64%),
+    radial-gradient(ellipse at 86% 88%, rgba(255, 255, 255, 0.24), transparent 60%),
+    linear-gradient(118deg, #f8d2dc 0%, #f9dfce 39%, #f4eac2 65%, #dceccb 100%);
+  --bg-image: var(--bg-macaron);
 
-  --text: #333333;         /* 深炭灰 */
-  --primary: #4a90d9;      /* 柔和蓝：主按钮/标题/激活态 */
-  --accent: #f5a623;       /* 暖橙：强调/进度 */
-  --success: #7ed321;      /* 柔和绿：成功/完成 */
-  --muted: #e0e0e0;        /* 浅灰：边框/分隔/非激活 */
+  --surface: rgba(255, 253, 250, 0.76);
+  --surface-solid: #fffdfa;
+  --surface-subtle: rgba(255, 253, 250, 0.65);
+  --surface-inset: rgba(244, 225, 209, 0.28);
+  --surface-student: #f7e4e6;
+  --surface-border: rgba(255, 255, 255, 0.72);
+  --surface-shadow: 0 20px 48px rgba(112, 76, 66, 0.1);
+  --surface-blur: 16px;
+  --surface-radius: 22px;
+  --surface-radius-sm: 14px;
 
-  --font-scale: 1;         /* 设置面板字号缩放（0.89–1.33） */
+  --text: #3a332f;
+  --primary: #3a332f;
+  --primary-hover: #2d2622;
+  --accent: #7a4959;
+  --focus: #8b4b61;
+  --success: #608349;
+  --muted: #e4d6ce;
+  --control-border: #8e7269;
+
+  --font-scale: 1; /* 设置面板字号缩放（0.89–1.33） */
 }
 
-/* 主题切换：body[data-bg="cream"|"blue"|"green"] */
-body[data-bg='cream'] { --bg: var(--bg-cream); }
-body[data-bg='blue']  { --bg: var(--bg-blue); }
-body[data-bg='green'] { --bg: var(--bg-green); }
+body[data-bg='off-white'] { --bg: var(--bg-off-white); }
+body[data-bg='cream']     { --bg: var(--bg-cream); }
+body[data-bg='blue']      { --bg: var(--bg-blue); }
+body[data-bg='green']     { --bg: var(--bg-green); }
+
+body:is([data-bg='off-white'], [data-bg='cream'], [data-bg='blue'], [data-bg='green']) {
+  --bg-image: none;
+  --surface: var(--surface-solid);
+  --surface-inset: var(--bg);
+  --surface-border: var(--muted);
+  --surface-blur: 0px;
+}
 
 * {
   box-sizing: border-box;
@@ -44,12 +71,14 @@ html {
 
 body {
   margin: 0;
+  min-height: 100dvh;
   font-family: Arial, 'Atkinson Hyperlegible', 'Helvetica Neue', sans-serif;
   letter-spacing: 0.05em;
   word-spacing: 0.1em;
   line-height: 1.6;
   text-align: left;          /* 永不 justify */
   background-color: var(--bg);
+  background-image: var(--bg-image);
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   /* 减少动效偏好：额外兜底 */
@@ -58,7 +87,7 @@ body {
 
 /* ---- 排版：短段落（≤3 句）、标题层级清晰 ---- */
 h1, h2, h3 {
-  color: var(--primary);
+  color: var(--accent);
   line-height: 1.3;
   margin: 1.2em 0 0.5em;
 }
@@ -74,29 +103,32 @@ button {
   font-family: inherit;
   font-size: 1rem;
   letter-spacing: 0.05em;
-  border-radius: 8px;
+  border-radius: var(--surface-radius-sm);
   border: 2px solid transparent;
   cursor: pointer;
   padding: 0.5em 1.2em;
 }
 button:focus-visible {
-  outline: 3px solid var(--primary);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .btn-primary {
   background: var(--primary);
-  color: #ffffff;
+  color: var(--surface-solid);
 }
-.btn-primary:hover:not(:disabled) { background: #3a7bc0; }
+.btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
 
 .btn-secondary {
-  background: transparent;
+  background: var(--surface-subtle);
   color: var(--text);
-  border-color: var(--muted);
+  border-color: var(--control-border);
 }
-.btn-secondary:hover:not(:disabled) { border-color: var(--text); }
+.btn-secondary:hover:not(:disabled) {
+  background: var(--surface-solid);
+  border-color: var(--text);
+}
 
 .btn-danger {
   background: transparent;
@@ -114,7 +146,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
   align-items: center;
   justify-content: center;
   background: transparent;
-  border-color: var(--muted);
+  border-color: var(--control-border);
   font-size: 1.1rem;
 }
 .btn-icon:hover:not(:disabled) { border-color: var(--primary); }
@@ -126,14 +158,14 @@ input, textarea, select {
   letter-spacing: 0.05em;
   line-height: 1.6;
   color: var(--text);
-  background: #ffffff;
-  border: 2px solid var(--muted);
-  border-radius: 8px;
+  background: var(--surface-solid);
+  border: 2px solid var(--control-border);
+  border-radius: var(--surface-radius-sm);
   padding: 0.6em 0.9em;
   width: 100%;
 }
 input:focus-visible, textarea:focus-visible, select:focus-visible {
-  outline: 3px solid var(--primary);
+  outline: 3px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -179,18 +211,17 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 .bubble {
   max-width: 85%;
   padding: 0.8em 1.1em;
-  border-radius: 14px;
+  border: 1px solid var(--muted);
+  border-radius: var(--surface-radius-sm);
   overflow-wrap: anywhere;
 }
 .bubble-ai {
   align-self: flex-start;
-  background: #ffffff;
-  border: 2px solid var(--muted);
+  background: var(--surface-solid);
 }
 .bubble-student {
   align-self: flex-end;
-  background: var(--primary);
-  color: #ffffff;
+  background: var(--surface-student);
 }
 
 .bubble-header {
@@ -223,6 +254,9 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   padding: 1.2em 0.8em;
   min-height: 88px;
   font-size: 1.05rem;
+  background: var(--surface);
+  border-radius: var(--surface-radius);
+  box-shadow: var(--surface-shadow);
 }
 .choice-btn .emoji { font-size: 1.8rem; }
 
@@ -238,13 +272,23 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   background: var(--success);
 }
 
-/* ---- 卡片（仪表盘/设置） ---- */
+/* ---- 卡片 ---- */
 .card {
-  background: #ffffff;
-  border: 2px solid var(--muted);
-  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--surface-radius);
+  box-shadow: var(--surface-shadow);
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+  backdrop-filter: blur(var(--surface-blur));
   padding: 1.1rem 1.3rem;
 }
+
+.screen-panel {
+  gap: 1.25rem;
+  padding: clamp(1.1rem, 4vw, 2rem);
+}
+
+.screen-panel > :is(h1, h2, p) { margin: 0; }
 
 /* ---- 徽标（仅静态文字，无闪烁动画） ---- */
 .badge {

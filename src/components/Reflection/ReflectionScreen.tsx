@@ -40,7 +40,7 @@ export function ReflectionScreen({ question, index, total, onSubmit, onSkip, bus
 
       <p style={{ fontWeight: 'bold' }}>{question}</p>
 
-      <div className="form-stack">
+      <div className="card form-stack screen-panel">
         <textarea
           rows={4}
           maxLength={500}

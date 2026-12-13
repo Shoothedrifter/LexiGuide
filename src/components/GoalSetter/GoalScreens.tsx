@@ -65,11 +65,11 @@ export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack }: Det
           ← Back
         </button>
       </div>
-      <p>
-        Great choice! Today&apos;s task is <strong>{taskTitle}</strong>.
-        What is your goal for this session?
-      </p>
-      <div className="form-stack">
+      <div className="card form-stack screen-panel">
+        <p>
+          Great choice! Today&apos;s task is <strong>{taskTitle}</strong>.
+          What is your goal for this session?
+        </p>
         <textarea
           rows={3}
           maxLength={500}

@@ -65,15 +65,22 @@
   min-block-size: 0;
 }
 
+.chat-character,
+.chat-conversation {
+  background: var(--surface);
+  border: 1px solid var(--surface-border);
+  border-radius: var(--surface-radius);
+  box-shadow: var(--surface-shadow);
+  -webkit-backdrop-filter: blur(var(--surface-blur));
+  backdrop-filter: blur(var(--surface-blur));
+}
+
 .chat-character {
   display: grid;
   align-self: start;
   gap: 0.55rem;
   min-inline-size: 0;
   padding: 0.65rem;
-  background: #fff;
-  border: 2px solid var(--muted);
-  border-radius: 12px;
 }
 
 .chat-character-portrait {
@@ -82,7 +89,7 @@
   min-inline-size: 0;
   place-items: center;
   border-radius: 8px;
-  background: var(--bg);
+  background: var(--surface-inset);
   font-size: 1.5rem;
 }
 
@@ -112,9 +119,6 @@
   grid-template-rows: auto minmax(4rem, 1fr) auto;
   min-inline-size: 0;
   min-block-size: 0;
-  background: #fff;
-  border: 2px solid var(--muted);
-  border-radius: 14px;
 }
 
 .chat-conversation-header {
@@ -178,7 +182,7 @@
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-block-size: 0;
-  background: var(--bg);
+  background: var(--surface-inset);
 }
 
 .chat-conversation .chat-log,
@@ -218,17 +222,12 @@
   max-inline-size: min(90%, 58ch);
 }
 
-.chat-log-content > .bubble-student {
-  background: var(--bg-blue);
-  color: var(--text);
-}
-
 .chat-log-end {
   block-size: 1px;
 }
 
 .chat-material {
-  background: #fff;
+  background: var(--surface-solid);
 }
 
 .chat-material-goal {

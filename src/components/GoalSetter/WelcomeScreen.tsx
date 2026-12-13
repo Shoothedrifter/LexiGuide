@@ -27,9 +27,9 @@ export function WelcomeScreen({
   if (!studentName) {
     return (
       <div className="screen" style={{ justifyContent: 'center' }}>
-        <h1>Hi! 👋</h1>
-        <p>Let&apos;s set up your profile first.</p>
-        <div className="form-stack">
+        <div className="card form-stack screen-panel">
+          <h1>Hi! 👋</h1>
+          <p>Let&apos;s set up your profile first.</p>
           <div>
             <label htmlFor="name" style={{ display: 'block', marginBottom: '0.3rem', fontWeight: 'bold' }}>
               Your first name
@@ -66,10 +66,10 @@ export function WelcomeScreen({
   }
 
   return (
-    <div className="screen" style={{ justifyContent: 'center', gap: '1.5rem' }}>
-      <h1>Hi {studentName}! 👋</h1>
-      <p>Ready to learn?</p>
-      <div className="form-stack" style={{ gap: '1.5rem' }}>
+    <div className="screen" style={{ justifyContent: 'center' }}>
+      <div className="card form-stack screen-panel">
+        <h1>Hi {studentName}! 👋</h1>
+        <p>Ready to learn?</p>
         <button type="button" className="btn-primary" disabled={busy} onClick={onStart} style={{ minHeight: 56 }}>
           Start Session
         </button>

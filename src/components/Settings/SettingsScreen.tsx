@@ -1,12 +1,12 @@
 /**
  * 设置面板（specs §3 F3）
- * 字号 16-24 / 背景色 4 选 / TTS 开关与语速 / 语音输入开关
+ * 字号 16-24 / 背景色 / TTS 开关与语速 / 语音输入开关
  * 全部持久化（localStorage），即时生效
  */
 
 import { useState } from 'react'
 import type { PlaybackState } from '../../hooks/useTTS'
-import { DEFAULT_SETTINGS, type Settings } from '../../lib/store'
+import { BACKGROUND_COLORS, DEFAULT_SETTINGS, type Settings } from '../../lib/store'
 import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
 import { VOICE_CHARACTERS } from '../../lib/voice-characters'
 import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
@@ -20,12 +20,13 @@ interface Props {
   playback: PlaybackState | null
 }
 
-const BG_OPTIONS: Array<{ key: Settings['bgColor']; label: string; swatch: string }> = [
-  { key: 'offwhite', label: 'Off-white', swatch: '#fafafa' },
-  { key: 'cream', label: 'Cream', swatch: '#fff8e7' },
-  { key: 'blue', label: 'Light blue', swatch: '#e3f2fd' },
-  { key: 'green', label: 'Light green', swatch: '#e8f5e9' },
-]
+const BACKGROUND_LABELS: Record<Settings['bgColor'], string> = {
+  macaron: 'Warm Macaron',
+  'off-white': 'Off-white',
+  cream: 'Cream',
+  blue: 'Light blue',
+  green: 'Light green',
+}
 
 const PREVIEW_STATUS: Record<PlaybackState['phase'], string> = {
   loading: 'Loading…',
@@ -78,28 +79,22 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
 
       {/* 背景色 */}
       <div className="card">
-        <p style={{ marginTop: 0, fontWeight: 'bold', marginBlock: '0 0.6rem' }}>Background colour</p>
-        <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
-          {BG_OPTIONS.map((b) => (
+        <p id="background-colour" className="background-heading">Background colour</p>
+        <div className="background-options" role="group" aria-labelledby="background-colour">
+          {BACKGROUND_COLORS.map((color) => (
             <button
-              key={b.key}
+              key={color}
               type="button"
-              className={draft.bgColor === b.key ? 'btn-primary' : 'btn-secondary'}
-              onClick={() => apply({ bgColor: b.key })}
-              aria-pressed={draft.bgColor === b.key}
-              style={{ flexDirection: 'column', gap: '0.3rem' }}
+              className={`background-option ${draft.bgColor === color ? 'btn-primary' : 'btn-secondary'}`}
+              onClick={() => apply({ bgColor: color })}
+              aria-pressed={draft.bgColor === color}
             >
               <span
                 aria-hidden="true"
-                style={{
-                  display: 'inline-block',
-                  width: 28, height: 28,
-                  borderRadius: 6,
-                  background: b.swatch,
-                  border: '2px solid var(--muted)',
-                }}
+                className="background-swatch"
+                style={{ background: `var(--bg-${color})` }}
               />
-              <span>{b.label}</span>
+              <span>{BACKGROUND_LABELS[color]}</span>
             </button>
           ))}
         </div>

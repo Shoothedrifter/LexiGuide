@@ -1,3 +1,28 @@
+.background-heading {
+  margin: 0 0 0.6rem;
+  font-weight: bold;
+}
+
+.background-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+}
+
+.background-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.background-swatch {
+  flex: none;
+  inline-size: 28px;
+  block-size: 28px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+}
+
 .voice-style-picker {
   display: grid;
   gap: 0.65rem;
@@ -20,8 +45,9 @@
   grid-template-rows: 1fr auto auto;
   gap: 0.25rem;
   padding: 0.45rem;
-  border: 2px solid var(--muted);
-  border-radius: 12px;
+  background: var(--surface-subtle);
+  border: 2px solid var(--control-border);
+  border-radius: var(--surface-radius-sm);
 }
 
 .voice-character-option[data-selected='true'],

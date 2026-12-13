@@ -50,9 +50,11 @@ export interface ReflectionRecord {
   response: string
 }
 
+export const BACKGROUND_COLORS = ['macaron', 'off-white', 'cream', 'blue', 'green'] as const
+
 export interface Settings {
   fontSize: number // 16-24
-  bgColor: 'offwhite' | 'cream' | 'blue' | 'green'
+  bgColor: (typeof BACKGROUND_COLORS)[number]
   ttsSpeed: number // 0.8-1.2
   voiceInputEnabled: boolean
   ttsEnabled: boolean
@@ -88,7 +90,7 @@ const K = {
 
 export const DEFAULT_SETTINGS: Settings = {
   fontSize: 18,
-  bgColor: 'offwhite',
+  bgColor: 'macaron',
   ttsSpeed: 1.0,
   voiceInputEnabled: true,
   ttsEnabled: true,
@@ -144,6 +146,8 @@ export function loadSettings(): Settings {
   const settings = { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) }
   return {
     ...settings,
+    // 旧版会自动保存默认值 offwhite，新版纯色米白使用 off-white。
+    bgColor: BACKGROUND_COLORS.find((color) => color === settings.bgColor) ?? DEFAULT_SETTINGS.bgColor,
     ttsVoice: isVoiceName(settings.ttsVoice) ? settings.ttsVoice : DEFAULT_SETTINGS.ttsVoice,
     characterMotionEnabled: settings.characterMotionEnabled === true,
   }

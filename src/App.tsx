@@ -81,8 +81,7 @@ export default function App() {
 
   /* 设置 → body 属性（背景色/字号即时生效） */
   useEffect(() => {
-    document.body.dataset.bg =
-      settings.bgColor === 'offwhite' ? '' : settings.bgColor
+    document.body.dataset.bg = settings.bgColor
     document.documentElement.style.setProperty(
       '--font-scale',
       String(settings.fontSize / 18)

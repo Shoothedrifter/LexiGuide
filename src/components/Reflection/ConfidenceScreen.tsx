@@ -22,28 +22,30 @@ const FACES: ReadonlyArray<{ face: string; label: string }> = [
 export function ConfidenceScreen({ title, subtitle, onSubmit, busy = false }: Props) {
   return (
     <div className="screen" style={{ justifyContent: 'center' }}>
-      <h2>{title}</h2>
-      <p>{subtitle}</p>
-      <div
-        role="group"
-        aria-label="Confidence rating"
-        style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}
-      >
-        {[1, 2, 3, 4, 5].map((v) => (
-          <button
-            key={v}
-            type="button"
-            className="btn-secondary"
-            style={{ flexDirection: 'column', minWidth: 96, gap: '0.2rem' }}
-            disabled={busy}
-            onClick={() => onSubmit(v)}
-            aria-label={`Confidence ${v} of 5: ${FACES[v - 1].label}`}
-          >
-            <span aria-hidden="true" style={{ fontSize: '1.6rem' }}>{FACES[v - 1].face}</span>
-            <span style={{ fontWeight: 'bold' }}>{v}</span>
-            <span style={{ fontSize: '0.8rem' }}>{FACES[v - 1].label}</span>
-          </button>
-        ))}
+      <div className="card form-stack screen-panel">
+        <h2>{title}</h2>
+        <p>{subtitle}</p>
+        <div
+          role="group"
+          aria-label="Confidence rating"
+          style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}
+        >
+          {[1, 2, 3, 4, 5].map((v) => (
+            <button
+              key={v}
+              type="button"
+              className="btn-secondary"
+              style={{ flexDirection: 'column', minWidth: 96, gap: '0.2rem' }}
+              disabled={busy}
+              onClick={() => onSubmit(v)}
+              aria-label={`Confidence ${v} of 5: ${FACES[v - 1].label}`}
+            >
+              <span aria-hidden="true" style={{ fontSize: '1.6rem' }}>{FACES[v - 1].face}</span>
+              <span style={{ fontWeight: 'bold' }}>{v}</span>
+              <span style={{ fontSize: '0.8rem' }}>{FACES[v - 1].label}</span>
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )
