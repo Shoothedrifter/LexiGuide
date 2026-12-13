@@ -13,13 +13,17 @@
 :root {
   --bg: #fbfaf6;
   --bg-off-white: #fafafa;
-  --bg-cream: #fff8e7;
-  --bg-blue: #e3f2fd;
-  --bg-green: #e8f5e9;
-  --bg-macaron:
+  --bg-blue-base: #e3f2fd;
+  --bg-green-base: #e8f5e9;
+  --bg-glow:
     radial-gradient(ellipse at 14% 10%, rgba(255, 255, 255, 0.48), transparent 64%),
-    radial-gradient(ellipse at 86% 88%, rgba(255, 255, 255, 0.24), transparent 60%),
+    radial-gradient(ellipse at 86% 88%, rgba(255, 255, 255, 0.24), transparent 60%);
+  --bg-macaron: var(--bg-glow),
     linear-gradient(118deg, #f8d2dc 0%, #f9dfce 39%, #f4eac2 65%, #dceccb 100%);
+  --bg-blue: var(--bg-glow),
+    linear-gradient(118deg, #cce3f7 0%, var(--bg-blue-base) 46%, #dedcf4 76%, #dcefe7 100%);
+  --bg-green: var(--bg-glow),
+    linear-gradient(118deg, #cde7d0 0%, var(--bg-green-base) 46%, #eaf0c9 76%, #f5e4ce 100%);
   --bg-image: var(--bg-macaron);
 
   --surface: rgba(255, 253, 250, 0.76);
@@ -27,6 +31,7 @@
   --surface-subtle: rgba(255, 253, 250, 0.65);
   --surface-inset: rgba(244, 225, 209, 0.28);
   --surface-student: #f7e4e6;
+  --surface-notice: #fff8e7;
   --surface-border: rgba(255, 255, 255, 0.72);
   --surface-shadow: 0 20px 48px rgba(112, 76, 66, 0.1);
   --surface-blur: 16px;
@@ -45,12 +50,20 @@
   --font-scale: 1; /* 设置面板字号缩放（0.89–1.33） */
 }
 
-body[data-bg='off-white'] { --bg: var(--bg-off-white); }
-body[data-bg='cream']     { --bg: var(--bg-cream); }
-body[data-bg='blue']      { --bg: var(--bg-blue); }
-body[data-bg='green']     { --bg: var(--bg-green); }
+body[data-bg='blue'] {
+  --bg: var(--bg-blue-base);
+  --bg-image: var(--bg-blue);
+  --surface-inset: rgba(205, 226, 242, 0.36);
+}
 
-body:is([data-bg='off-white'], [data-bg='cream'], [data-bg='blue'], [data-bg='green']) {
+body[data-bg='green'] {
+  --bg: var(--bg-green-base);
+  --bg-image: var(--bg-green);
+  --surface-inset: rgba(209, 232, 209, 0.36);
+}
+
+body[data-bg='off-white'] {
+  --bg: var(--bg-off-white);
   --bg-image: none;
   --surface: var(--surface-solid);
   --surface-inset: var(--bg);

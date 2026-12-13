@@ -23,7 +23,6 @@ interface Props {
 const BACKGROUND_LABELS: Record<Settings['bgColor'], string> = {
   macaron: 'Warm Macaron',
   'off-white': 'Off-white',
-  cream: 'Cream',
   blue: 'Light blue',
   green: 'Light green',
 }

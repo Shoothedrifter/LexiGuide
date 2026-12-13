@@ -158,7 +158,7 @@
   margin: 0;
   max-inline-size: none;
   padding: 0.3rem 0.75rem;
-  background: var(--bg-cream);
+  background: var(--surface-notice);
   font-size: 0.79rem;
 }
 

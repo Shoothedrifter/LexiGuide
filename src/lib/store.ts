@@ -50,7 +50,7 @@ export interface ReflectionRecord {
   response: string
 }
 
-export const BACKGROUND_COLORS = ['macaron', 'off-white', 'cream', 'blue', 'green'] as const
+export const BACKGROUND_COLORS = ['macaron', 'off-white', 'blue', 'green'] as const
 
 export interface Settings {
   fontSize: number // 16-24
@@ -146,7 +146,7 @@ export function loadSettings(): Settings {
   const settings = { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) }
   return {
     ...settings,
-    // 旧版会自动保存默认值 offwhite，新版纯色米白使用 off-white。
+    // 旧版默认值 offwhite 和已移除的 cream 都回退到当前默认主题。
     bgColor: BACKGROUND_COLORS.find((color) => color === settings.bgColor) ?? DEFAULT_SETTINGS.bgColor,
     ttsVoice: isVoiceName(settings.ttsVoice) ? settings.ttsVoice : DEFAULT_SETTINGS.ttsVoice,
     characterMotionEnabled: settings.characterMotionEnabled === true,
