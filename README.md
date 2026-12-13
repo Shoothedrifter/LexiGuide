@@ -83,6 +83,7 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 | STATIC_DIR | dist；生产静态入口 |
 | MATERIAL_ORIGIN | 开发默认 `http://localhost:5273`。生产启用材料 API 时填写页面的 HTTPS 来源 |
 | MATERIAL_MAX_BYTES / MATERIAL_RETENTION_DAYS | 15 MiB / 7 天 |
+| MATERIAL_MODEL_ENABLED | 默认 `0`，材料陪练在服务端用模板提问。设为 `1` 并提供模型密钥后，把已选片段用于导师和判定请求 |
 | TESSERACT_PATH | 默认 `tesseract`。可填写服务器本机的程序路径 |
 
 公网部署使用 HTTPS 反向代理或托管平台，麦克风需要 HTTPS 或 localhost。DATA_DIR 必须位于持久磁盘，当前文件存储仅支持单 Node 进程写入；技能/提示词 Markdown 改动后重启服务。会话默认按最后成功提交时间保留 30 天，`DELETE /api/sessions/:id` 可删除服务端会话。
@@ -95,6 +96,10 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 
 文字型 PDF 优先使用文字层。照片和扫描页在服务器上使用本地 Tesseract 5 与英文模型 `eng`，可用 `tesseract --list-langs` 确认安装。照片预览会校正 EXIF 方向并移除元数据，解码最多 1600 万像素。识别结果可在原图上定位，低置信度段落提示对照原文或重拍，并暂停该段朗读。OCR 服务不可用时，学生仍可查看原图或原页。
 
+选中一段清晰原文即可开始引导式阅读。OCR 段落需要先对照原图确认。设好目标和信心后，导师围绕该段提问，点击问题旁的页码和段落可回看出处，再返回同一会话。结束对话后可完成反思和信心后测。刷新重新取得已提交的会话状态，浏览器只保留材料与请求标识及仪表盘汇总所需字段。
+
+开发验证可使用默认的本地提问模式。若为获准的材料启用联网导师，设置 `MATERIAL_MODEL_ENABLED=1`，并使用已获准的模型处理方。
+
 用 `node test/material-ocr-fixture.ts /tmp/lexiguide-ocr-fixtures` 可生成 JPG、PNG 和扫描 PDF 合成演示文件。
 
 ### 材料 API
@@ -105,6 +110,8 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 2. `POST /api/materials` 提交 multipart 表单，字段为 UUID `requestId` 以及 `file` 或 `text`。收到 `202` 后记录 `materialId`。响应丢失时，同一访客用原请求编号和原内容重试。
 3. `GET /api/materials/:id` 查看状态。材料就绪后，用 `GET /api/materials/:id/revisions/1/pages/1` 读取页面，在路径末尾加 `/preview` 读取 PNG。
 4. `DELETE /api/materials/:id` 撤销访问并清理文件。保持同一持久 `DATA_DIR` 可在服务重启后继续查询或重试。
+
+材料陪练走 `/api/sessions`。创建载荷中的 `source` 提供 `kind: 'material'`、`materialId`、`revision`、`pageNumber` 和同页相邻的 `segmentIds`。OCR 选段还需提供 `ocrReviewed: true`。会话快照通过 `learningSource` 和导师消息上的 `citations` 返回出处。创建响应丢失时，同一访客可用原 `requestId` 查询 `GET /api/sessions?requestId=...`。
 
 重构细节见 [设计文档](docs/superpowers/specs/2026-12-11-agent-server-mvp-design.md) 和 [实施计划](docs/superpowers/plans/2026-12-11-agent-server-mvp.md)。
 

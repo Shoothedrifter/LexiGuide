@@ -5,7 +5,7 @@ import { json } from '../http/errors.ts'
 import type { RateLimits } from '../http/limits.ts'
 import type { MaterialService } from './service.ts'
 
-export type MaterialHttpOptions = { service: MaterialService; origin: string; signingKey: Buffer }
+export type MaterialHttpOptions = { service: MaterialService; origin: string; signingKey: Buffer; onDeleted?: (materialId: string) => Promise<void> }
 
 const COOKIE = 'lexiguide_material_visitor'
 const COOKIE_SECONDS = 30 * 24 * 60 * 60
@@ -21,13 +21,17 @@ function sign(owner: string, key: Buffer) {
   return createHmac('sha256', key).update('lexiguide-material-visitor:').update(owner).digest('base64url')
 }
 
-function readOwner(req: IncomingMessage, key: Buffer): string | undefined {
+export function readMaterialOwner(req: IncomingMessage, key: Buffer): string | undefined {
   const prefix = `${COOKIE}=`
   const cookies = req.headers.cookie?.split(';').map(cookie => cookie.trim()).filter(cookie => cookie.startsWith(prefix))
   if (cookies?.length !== 1) return
   const [owner, signature, extra] = cookies[0].slice(prefix.length).split('.')
   if (extra !== undefined || !UUID.test(owner) || !SIGNATURE.test(signature ?? '')) return
   if (timingSafeEqual(Buffer.from(signature), Buffer.from(sign(owner, key)))) return owner
+}
+
+export function requireMaterialOrigin(req: IncomingMessage, origin: string) {
+  if (req.headers.origin !== origin) throw new ApiError(403, 'FORBIDDEN', '材料写操作需要配置的同源请求')
 }
 
 function setOwner(res: ServerResponse, owner: string, options: MaterialHttpOptions) {
@@ -61,11 +65,9 @@ export async function handleMaterialRequest(
   const { service, origin, signingKey } = options
   const { pathname } = url
   const { method } = req
-  if ((method === 'POST' || method === 'DELETE') && req.headers.origin !== origin) {
-    throw new ApiError(403, 'FORBIDDEN', '材料写操作需要配置的同源请求')
-  }
+  if (method === 'POST' || method === 'DELETE') requireMaterialOrigin(req, origin)
 
-  const owner = readOwner(req, signingKey)
+  const owner = readMaterialOwner(req, signingKey)
   if (method === 'POST' && pathname === '/api/materials/access') {
     limits.take('materialAccess', ip)
     setOwner(res, owner ?? randomUUID(), options)
@@ -83,6 +85,7 @@ export async function handleMaterialRequest(
   const [, id, rawRevision, rawPage, preview] = match
   if (method === 'DELETE' && rawRevision === undefined) {
     await service.delete(owner, id)
+    await options.onDeleted?.(id)
     return json(res, 200, { ok: true })
   }
   if (method !== 'GET') throw notFound()

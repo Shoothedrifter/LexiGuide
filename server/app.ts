@@ -7,17 +7,18 @@ import type { CreateSessionInput, SessionOperation } from '../shared/contracts.t
 import { CLIENT_HEADER, CLIENT_HEADER_VALUE } from '../shared/client-headers.ts'
 import { TASKS } from '../shared/tasks.ts'
 import type { SessionService } from './session/service.ts'
+import { isMaterialSessionSource } from './session/material.ts'
 import { readJson } from './http/body.ts'
 import { json, sendError } from './http/errors.ts'
 import { RateLimits } from './http/limits.ts'
 import type { LimitConfig } from './http/limits.ts'
 import { serveStatic } from './http/static.ts'
 import { proxyVoice } from './http/voice-proxy.ts'
-import { handleMaterialRequest } from './materials/http.ts'
+import { handleMaterialRequest, readMaterialOwner, requireMaterialOrigin } from './materials/http.ts'
 import type { MaterialHttpOptions } from './materials/http.ts'
 
 interface AppOptions {
-  service?: Pick<SessionService, 'create' | 'execute' | 'get' | 'delete'>
+  service?: Pick<SessionService, 'create' | 'execute' | 'get' | 'delete'> & Partial<Pick<SessionService, 'recoverCreation'>>
   materials?: MaterialHttpOptions
   host?: string; port?: number; staticDir?: string; apiKey?: string; upstream?: string; trustProxy?: boolean
   limits?: Partial<LimitConfig>; now?: () => number; log?: (value: unknown) => void; voiceTimeoutMs?: number
@@ -28,9 +29,16 @@ function fields(body: Record<string, unknown>, names: string[]) { check(Object.k
 function text(value: unknown, empty = false): boolean { return typeof value === 'string' && value.length <= 500 && (empty || value.trim().length > 0) }
 function confidence(value: unknown) { return Number.isInteger(value) && Number(value) >= 1 && Number(value) <= 5 }
 function validateCreate(body: Record<string, unknown>): CreateSessionInput {
-  fields(body, ['requestId', 'goalType', 'goalText', 'taskId', 'confidenceBefore', 'studentRef'])
-  check(UUID.test(String(body.requestId)) && text(body.goalText) && confidence(body.confidenceBefore))
+  const base = ['requestId', 'goalType', 'goalText', 'confidenceBefore', 'studentRef']
+  check(typeof body.requestId === 'string' && UUID.test(body.requestId) && text(body.goalText) && confidence(body.confidenceBefore))
   check(body.studentRef === null || (typeof body.studentRef === 'string' && /^[a-zA-Z0-9_-]{1,100}$/.test(body.studentRef)))
+  if ('source' in body) {
+    fields(body, [...base, 'source', 'ocrReviewed'])
+    check(body.goalType === 'reading' && isMaterialSessionSource(body.source))
+    check(!('ocrReviewed' in body) || body.ocrReviewed === true)
+    return body as unknown as CreateSessionInput
+  }
+  fields(body, [...base, 'taskId'])
   const task = Object.values(TASKS).flat().find(t => t.id === body.taskId)
   check(task && task.type === body.goalType)
   return body as unknown as CreateSessionInput
@@ -78,11 +86,22 @@ export async function startApp(options: AppOptions = {}) {
         return handleMaterialRequest(req, res, url, options.materials, abort.signal, limits, ip)
       }
       if (req.method === 'POST' && ['/api/tts', '/api/asr'].includes(url.pathname)) return proxyVoice(req, res, url, { ...options, log, timeoutMs: options.voiceTimeoutMs })
+      const materials = options.materials
+      const access = materials ? {
+        materialOwnerId: readMaterialOwner(req, materials.signingKey),
+        validateMaterialWrite: () => requireMaterialOrigin(req, materials.origin),
+      } : undefined
+      if (req.method === 'GET' && url.pathname === '/api/sessions') {
+        const requestId = url.searchParams.get('requestId')
+        if (!options.service?.recoverCreation || !access?.materialOwnerId) throw new ApiError(404, 'NOT_FOUND', '会话不存在或已过期')
+        check(requestId !== null && UUID.test(requestId))
+        return json(res, 200, await options.service.recoverCreation(requestId, access))
+      }
       if (req.method === 'POST' && url.pathname === '/api/sessions') {
         limits.take('create', ip)
         const input = validateCreate(await readJson(req))
         if (!options.service) throw Error('会话服务未初始化')
-        return json(res, 200, await options.service.create(input, abort.signal))
+        return json(res, 200, await options.service.create(input, abort.signal, access))
       }
       const match = url.pathname.match(/^\/api\/sessions\/([^/]+)(?:\/(turns|end|reflection|finish))?$/)
       if (!match || !UUID.test(match[1])) throw new ApiError(404, 'NOT_FOUND', '接口或会话不存在')
@@ -91,16 +110,14 @@ export async function startApp(options: AppOptions = {}) {
       if (req.method === 'GET' && !operation) {
         const requestId = url.searchParams.get('requestId') ?? undefined
         check(!requestId || UUID.test(requestId))
-        return json(res, 200, await options.service.get(id, requestId))
+        return json(res, 200, await options.service.get(id, requestId, access))
       }
-      if (req.method === 'DELETE' && !operation) { await options.service.delete(id); return json(res, 200, { ok: true }) }
+      if (req.method === 'DELETE' && !operation) { await options.service.delete(id, access); return json(res, 200, { ok: true }) }
       if (req.method === 'POST' && operation) {
         const op = validateOperation(operation, await readJson(req))
-        if (operation === 'turns') {
-          const current = await options.service.get(id, op.input.requestId)
-          if (!current.requestStatus) limits.take('session', id)
-        }
-        return json(res, 200, await options.service.execute(id, op, abort.signal))
+        const current = await options.service.get(id, op.input.requestId, access)
+        if (operation === 'turns' && !current.requestStatus) limits.take('session', id)
+        return json(res, 200, await options.service.execute(id, op, abort.signal, access))
       }
       throw new ApiError(404, 'NOT_FOUND', '接口不存在')
     })().catch(error => { if (!abort.signal.aborted) sendError(res, error, log) })

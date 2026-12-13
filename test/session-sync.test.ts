@@ -36,3 +36,19 @@ test('存储失败和损坏的历史显式失败，恢复指针不由同步层�
   storage.setItem('lexiguide.reflections', '{broken')
   assert.throws(() => syncSessionResponse(response(), 'stu-test', storage))
 })
+
+test('材料会话只同步进度摘要，目标和反思原话留在服务端快照', () => {
+  const value = response()
+  value.session.learningSource = {
+    kind: 'material', materialId: '33333333-3333-4333-8333-333333333333', revision: 1, pageNumber: 1, segmentIds: ['p1-s1'],
+  }
+  value.session.reflections = [{ questionIndex: 0, question: 'What worked?', answer: 'private reflection' }]
+  value.record = { sessionId: value.session.sessionId, studentId: 'stu-test', date: '2026-12-11', goalType: 'reading', goalText: 'private goal', duration: 4, confidenceBefore: 3, confidenceAfter: 4, difficulty: 'standard', completed: true }
+  const storage = memoryStorage()
+  storage.setItem('lexiguide.reflections', '[{"sessionId":"older","response":"built-in activity"}]')
+  assert.equal(syncSessionResponse(value, 'stu-test', storage), true)
+  assert.equal(storage.getItem('lexiguide.reflections'), '[{"sessionId":"older","response":"built-in activity"}]')
+  const summary = storage.getItem('lexiguide.sessions')!
+  assert.match(summary, /Guided reading/)
+  assert.doesNotMatch(summary, /private|materialId/)
+})

@@ -9,6 +9,7 @@ interface Props {
   title: string
   subtitle: string
   onSubmit: (value: number) => void
+  onBack?: () => void
 }
 
 const FACES: ReadonlyArray<{ face: string; label: string }> = [
@@ -19,12 +20,13 @@ const FACES: ReadonlyArray<{ face: string; label: string }> = [
   { face: '😊', label: 'Very sure' },
 ]
 
-export function ConfidenceScreen({ title, subtitle, onSubmit, busy = false }: Props) {
+export function ConfidenceScreen({ title, subtitle, onSubmit, busy = false, onBack }: Props) {
   return (
     <div className="screen" style={{ justifyContent: 'center' }}>
       <div className="card form-stack screen-panel">
         <h2>{title}</h2>
         <p>{subtitle}</p>
+        {onBack && <button type="button" className="btn-secondary" onClick={onBack} disabled={busy}>Back to goal</button>}
         <div
           role="group"
           aria-label="Confidence rating"

@@ -2,7 +2,9 @@ import { randomUUID } from 'node:crypto'
 import { rm } from 'node:fs/promises'
 import type { IncomingMessage } from 'node:http'
 import { ApiError } from '../../shared/contracts.ts'
-import type { MaterialPageStatus, MaterialStatus } from '../../shared/materials.ts'
+import type { MaterialEvidence, MaterialSessionSource } from '../../shared/contracts.ts'
+import type { MaterialPageStatus, MaterialSegment, MaterialStatus } from '../../shared/materials.ts'
+import { isMaterialSessionSource } from '../session/material.ts'
 import { MaterialStore, recordStatus } from './store.ts'
 import type { MaterialRecord } from './store.ts'
 import { MaterialParseError } from './parser.ts'
@@ -23,6 +25,7 @@ const notFound = () => new ApiError(404, 'NOT_FOUND', '材料不存在或不可�
 const busy = () => new ApiError(429, 'RATE_LIMITED', '材料服务繁忙，请稍后重试')
 const working = (record: MaterialRecord) => record.status === 'queued' || record.status === 'processing'
 const pageStatuses = new Set<MaterialPageStatus>(['ready', 'needs_review', 'failed'])
+const MAX_EVIDENCE_LENGTH = 1800
 
 function resultStatus(pages: Pick<ParsedMaterialPage, 'pageNumber' | 'status'>[]): MaterialStatus {
   if (pages.length < 1 || pages.length > 10 || pages.some(({ pageNumber, status }, index) =>
@@ -131,6 +134,51 @@ export class MaterialService {
     return this.serialize(async () => {
       if (!this.requirePage(ownerId, id, revision, page).hasPreview) throw notFound()
       return this.store.preview(id, page)
+    })
+  }
+
+  sessionAvailable(ownerId: string, source: MaterialSessionSource) {
+    const record = this.store.get(source.materialId)
+    const page = record?.pages[source.pageNumber - 1]
+    return !!record && record.ownerId === ownerId && record.revision === source.revision
+      && record.status !== 'deleted' && !this.expired(record) && !!page && page.status !== 'failed'
+  }
+
+  withSessionAccess<T>(ownerId: string, source: MaterialSessionSource, action: () => Promise<T>) {
+    return this.serialize(async () => {
+      if (!this.sessionAvailable(ownerId, source)) throw notFound()
+      return action()
+    })
+  }
+
+  loadSessionEvidence(ownerId: string, source: MaterialSessionSource, ocrReviewed: boolean): Promise<MaterialEvidence> {
+    if (!isMaterialSessionSource(source)) throw new ApiError(400, 'BAD_REQUEST', '请选择有效的材料段落')
+    return this.withSessionAccess(ownerId, source, async () => {
+      const page = await this.store.page(source.materialId, source.pageNumber)
+      const find = (segmentId: string) => {
+        const segment = page.segments.find(item => item.segmentId === segmentId)
+        if (!segment || segment.quality !== 'ready' || segment.sourceMethod === 'fixture' || !segment.text.trim()) {
+          throw new ApiError(400, 'BAD_REQUEST', '请选择已通过识别检查的段落')
+        }
+        if (segment.sourceMethod === 'ocr' && !ocrReviewed) {
+          throw new ApiError(400, 'BAD_REQUEST', '请先对照原图确认识别文字')
+        }
+        return segment
+      }
+      const selections = source.segmentIds.map(find)
+      const instruction = source.instructionSegmentId ? find(source.instructionSegmentId) : undefined
+      const all = instruction ? [...selections, instruction] : selections
+      if (selections.some((segment, index) => index > 0 && segment.order !== selections[index - 1].order + 1)) {
+        throw new ApiError(400, 'BAD_REQUEST', '请选择同页相邻的段落')
+      }
+      if (all.reduce((length, segment) => length + segment.text.length, 0) > MAX_EVIDENCE_LENGTH) {
+        throw new ApiError(400, 'BAD_REQUEST', '所选材料太长，请减少段落')
+      }
+      const evidence = ({ segmentId, order, text }: MaterialSegment) => ({
+        citation: { materialId: source.materialId, revision: source.revision, pageNumber: source.pageNumber, segmentId, order },
+        text,
+      })
+      return { source, passages: selections.map(evidence), ...(instruction ? { instruction: evidence(instruction) } : {}) }
     })
   }
 

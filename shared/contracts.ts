@@ -4,6 +4,27 @@ export type Difficulty = 'standard' | 'harder' | 'simpler'
 export type Assessment = 'correct' | 'incorrect' | 'unclear'
 export type MessageSource = 'model' | 'repaired' | 'fallback'
 export type SessionPhase = 'chat' | 'reflection' | 'done'
+export interface MaterialSessionSource {
+  kind: 'material'
+  materialId: string
+  revision: number
+  pageNumber: number
+  segmentIds: string[]
+  instructionSegmentId?: string
+}
+export interface MaterialCitation {
+  materialId: string
+  revision: number
+  pageNumber: number
+  segmentId: string
+  order: number
+}
+/** Resolved for the tutor at runtime. Session files and public snapshots only keep references. */
+export interface MaterialEvidence {
+  source: MaterialSessionSource
+  passages: Array<{ citation: MaterialCitation; text: string }>
+  instruction?: { citation: MaterialCitation; text: string }
+}
 export interface SessionRecord {
   sessionId: string
   studentId: string
@@ -23,6 +44,7 @@ export interface Turn {
   at: string
   assessment?: Assessment
   source?: MessageSource
+  citations?: MaterialCitation[]
 }
 export interface GuardRecord {
   at: string
@@ -44,7 +66,7 @@ export interface RequestReceipt {
   at: string
 }
 export interface SessionState {
-  schemaVersion: 1
+  schemaVersion: 1 | 2
   sessionId: string
   version: number
   creationRequestId: string
@@ -53,6 +75,8 @@ export interface SessionState {
   phase: SessionPhase
   goal: { type: TaskType; text: string }
   taskId: string
+  learningSource?: MaterialSessionSource
+  materialOwnerId?: string
   confidenceBefore: number
   confidenceAfter: number | null
   difficulty: Difficulty
@@ -75,10 +99,11 @@ export interface SessionSnapshot {
   phase: SessionPhase
   goal: { type: TaskType; text: string }
   taskId: string
+  learningSource?: MaterialSessionSource
   confidenceBefore: number
   confidenceAfter: number | null
   difficulty: Difficulty
-  turns: Array<Pick<Turn, 'id' | 'role' | 'content' | 'at'>>
+  turns: Array<Pick<Turn, 'id' | 'role' | 'content' | 'at' | 'citations'>>
   reflections: ReflectionAnswer[]
   timeCapAt: string | null
   timeCapReached: boolean
@@ -90,14 +115,16 @@ export interface SessionResponse {
   record?: SessionRecord
   requestStatus?: RequestStatus | null
 }
-export interface CreateSessionInput {
+interface CreateSessionBase {
   requestId: string
-  goalType: TaskType
   goalText: string
-  taskId: string
   confidenceBefore: number
   studentRef: string | null
 }
+export type CreateSessionInput = CreateSessionBase & (
+  | { goalType: TaskType; taskId: string; source?: never; ocrReviewed?: never }
+  | { goalType: 'reading'; taskId?: never; source: MaterialSessionSource; ocrReviewed?: true }
+)
 export interface VersionedInput { requestId: string; expectedVersion: number }
 export type TurnInput = VersionedInput & ({ text: string; action?: never } | { action: 'dont-understand'; text?: never })
 export interface ReflectionInput extends VersionedInput { questionIndex: number; answer: string }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import type { MaterialSessionSource } from '../../../shared/contracts'
 import type { MaterialErrorCode, MaterialPage, MaterialSegment, MaterialStatusResponse } from '../../../shared/materials'
 import { MaterialRequestError, materialApi } from '../../lib/material-api'
 import {
@@ -17,6 +18,10 @@ interface Props {
   ) => void
   pauseReading: () => void
   audioEnabled: boolean
+  initialPosition?: ReaderPosition
+  readOnly?: boolean
+  returnToChat?: boolean
+  onStartGuide?: (selection: { source: MaterialSessionSource; ocrReviewed?: true }) => void
 }
 
 type SelectedFile = { file: File; requestId: string }
@@ -86,13 +91,17 @@ function queued(material: MaterialStatusResponse) {
   return material.status === 'queued' || material.status === 'processing'
 }
 
-export function MaterialReader({ onBack, playback, playSentence, pauseReading, audioEnabled }: Props) {
-  const [position, setPosition] = useState(restorePosition)
+export function MaterialReader({
+  onBack, playback, playSentence, pauseReading, audioEnabled, initialPosition, readOnly, returnToChat, onStartGuide,
+}: Props) {
+  const [position, setPosition] = useState(() => initialPosition ?? restorePosition())
   const [material, setMaterial] = useState<MaterialStatusResponse | null>(null)
   const [page, setPage] = useState<MaterialPage | null>(null)
   const [selectedFile, setSelectedFile] = useState<SelectedFile | null>(null)
   const [showUpload, setShowUpload] = useState(false)
-  const [showPreview, setShowPreview] = useState(false)
+  const [showPreview, setShowPreview] = useState(Boolean(initialPosition || returnToChat))
+  const [reviewedPassage, setReviewedPassage] = useState<string | null>(null)
+  const [loadedOriginal, setLoadedOriginal] = useState<string | null>(null)
   const [preview, setPreview] = useState<{ page: string; url: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [reading, setReading] = useState(false)
@@ -202,6 +211,7 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
   }, [materialId, showPreview, hasPreview, pageNumber, previewKey, revision, retry])
 
   useEffect(() => { heading.current?.focus() }, [])
+  useEffect(() => { if (initialPosition) writePosition(initialPosition) }, [initialPosition])
 
   useEffect(() => () => {
     const pending = request.current
@@ -332,13 +342,28 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
   const playingSentence = activeSpeech && playback.phase === 'playing'
   const audioUnavailable = activeSpeech && playback.phase === 'unavailable'
   const canRead = Boolean(segment?.quality === 'ready' && sentences.length && audioEnabled)
+  const requiresReview = segment?.sourceMethod === 'ocr'
+  const reviewKey = `${previewKey}:${segment?.segmentId}`
+  const hasReviewed = reviewedPassage === reviewKey
+  const originalVisible = showPreview && preview?.page === previewKey && loadedOriginal === preview.url
+  const canGuide = Boolean(!readOnly && onStartGuide && segment?.quality === 'ready'
+    && segment.sourceMethod !== 'fixture' && segment.text.trim())
+
+  function startGuide() {
+    if (!position || !canGuide || !segment || (requiresReview && !hasReviewed)) return
+    stopReading()
+    onStartGuide?.({
+      source: { kind: 'material', materialId: position.materialId, revision, pageNumber, segmentIds: [segment.segmentId] },
+      ...(requiresReview ? { ocrReviewed: true as const } : {}),
+    })
+  }
 
   return (
     <main className="screen material-reader">
       <header className="material-reader-header">
-        <button className="btn-secondary" onClick={onBack}>Back</button>
+        <button className="btn-secondary" onClick={onBack}>{returnToChat ? 'Back to chat' : 'Back'}</button>
         <h1 ref={heading} tabIndex={-1}>Material reader</h1>
-        {position && !showUpload && (
+        {position && !showUpload && !readOnly && (
           <button className="btn-secondary" disabled={busy} onClick={() => {
             stopReading()
             setIssue(null)
@@ -359,7 +384,7 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
         )}
       </div>}
 
-      {uploading ? (
+      {uploading && !readOnly ? (
         <section className="card material-upload" aria-labelledby="material-upload-title">
           <h2 id="material-upload-title">Read your own schoolwork</h2>
           <p>Upload a PDF, JPG, or PNG. Clear photos and scans work best.</p>
@@ -467,6 +492,21 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
                         <button className="btn-secondary" disabled={segmentIndex <= 0} onClick={() => changeSegment(segmentIndex - 1)}>Previous passage</button>
                         <button className="btn-secondary" disabled={segmentIndex >= segments.length - 1} onClick={() => changeSegment(segmentIndex + 1)}>Next passage</button>
                       </nav>}
+                      {canGuide && <div className="material-guide-actions">
+                        {requiresReview && <label className="material-guide-review">
+                          <input
+                            type="checkbox"
+                            checked={hasReviewed}
+                            disabled={!hasReviewed && !originalVisible}
+                            onChange={event => setReviewedPassage(event.target.checked ? reviewKey : null)}
+                          />
+                          <span>I checked this passage against the original.</span>
+                        </label>}
+                        {requiresReview && !hasReviewed && !originalVisible && (
+                          <p>Open the original to check this passage before guided reading.</p>
+                        )}
+                        <button className="btn-primary" disabled={requiresReview && !hasReviewed} onClick={startGuide}>Start guided reading</button>
+                      </div>}
                     </>
                   )}
                 </section>
@@ -475,7 +515,11 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
                     <h2 id="material-original-title">{originalTitle}</h2>
                     {showPreview && (preview?.page === previewKey
                       ? <div className="material-original-frame">
-                        <img src={preview.url} alt={isImage ? 'Original image' : `Original PDF page ${pageNumber}`} />
+                        <img
+                          src={preview.url}
+                          alt={isImage ? 'Original image' : `Original PDF page ${pageNumber}`}
+                          onLoad={() => setLoadedOriginal(preview.url)}
+                        />
                         {outline && <div className="material-original-outline" aria-hidden="true" style={outline} />}
                       </div>
                       : issue?.kind !== 'preview' && <p role="status">Loading original…</p>)}
@@ -484,7 +528,7 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
               </div>
             </>
           )}
-          {position && <div className="material-reader-footer">
+          {position && !readOnly && <div className="material-reader-footer">
             <button className="btn-danger" disabled={busy} onClick={() => void removeMaterial()}>Remove file</button>
           </div>}
         </>

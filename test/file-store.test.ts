@@ -56,3 +56,34 @@ test('保留期0不清理，GET不更新保留时间',async t=>{
   const {store}=await fixture(t,{retentionDays:0,now:()=>Date.parse(at)+8640000000});const s=state();await store.save(s);await store.get(s.sessionId)
   assert.equal(await store.cleanup(),0);assert.equal((await store.get(s.sessionId))?.lastUpdatedAt,at)
 })
+
+test('材料创建回执按所有者恢复，撤销后忙碌会话留到下一轮物理清理', async t => {
+  const { dir, store } = await fixture(t)
+  const sample = state()
+  const source = { kind: 'material' as const, materialId: randomUUID(), revision: 1, pageNumber: 1, segmentIds: ['p1-s1'] }
+  const owner = randomUUID()
+  const material = createState({
+    requestId: sample.creationRequestId, goalType: 'reading', goalText: 'Read the worksheet', confidenceBefore: 3, studentRef: null, source,
+  }, { sessionId: randomUUID(), now: at, materialOwnerId: owner })
+  await store.save(sample)
+  await store.save(material)
+  const restarted = new FileSessionStore(dir)
+  await restarted.initialize()
+  assert.equal((await restarted.findByCreationRequestId(sample.creationRequestId))?.sessionId, sample.sessionId)
+  assert.equal((await restarted.findByCreationRequestId(sample.creationRequestId, owner))?.sessionId, material.sessionId)
+  assert.equal(await restarted.findByCreationRequestId(sample.creationRequestId, randomUUID()), null)
+  await restarted.withLock(material.sessionId, async () => {
+    await restarted.cleanupUnavailableMaterials(() => false)
+    assert.ok(await restarted.get(material.sessionId))
+  })
+  await restarted.cleanupUnavailableMaterials(() => false)
+  assert.equal(await restarted.findByCreationRequestId(sample.creationRequestId, owner), null)
+  assert.ok(await restarted.get(sample.sessionId))
+})
+
+test('会话目录必须位于静态目录之外', async t => {
+  const { dir, store } = await fixture(t)
+  await store.ensurePrivate([join(dir, 'public')])
+  await assert.rejects(store.ensurePrivate([dir]), /会话目录必须位于静态文件目录之外/)
+  await assert.rejects(store.ensurePrivate([join(dir, 'sessions')]), /会话目录必须位于静态文件目录之外/)
+})

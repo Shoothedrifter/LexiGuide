@@ -12,20 +12,29 @@ export async function createRuntime(options: Partial<ServerConfig> & { log?: (va
   const tutor = await createTutor(config)
   const store = new FileSessionStore(config.dataDir, { retentionDays: config.retentionDays })
   await store.initialize()
-  await store.cleanup()
-  const service = new SessionService({ store, tutor, sessionCapMinutes: config.sessionCapMinutes, maxTurns: config.maxTurns, log })
   const staticDir = config.mode === 'development' ? undefined : config.staticDir
   const materials = config.materialOrigin
     ? await (await import('./materials/runtime.ts')).createMaterialRuntime({ ...config, staticDir }, log, options.materialParser)
     : undefined
-  const app = await startApp({ ...config, service, materials, staticDir, log }).catch(async error => {
+  const service = new SessionService({ store, tutor, sessionCapMinutes: config.sessionCapMinutes, maxTurns: config.maxTurns, materials: materials?.service, log })
+  const reapMaterialSessions = async (materialId?: string) => {
+    if (materials) await store.cleanupUnavailableMaterials((owner, source) => materials.service.sessionAvailable(owner, source), materialId)
+  }
+  if (materials) materials.onDeleted = reapMaterialSessions
+  let app: Awaited<ReturnType<typeof startApp>>
+  try {
+    await store.ensurePrivate(['public', ...(staticDir ? [staticDir] : [])])
+    await store.cleanup()
+    await reapMaterialSessions()
+    app = await startApp({ ...config, service, materials, staticDir, log })
+  } catch (error) {
     await materials?.service.close()
     throw error
-  })
+  }
   const timer = setInterval(() => { void store.cleanup().catch(() => log({ event: 'cleanup_failed' })) }, 86400000)
   timer.unref()
   const materialTimer = materials && setInterval(() => {
-    void materials.service.cleanup().catch(() => log({ event: 'material_cleanup_failed' }))
+    void materials.service.cleanup().then(() => reapMaterialSessions()).catch(() => log({ event: 'material_cleanup_failed' }))
   }, 60000)
   materialTimer?.unref()
   log({ event: 'started', mode: config.apiKey ? 'model' : 'template', tutorModel: config.tutorModel, judgeModel: config.judgeModel, skillCount: tutor.metadata?.skillCount ?? 0 })

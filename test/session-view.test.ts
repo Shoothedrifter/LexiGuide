@@ -21,3 +21,12 @@ test('晚到的旧版本和其他会话不能覆盖当前会话', () => {
   assert.equal(shouldAcceptSnapshot(current, { ...current, version: 5 }), true)
   assert.equal(shouldAcceptSnapshot(null, response().session), true)
 })
+test('材料会话可从快照打开，不替换为内置阅读样例', () => {
+  const result = response()
+  result.session.taskId = 'material-reading'
+  result.session.learningSource = {
+    kind: 'material', materialId: '33333333-3333-4333-8333-333333333333', revision: 1, pageNumber: 2, segmentIds: ['p2-s1'],
+  }
+  assert.equal(sessionView(result).task, null)
+  assert.equal(sessionView(result).screen, 'chat')
+})

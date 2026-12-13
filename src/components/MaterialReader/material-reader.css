@@ -155,6 +155,33 @@
   padding-top: 0.35rem;
 }
 
+.material-guide-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.55rem;
+  border-top: 1px solid var(--muted);
+  padding-top: 0.9rem;
+}
+
+.material-guide-actions p {
+  margin: 0;
+}
+
+.material-guide-review {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 0.65rem;
+}
+
+.material-guide-review input {
+  width: 1.2rem;
+  height: 1.2rem;
+  flex: 0 0 auto;
+  accent-color: var(--primary);
+}
+
 @media (max-width: 52rem) {
   .material-reader-with-original {
     grid-template-columns: minmax(0, 1fr);

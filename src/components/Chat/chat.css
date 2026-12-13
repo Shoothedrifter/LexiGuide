@@ -434,3 +434,12 @@
     overscroll-behavior-y: auto;
   }
 }
+.chat-bubble-actions {
+  flex-wrap: wrap;
+}
+
+.chat-source {
+  min-width: 0;
+  padding-inline: 0.65rem;
+  font-size: 0.85rem;
+}

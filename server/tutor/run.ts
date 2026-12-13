@@ -6,11 +6,12 @@ import { ModelBudget } from '../model/budget.ts'
 import { abortError, createModelClient, ModelError } from '../model/client.ts'
 import type { ChatInput, ModelClient, ModelReply } from '../model/client.ts'
 import { loadSkills } from '../skills/loader.ts'
-import { buildContext } from './context.ts'
+import { buildContext, buildMaterialContext } from './context.ts'
 import type { TutorInput } from './context.ts'
 import { chooseFallback, FALLBACKS } from './fallbacks.ts'
-import { parseJudgement } from './judge.ts'
-import { repairMessages } from './repair.ts'
+import { parseJudgement, parseMaterialJudgement } from './judge.ts'
+import { assertsSourcePosition, chooseMaterialFallback, materialData, MATERIAL_JUDGE } from './material.ts'
+import { repairMessages, repairMaterialMessages } from './repair.ts'
 import { validateMessage } from './validate.ts'
 
 export interface TutorResult { text: string; assessment: Assessment; source: MessageSource; guard: GuardRecord }
@@ -19,6 +20,7 @@ export interface TutorOptions {
   apiKey?: string; upstream?: string; tutorModel?: string; judgeModel?: string
   skillsDir?: string; promptsDir?: string; turnTimeoutMs?: number; fetch?: typeof globalThis.fetch
   now?: () => number; client?: ModelClient; budgetFactory?: () => ModelBudget
+  allowMaterialModel?: boolean
 }
 const LOAD_SKILL = { type: 'function', function: { name: 'load_skill', description: 'Load an available read-only teaching skill by its indexed name.', parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } } }
 
@@ -34,8 +36,9 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
   const judgeModel = options.judgeModel ?? model
   const tutor: Tutor = async (input) => {
     if (input.signal?.aborted) throw abortError()
-    const task = TASKS[input.state.goal.type].find((candidate) => candidate.id === input.state.taskId)
-    if (!task) throw new Error('导师收到未知任务')
+    const grounded = input.material ? { ...input, material: input.material } : undefined
+    const task = grounded ? undefined : TASKS[input.state.goal.type].find((candidate) => candidate.id === input.state.taskId)
+    if (!grounded && !task) throw new Error('导师收到未知任务')
     const budget = options.budgetFactory?.() ?? new ModelBudget({ timeoutMs: (options.turnTimeoutMs ?? 30000) - 2000 })
     const previous = [...input.state.turns].reverse().find((turn) => turn.role === 'ai')?.content
     let assessment: Assessment = 'unclear'
@@ -45,7 +48,9 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
     const calls: Array<{ model: string; elapsedMs: number; usage: Record<string, number>; errorCode?: string; status?: number }> = []
     const finish = (text: string, source: MessageSource): TutorResult => ({ text, assessment: input.mode === 'followup' ? assessment : 'unclear', source,
       guard: { at: new Date((options.now ?? Date.now)()).toISOString(), source, reasons: [...new Set(reasons)], assessment: input.mode === 'followup' ? assessment : 'unclear', attempts: budget.attempts, retries: budget.retries, calls, loadedSkills } })
-    const fallback = (): TutorResult => finish(chooseFallback(task.type, input.state.difficulty, previous, input.state.turns.length), 'fallback')
+    const fallback = (): TutorResult => finish(grounded
+      ? chooseMaterialFallback(grounded, previous)
+      : chooseFallback(task!.type, input.state.difficulty, previous, input.state.turns.length), 'fallback')
     const invoke = async (request: Omit<ChatInput, 'budget'|'signal'>): Promise<ModelReply> => {
       const started = performance.now()
       try {
@@ -71,19 +76,33 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
     const check = async (candidate: string): Promise<boolean> => {
       const structural = validateMessage(candidate, previous)
       if (!structural.ok) { reasons.push(...structural.reasons); return false }
-      const response = await invoke({ model: judgeModel, temperature: 0, maxTokens: 60, messages: [
-        { role: 'system', content: judgePrompt },
-        { role: 'user', content: JSON.stringify({ task, goal: input.state.goal, mode: input.mode, previousQuestion: previous, student: input.studentText ?? input.state.turns.at(-1)?.content, candidate }) },
+      if (grounded && assertsSourcePosition(candidate)) { reasons.push('material-source-position'); return false }
+      const data = grounded
+        ? { ...materialData(grounded), previousQuestion: previous, candidate }
+        : { task, goal: input.state.goal, mode: input.mode, previousQuestion: previous, student: input.studentText ?? input.state.turns.at(-1)?.content, candidate }
+      const response = await invoke({ model: judgeModel, temperature: 0, maxTokens: grounded ? 90 : 60, messages: [
+        { role: 'system', content: grounded ? MATERIAL_JUDGE : judgePrompt },
+        { role: 'user', content: JSON.stringify(data) },
       ] })
-      const judgement = response.toolCalls.length ? null : parseJudgement(response.text)
+      const judgement = response.toolCalls.length ? null
+        : grounded ? parseMaterialJudgement(response.text) : parseJudgement(response.text)
       if (!judgement) { reasons.push('judge-invalid'); return false }
+      if (grounded) {
+        if (judgement.leaks_answer) { reasons.push('leaks-answer'); return false }
+        if (!('grounded' in judgement) || !judgement.grounded) { reasons.push('material-ungrounded'); return false }
+        const last = input.state.turns.at(-1)
+        const student = input.studentText ?? (last?.role === 'student' ? last.content : undefined)
+        if (previous && student?.trim()) assessment = judgement.student_answer
+        return true
+      }
       if (!hasAssessment) { assessment = judgement.student_answer; hasAssessment = true }
       if (judgement.leaks_answer) { reasons.push('leaks-answer'); return false }
       return true
     }
+    if (grounded && !options.allowMaterialModel) { reasons.push('material-template-mode'); return fallback() }
     if (!options.apiKey && !options.client) { reasons.push('template-mode'); return fallback() }
     try {
-      const messages = buildContext(input, task, registry)
+      const messages = grounded ? buildMaterialContext(grounded, registry) : buildContext(input, task!, registry)
       const tools = registry.forPhase('chat', input.state.difficulty, 'on-demand').length ? [LOAD_SKILL] : []
       let draft = ''
       for (let step = 0; step < 3; step++) {
@@ -106,7 +125,9 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
       }
       if (!draft) { reasons.push('tool-loop-limit'); return fallback() }
       if (await check(draft)) return finish(draft, 'model')
-      const repaired = await invoke({ model, messages: repairMessages(repairPrompt, input, task, draft, reasons, previous) })
+      const repaired = await invoke({ model, messages: grounded
+        ? repairMaterialMessages(repairPrompt, grounded, draft, reasons, previous)
+        : repairMessages(repairPrompt, input, task!, draft, reasons, previous) })
       if (!repaired.toolCalls.length && await check(repaired.text)) return finish(repaired.text, 'repaired')
       reasons.push('repair-failed')
     } catch (error) {

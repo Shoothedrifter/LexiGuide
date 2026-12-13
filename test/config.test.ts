@@ -25,3 +25,9 @@ test('开发模式默认启用 localhost 材料入口，生产模式须配置来
   assert.equal(loadConfig({ NODE_ENV: 'development', MATERIAL_ORIGIN: 'http://127.0.0.1:8080/' }).materialOrigin, 'http://127.0.0.1:8080')
   assert.throws(() => loadConfig({ MATERIAL_ORIGIN: 'http://example.com' }), /MATERIAL_ORIGIN/)
 })
+
+test('上传材料的外部模型调用须单独启用', () => {
+  assert.equal(loadConfig({ SILICONFLOW_API_KEY: 'ordinary-tutor-test' }).allowMaterialModel, false)
+  assert.equal(loadConfig({ MATERIAL_MODEL_ENABLED: '1' }).allowMaterialModel, true)
+  assert.throws(() => loadConfig({ MATERIAL_MODEL_ENABLED: 'yes' }), /MATERIAL_MODEL_ENABLED/)
+})

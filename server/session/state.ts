@@ -1,12 +1,13 @@
 import { ApiError } from '../../shared/contracts.ts'
-import type { CreateSessionInput, SessionState, Assessment, MessageSource, GuardRecord } from '../../shared/contracts.ts'
+import type { CreateSessionInput, SessionState, Assessment, MessageSource, GuardRecord, MaterialCitation } from '../../shared/contracts.ts'
 import { REFLECTION_QUESTIONS } from '../../shared/reflection.ts'
 import { adjustDifficulty, simplifyDifficulty } from './difficulty.ts'
+import { MATERIAL_TASK_ID } from './material.ts'
 
-export interface CreateStateOptions { sessionId: string; now: string; timeCapMinutes?: number; maxTurns?: number; creationPayloadHash?: string }
+export interface CreateStateOptions { sessionId: string; now: string; timeCapMinutes?: number; maxTurns?: number; creationPayloadHash?: string; materialOwnerId?: string }
 export type SessionEvent =
-  | { type: 'opening'; text: string; source: MessageSource; guard?: GuardRecord }
-  | { type: 'turn'; studentText: string; text: string; assessment: Assessment; source: MessageSource; guard?: GuardRecord }
+  | { type: 'opening'; text: string; source: MessageSource; guard?: GuardRecord; citations?: MaterialCitation[] }
+  | { type: 'turn'; studentText: string; text: string; assessment: Assessment; source: MessageSource; guard?: GuardRecord; citations?: MaterialCitation[] }
   | { type: 'simplify' }
   | { type: 'end' }
   | { type: 'reflection'; questionIndex: number; answer: string }
@@ -14,10 +15,13 @@ export type SessionEvent =
 
 /** 创建业务状态；版本与回执由 service 在提交点统一推进。 */
 export function createState(input: CreateSessionInput, options: CreateStateOptions): SessionState {
+  if (input.source && !options.materialOwnerId) throw new Error('缺少材料会话所有者')
   return {
-    schemaVersion: 1, sessionId: options.sessionId, version: 1,
+    schemaVersion: input.source ? 2 : 1, sessionId: options.sessionId, version: 1,
     creationRequestId: input.requestId, creationPayloadHash: options.creationPayloadHash ?? '',
-    studentRef: input.studentRef, phase: 'chat', goal: { type: input.goalType, text: input.goalText }, taskId: input.taskId,
+    studentRef: input.studentRef, phase: 'chat', goal: { type: input.goalType, text: input.goalText },
+    taskId: input.source ? MATERIAL_TASK_ID : input.taskId,
+    ...(input.source ? { learningSource: structuredClone(input.source), materialOwnerId: options.materialOwnerId } : {}),
     confidenceBefore: input.confidenceBefore, confidenceAfter: null, difficulty: 'standard', streak: 0,
     turns: [], guardLog: [], reflections: [], receipts: [], record: null,
     chatStartedAt: options.now, chatEndedAt: null, timeCapMinutes: options.timeCapMinutes ?? 20,
@@ -35,7 +39,8 @@ export function applyEvent(state: SessionState, event: SessionEvent, now: string
     case 'opening':
       phase('chat')
       if (s.turns.length) throw new ApiError(409, 'INVALID_PHASE', '会话已经开始', s.version)
-      s.turns.push({ id: `${s.sessionId}:opening`, role: 'ai', content: event.text, at: now, source: event.source })
+      s.turns.push({ id: `${s.sessionId}:opening`, role: 'ai', content: event.text, at: now, source: event.source,
+        ...(event.citations ? { citations: structuredClone(event.citations) } : {}) })
       if (event.guard) s.guardLog.push(structuredClone(event.guard))
       break
     case 'simplify':
@@ -49,7 +54,8 @@ export function applyEvent(state: SessionState, event: SessionEvent, now: string
       if (count >= s.maxTurns) throw new ApiError(409, 'INVALID_PHASE', '已达到会话轮次上限', s.version)
       s.turns.push(
         { id: `${s.sessionId}:student:${count}`, role: 'student', content: event.studentText, at: now },
-        { id: `${s.sessionId}:ai:${count}`, role: 'ai', content: event.text, at: now, source: event.source, assessment: event.assessment },
+        { id: `${s.sessionId}:ai:${count}`, role: 'ai', content: event.text, at: now, source: event.source, assessment: event.assessment,
+          ...(event.citations ? { citations: structuredClone(event.citations) } : {}) },
       )
       Object.assign(s, adjustDifficulty(s.difficulty, s.streak, event.assessment))
       if (event.guard) s.guardLog.push(structuredClone(event.guard))

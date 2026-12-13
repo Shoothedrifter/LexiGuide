@@ -5,8 +5,11 @@ export function toSnapshot(state: SessionState, now: string): SessionSnapshot {
   return {
     sessionId: state.sessionId, studentRef: state.studentRef, version: state.version, phase: state.phase,
     goal: { ...state.goal }, taskId: state.taskId, confidenceBefore: state.confidenceBefore, confidenceAfter: state.confidenceAfter,
+    ...(state.learningSource ? { learningSource: structuredClone(state.learningSource) } : {}),
     difficulty: state.difficulty,
-    turns: state.turns.map(({ id, role, content, at }) => ({ id, role, content, at })),
+    turns: state.turns.map(({ id, role, content, at, citations }) => ({ id, role, content, at,
+      ...(citations ? { citations: citations.map(({ materialId, revision, pageNumber, segmentId, order }) =>
+        ({ materialId, revision, pageNumber, segmentId, order })) } : {}) })),
     reflections: state.reflections.map(item => ({ ...item })), timeCapAt,
     timeCapReached: !!timeCapAt && Date.parse(now) >= Date.parse(timeCapAt),
     source: [...state.turns].reverse().find(item => item.role === 'ai')?.source ?? null,

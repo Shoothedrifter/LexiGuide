@@ -42,3 +42,15 @@ test('完成记录不能归属于快照以外的档案', async () => {
   const api = createApi({ fetch: async () => Response.json(value) })
   await assert.rejects(api('/api/sessions/id'), /response/i)
 })
+
+test('材料快照只接收可解析且指向所选段落的出处', async () => {
+  const result = response()
+  const materialId = '33333333-3333-4333-8333-333333333333'
+  result.session.taskId = 'material-reading'
+  result.session.learningSource = { kind: 'material', materialId, revision: 1, pageNumber: 1, segmentIds: ['p1-s1'] }
+  result.session.turns[0].citations = [{ materialId, revision: 1, pageNumber: 1, segmentId: 'p1-s1', order: 1 }]
+  const api = createApi({ fetch: async () => Response.json(result) })
+  assert.equal((await api('/api/sessions/id')).session.turns[0].citations?.[0].segmentId, 'p1-s1')
+  result.session.turns[0].citations[0].segmentId = 'not-selected'
+  await assert.rejects(api('/api/sessions/id'), /response/i)
+})

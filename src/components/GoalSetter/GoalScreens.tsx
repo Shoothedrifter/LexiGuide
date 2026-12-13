@@ -44,6 +44,8 @@ interface DetailProps {
   taskTitle: string
   onConfirm: (text: string) => void
   onBack: () => void
+  suggestedGoals?: readonly string[]
+  initialText?: string
 }
 
 const HINTS: Record<TaskType, string> = {
@@ -53,9 +55,9 @@ const HINTS: Record<TaskType, string> = {
   speaking: 'I want to talk about my family without fear',
 }
 
-export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack }: DetailProps) {
-  const [text, setText] = useState('')
-  const hint = HINTS[taskType]
+export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack, suggestedGoals, initialText = '' }: DetailProps) {
+  const [text, setText] = useState(initialText)
+  const hint = suggestedGoals?.[0] ?? HINTS[taskType]
 
   return (
     <div className="screen">
@@ -70,6 +72,13 @@ export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack }: Det
           Great choice! Today&apos;s task is <strong>{taskTitle}</strong>.
           What is your goal for this session?
         </p>
+        {suggestedGoals?.length ? (
+          <div role="group" aria-label="Suggested goals" style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
+            {suggestedGoals.map(goal => (
+              <button key={goal} type="button" className="btn-secondary" onClick={() => onConfirm(goal)}>{goal}</button>
+            ))}
+          </div>
+        ) : null}
         <textarea
           rows={3}
           maxLength={500}

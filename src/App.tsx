@@ -19,16 +19,20 @@ import { ReflectionScreen } from './components/Reflection/ReflectionScreen'
 import { DashboardScreen } from './components/Dashboard/DashboardScreen'
 import { SettingsScreen } from './components/Settings/SettingsScreen'
 import { MaterialReader } from './components/MaterialReader/MaterialReader'
+import type { ReaderPosition } from './lib/material-reader'
 
 type Overlay = null | 'progress' | 'settings'
 const readerHash = '#materials'
+const materialGoals = ['Find the main idea', 'Find a detail that supports my answer']
 
 export default function App() {
   const app = useApp()
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [readerOpen, setReaderOpen] = useState(() => window.location.hash === readerHash)
+  const [readerTarget, setReaderTarget] = useState<ReaderPosition>()
   const [materialsEnabled, setMaterialsEnabled] = useState(false)
+  const [materialAnswerDraft, setMaterialAnswerDraft] = useState('')
   /** 历史会话存在与否（控制 My Progress 可用） */
   const [hasHistory, setHasHistory] = useState(false)
 
@@ -45,8 +49,12 @@ export default function App() {
     engine: settings.ttsEngine,
     voice: settings.ttsVoice,
   })
-  const stt = useSTT((text) => void app.sendStudent(text), settings.voiceInputEnabled, settings.asrLanguage)
+  const materialMode = Boolean(app.learningSource)
+  const stt = useSTT((text) => { if (!materialMode) void app.sendStudent(text) }, settings.voiceInputEnabled && !materialMode, settings.asrLanguage)
   const lastAnnouncedTurn = useRef<string | null>(null)
+  const activeChat = app.screen === 'chat'
+
+  useEffect(() => { setMaterialAnswerDraft('') }, [app.sessionId, activeChat])
 
   useEffect(() => {
     const updateReader = () => setReaderOpen(window.location.hash === readerHash)
@@ -72,11 +80,11 @@ export default function App() {
     if (!turn || lastAnnouncedTurn.current === turn.id) return
     lastAnnouncedTurn.current = turn.id
     if (app.screen !== 'chat' || overlay || readerOpen || stt.listening || stt.processing) return
-    speakAuto({ target: { kind: 'message', id: turn.id }, text: turn.content })
-  }, [app.autoReadTurn, app.screen, overlay, readerOpen, speakAuto, stt.listening, stt.processing])
+    speakAuto({ target: { kind: 'message', id: turn.id }, text: turn.content, localSpeechOnly: materialMode })
+  }, [app.autoReadTurn, app.screen, materialMode, overlay, readerOpen, speakAuto, stt.listening, stt.processing])
 
   const replayMessage = (message: ChatMessage) => {
-    speak({ target: { kind: 'message', id: message.id }, text: message.content })
+    speak({ target: { kind: 'message', id: message.id }, text: message.content, localSpeechOnly: materialMode })
   }
 
   const replayTask = () => {
@@ -112,10 +120,18 @@ export default function App() {
 
   const goDashboard = useCallback(() => setOverlay('progress'), [])
   const goSettings = useCallback(() => setOverlay('settings'), [])
-  const openReader = useCallback(() => { window.location.hash = readerHash }, [])
+  const openReader = useCallback(() => {
+    setReaderTarget(undefined)
+    window.location.hash = readerHash
+  }, [])
+  const openReaderAt = useCallback((position: ReaderPosition) => {
+    setReaderTarget(position)
+    window.location.hash = readerHash
+  }, [])
   const closeReader = useCallback(() => {
     window.history.replaceState(null, '', window.location.pathname + window.location.search)
     setReaderOpen(false)
+    setReaderTarget(undefined)
   }, [])
 
   if (readerOpen) {
@@ -124,6 +140,12 @@ export default function App() {
       playback={playback}
       audioEnabled={settings.ttsEnabled}
       pauseReading={stopSpeech}
+      initialPosition={readerTarget}
+      readOnly={Boolean(readerTarget) || materialMode}
+      returnToChat={activeChat && materialMode}
+      onStartGuide={!app.busy && !app.sessionId ? (selection) => {
+        if (app.startMaterialSession(selection)) closeReader()
+      } : undefined}
       playSentence={({ id, text }, onFinish) => speak({
         target: { kind: 'material', id }, text, localSpeechOnly: true, onFinish,
       })}
@@ -171,12 +193,17 @@ export default function App() {
       return <GoalTypeScreen onChoose={app.chooseGoalType} onBack={() => app.setScreen('welcome')} />
 
     case 'goal-detail':
-      return app.task ? (
+      return app.task || app.materialDraft ? (
         <GoalDetailScreen
-          taskType={app.task.type}
-          taskTitle={app.task.title}
+          taskType={app.task?.type ?? 'reading'}
+          taskTitle={app.task?.title ?? 'your selected passage'}
+          suggestedGoals={app.materialDraft ? materialGoals : undefined}
+          initialText={app.materialDraft ? app.goalText : undefined}
           onConfirm={app.confirmGoal}
-          onBack={() => app.setScreen('goal-type')}
+          onBack={() => {
+            if (!app.materialDraft) app.setScreen('goal-type')
+            else if (app.cancelMaterialSession()) openReader()
+          }}
         />
       ) : null
 
@@ -187,14 +214,16 @@ export default function App() {
           title="How do you feel about this goal?"
           subtitle="Pick the face that shows how sure you feel right now."
           onSubmit={(v) => void app.beginChat(v)}
+          onBack={app.materialDraft ? () => app.setScreen('goal-detail') : undefined}
         />
       )
 
-    case 'chat':
-      return app.task ? (
+    case 'chat': {
+      const source = app.learningSource
+      return app.task || source ? (
         <ChatScreen
-          taskTitle={app.task.title}
-          taskContent={app.task.content}
+          taskTitle={app.task?.title ?? 'Guided reading'}
+          taskContent={app.task?.content ?? ''}
           goalText={app.goalText}
           difficulty={app.difficulty}
           messages={app.messages}
@@ -206,20 +235,27 @@ export default function App() {
           onSend={(t) => void app.sendStudent(t)}
           onReplay={replayMessage}
           onPlayTask={replayTask}
+          onOpenMaterial={source ? () => openReaderAt({
+            materialId: source.materialId, revision: source.revision, pageNumber: source.pageNumber, segmentId: source.segmentIds[0],
+          }) : undefined}
+          onOpenCitation={source ? (citation) => openReaderAt(citation) : undefined}
           onStopPlayback={stopSpeech}
           onDontUnderstand={app.dontUnderstand}
           onEnd={() => { stopSpeech(); app.endSession() }}
           playback={playback}
-          voice={settings.ttsEngine === 'cosyvoice' ? settings.ttsVoice : null}
+          voice={!materialMode && settings.ttsEngine === 'cosyvoice' ? settings.ttsVoice : null}
           characterMotionEnabled={settings.characterMotionEnabled}
           ttsEnabled={settings.ttsEnabled}
-          sttSupported={settings.voiceInputEnabled && stt.supported}
+          sttSupported={!materialMode && settings.voiceInputEnabled && stt.supported}
           sttListening={stt.listening}
           sttProcessing={stt.processing}
           onMicDown={() => { stopSpeech(); stt.toggle() }}
           onMicUp={() => void stt.onFinish()}
+          answerDraft={source ? materialAnswerDraft : undefined}
+          onAnswerDraftChange={source ? setMaterialAnswerDraft : undefined}
         />
       ) : null
+    }
 
     case 'reflection':
       return (
@@ -248,7 +284,7 @@ export default function App() {
       return null
   }
   })()
-  const showPageStatus = app.screen !== 'chat' || !app.task
+  const showPageStatus = app.screen !== 'chat' || (!app.task && !app.learningSource)
   return <>
     {showPageStatus && app.error && <div className="screen" role="alert" style={{ paddingBottom: 0 }}>
       <p>{app.error}</p>

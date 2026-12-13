@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChatMessage } from '../../hooks/useApp'
+import type { MaterialCitation } from '../../../shared/contracts'
 import type { PlaybackState } from '../../hooks/useTTS'
 import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
 import { VOICE_CHARACTERS } from '../../lib/voice-characters'
@@ -23,6 +24,8 @@ interface Props {
   onSend: (text: string) => void
   onReplay: (message: ChatMessage) => void
   onPlayTask: () => void
+  onOpenMaterial?: () => void
+  onOpenCitation?: (citation: MaterialCitation) => void
   onStopPlayback: () => void
   onDontUnderstand: () => void
   onEnd: () => void
@@ -35,6 +38,8 @@ interface Props {
   sttProcessing: boolean
   onMicDown: () => void
   onMicUp: () => void
+  answerDraft?: string
+  onAnswerDraftChange?: (text: string) => void
 }
 
 const DIFFICULTY_LABEL = {
@@ -46,9 +51,9 @@ const DIFFICULTY_LABEL = {
 export function ChatScreen(props: Props) {
   const {
     taskTitle, taskContent, goalText, difficulty, messages, busy, error, retrying, onRetry,
-    timeCapReached, onSend, onReplay, onPlayTask, onStopPlayback, onDontUnderstand, onEnd,
+    timeCapReached, onSend, onReplay, onPlayTask, onOpenMaterial, onOpenCitation, onStopPlayback, onDontUnderstand, onEnd,
     playback, voice, characterMotionEnabled, ttsEnabled,
-    sttSupported, sttListening, sttProcessing, onMicDown, onMicUp,
+    sttSupported, sttListening, sttProcessing, onMicDown, onMicUp, answerDraft, onAnswerDraftChange,
   } = props
 
   const [materialOpen, setMaterialOpen] = useState(false)
@@ -116,7 +121,7 @@ export function ChatScreen(props: Props) {
             )}
           </div>
           <div className="chat-character-info">
-            <h2 className="chat-character-name">{displayVoice ? characterName : 'Google voice'}</h2>
+            <h2 className="chat-character-name">{displayVoice ? characterName : onOpenMaterial ? 'Device voice' : 'Google voice'}</h2>
             {chatPlayback?.phase === 'playing' && <span className="chat-character-state">Reading aloud</span>}
           </div>
         </aside>
@@ -137,7 +142,9 @@ export function ChatScreen(props: Props) {
                     />
                   </div>
                 )}
-                <button
+                {onOpenMaterial ? (
+                  <button type="button" className="btn-secondary chat-material-toggle" onClick={onOpenMaterial}>Your material</button>
+                ) : <button
                   type="button"
                   className="btn-secondary chat-material-toggle"
                   aria-label={materialOpen ? 'Back to chat' : 'Lesson material'}
@@ -146,7 +153,7 @@ export function ChatScreen(props: Props) {
                   onClick={() => setMaterialOpen(!materialOpen)}
                 >
                   {materialOpen ? 'Back to chat' : <>Lesson<span className="chat-material-detail"> material</span></>}
-                </button>
+                </button>}
               </div>
             </div>
             {timeCapReached && (
@@ -190,6 +197,7 @@ export function ChatScreen(props: Props) {
                     playbackEnabled={canPlayAudio}
                     onReplay={onReplay}
                     onStopPlayback={onStopPlayback}
+                    onOpenCitation={onOpenCitation}
                   />
                 ))}
                 {busy && (
@@ -233,6 +241,8 @@ export function ChatScreen(props: Props) {
               sttProcessing={sttProcessing}
               onMicDown={onMicDown}
               onMicUp={onMicUp}
+              draft={answerDraft}
+              onDraftChange={onAnswerDraftChange}
             />
           </footer>
         </section>

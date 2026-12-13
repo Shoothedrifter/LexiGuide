@@ -19,6 +19,7 @@ export interface ServerConfig {
   materialOrigin?: string
   materialMaxBytes: number
   materialRetentionDays: number
+  allowMaterialModel: boolean
   tesseractPath: string
 }
 
@@ -49,6 +50,9 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     catch { throw new Error('MATERIAL_ORIGIN 必须是 HTTPS 来源或本机回环 HTTP 来源') }
   }
   const tesseractPath = env.TESSERACT_PATH?.trim() || 'tesseract'
+  if (env.MATERIAL_MODEL_ENABLED !== undefined && !['0', '1'].includes(env.MATERIAL_MODEL_ENABLED)) {
+    throw new Error('MATERIAL_MODEL_ENABLED 必须是 0 或 1')
+  }
   return {
     mode,
     port: integer('PORT', 3001, 0, 65535),
@@ -68,6 +72,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     materialOrigin,
     materialMaxBytes: integer('MATERIAL_MAX_BYTES', 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
     materialRetentionDays: integer('MATERIAL_RETENTION_DAYS', 7, 1, 30),
+    allowMaterialModel: env.MATERIAL_MODEL_ENABLED === '1',
     tesseractPath,
   }
 }

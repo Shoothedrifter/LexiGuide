@@ -13,12 +13,16 @@ interface Props {
   sttProcessing: boolean
   onMicDown: () => void
   onMicUp: () => void
+  draft?: string
+  onDraftChange?: (text: string) => void
 }
 
 export function InputBar({
-  onSend, busy, sttSupported, sttListening, sttProcessing, onMicDown, onMicUp,
+  onSend, busy, sttSupported, sttListening, sttProcessing, onMicDown, onMicUp, draft, onDraftChange,
 }: Props) {
-  const [text, setText] = useState('')
+  const [localText, setLocalText] = useState('')
+  const text = draft ?? localText
+  const setText = onDraftChange ?? setLocalText
   const inputRef = useRef<HTMLTextAreaElement>(null)
 
   const submit = () => {

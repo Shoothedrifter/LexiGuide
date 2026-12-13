@@ -6,8 +6,8 @@ export function shouldAcceptSnapshot(current: SessionSnapshot | null, incoming: 
 }
 export function sessionView(response: SessionResponse) {
   const session = response.session
-  const task = TASKS[session.goal.type].find((item) => item.id === session.taskId)
-  if (!task) throw new Error('Unknown learning task')
+  const task = session.learningSource ? null : TASKS[session.goal.type].find((item) => item.id === session.taskId)
+  if (task === undefined) throw new Error('Unknown learning task')
   const screen: Screen = session.phase === 'chat' ? 'chat' : session.phase === 'done' ? 'welcome' : session.reflections.length === 3 ? 'done' : 'reflection'
   return { screen, task, reflectionIndex: session.reflections.length, messages: session.turns }
 }
