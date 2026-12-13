@@ -1,4 +1,4 @@
-import type { MaterialKind, MaterialPageStatus, MaterialSegment } from '../../shared/materials.ts'
+import type { MaterialErrorCode, MaterialKind, MaterialPageStatus, MaterialSegment } from '../../shared/materials.ts'
 
 export interface ParsedMaterialPage {
   pageNumber: number
@@ -12,6 +12,18 @@ export type MaterialParser = (input: {
   kind: MaterialKind
   signal: AbortSignal
 }) => Promise<{ pages: ParsedMaterialPage[] }>
+
+export class MaterialParseError extends Error {
+  readonly code: MaterialErrorCode
+  constructor(code: MaterialErrorCode) {
+    super(code)
+    this.code = code
+  }
+}
+
+export type PdfWorkerResult =
+  | { ok: true; pages: ParsedMaterialPage[] }
+  | { ok: false; code: MaterialErrorCode }
 
 const placeholderPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAcUlEQVR4nO3TsQ2AMAwEwEzPCGzAZlQ0jBAWSIOixLZ0ry9d+Ipv9/OWbgv/ACD6A4A/131LAAAAAAAAtgGO85psMGBFAAAqAYx4EACASgAjHgQAoBLAiAcBAKgEmBlrCsCKAAAAAABkBSQsQHQBovsBcQyjCJ3hczYAAAAASUVORK5CYII=',

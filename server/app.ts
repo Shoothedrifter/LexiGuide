@@ -69,7 +69,9 @@ export async function startApp(options: AppOptions = {}) {
       const url = new URL(req.url!, 'http://localhost')
       const ip = ipOf(req, options.trustProxy ?? false)
       limits.take('global', 'all'); limits.take('ip', ip)
-      if (req.method === 'GET' && url.pathname === '/api/health') return json(res, 200, { ok: true, mode: options.apiKey ? 'model' : 'template' })
+      if (req.method === 'GET' && url.pathname === '/api/health') {
+        return json(res, 200, { ok: true, mode: options.apiKey ? 'model' : 'template', ...(options.materials ? { materials: true } : {}) })
+      }
       if (req.headers[CLIENT_HEADER.toLowerCase()] !== CLIENT_HEADER_VALUE) throw new ApiError(403, 'FORBIDDEN', '缺少客户端请求头')
       if (url.pathname === '/api/materials' || url.pathname.startsWith('/api/materials/')) {
         if (!options.materials) throw new ApiError(404, 'NOT_FOUND', '材料服务未启用')

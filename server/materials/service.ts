@@ -5,6 +5,7 @@ import { ApiError } from '../../shared/contracts.ts'
 import type { MaterialPageStatus, MaterialStatus } from '../../shared/materials.ts'
 import { MaterialStore, recordStatus } from './store.ts'
 import type { MaterialRecord } from './store.ts'
+import { MaterialParseError } from './parser.ts'
 import type { MaterialParser, ParsedMaterialPage } from './parser.ts'
 import { receiveUpload } from './upload.ts'
 
@@ -186,17 +187,19 @@ export class MaterialService {
     if (!started) return
     let pages: ParsedMaterialPage[] = []
     let status: MaterialStatus = 'failed'
+    let errorCode: MaterialRecord['errorCode'] = 'PARSE_FAILED'
     try {
       const result = await this.options.parser({ path: this.store.source(id), kind: record.kind, signal })
       status = resultStatus(result.pages)
       pages = result.pages
-    } catch {
+    } catch (error) {
+      if (error instanceof MaterialParseError) errorCode = error.code
       // 文件识别失败可见于状态接口，只有进程中断的任务在重启后恢复。
     }
     await this.serialize(async () => {
       if (signal.aborted || this.store.get(id)?.status !== 'processing' || this.expired(record)) return
       const published = await this.store.writePages(record, pages)
-      await this.store.update({ ...record, status, pages: published, ...(status === 'failed' ? { errorCode: 'PARSE_FAILED' } : {}) })
+      await this.store.update({ ...record, status, pages: published, ...(status === 'failed' ? { errorCode } : {}) })
       await this.store.removeSource(id)
     })
   }

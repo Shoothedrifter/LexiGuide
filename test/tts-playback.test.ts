@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test, type TestContext } from 'node:test'
-import { createPlaybackController, type PlaybackRequest, type PlaybackState, type TTSOptions } from '../src/lib/tts-playback.ts'
+import { createPlaybackController, type PlaybackOutcome, type PlaybackRequest, type PlaybackState, type TTSOptions } from '../src/lib/tts-playback.ts'
 
 const options: TTSOptions = { enabled: true, engine: 'cosyvoice', voice: 'anna', rate: 1 }
 const message = (id: string): PlaybackRequest => ({ target: { kind: 'message', id }, text: 'What makes you think that?' })
@@ -11,6 +11,8 @@ function playbackFixture(t: TestContext) {
   const utterances: FakeUtterance[] = []
   const revokedUrls: string[] = []
   const changes: Array<PlaybackState | null> = []
+  type Voice = Pick<SpeechSynthesisVoice, 'name' | 'lang' | 'localService'>
+  let voices: Voice[] = [{ name: 'Google US English', lang: 'en-US', localService: false }]
   let cancellations = 0
   let playError: DOMException | undefined
   class FakeAudio {
@@ -19,6 +21,7 @@ function playbackFixture(t: TestContext) {
     onpause: (() => void) | null = null
     onerror: (() => void) | null = null
     paused = false
+    ended = false
     readonly url: string
     constructor(url: string) {
       this.url = url
@@ -33,6 +36,11 @@ function playbackFixture(t: TestContext) {
     onstart: (() => void) | null = null
     onend: (() => void) | null = null
     onerror: (() => void) | null = null
+    voice: Voice | null = null
+    readonly text: string
+    constructor(text: string) {
+      this.text = text
+    }
   }
   const globals = {
     Audio: FakeAudio,
@@ -41,7 +49,7 @@ function playbackFixture(t: TestContext) {
       setTimeout: (callback: () => void, delay: number) => setTimeout(callback, delay),
       clearTimeout: (timer: ReturnType<typeof setTimeout>) => clearTimeout(timer),
       speechSynthesis: {
-        getVoices: () => [{ name: 'Google US English', lang: 'en-US' }],
+        getVoices: () => voices,
         speak: (utterance: FakeUtterance) => utterances.push(utterance),
         cancel: () => { cancellations += 1 },
       },
@@ -62,6 +70,7 @@ function playbackFixture(t: TestContext) {
     controller, audioElements, utterances, changes, revokedUrls,
     get cancellations() { return cancellations },
     rejectPlayback(error?: DOMException) { playError = error },
+    setVoices(list: Voice[]) { voices = list },
   }
 }
 
@@ -158,4 +167,85 @@ test('试听在关闭朗读时仍可手动发起，被浏览器拦截后不会�
   assert.equal(f.changes.at(-1)?.phase, 'playing')
   audio.onended?.()
   assert.equal(f.changes.at(-1), null)
+})
+
+test('材料朗读选择本机英语语音，自然结束可启动下一句，停止后忽略迟到的完成事件', (t) => {
+  const f = playbackFixture(t)
+  const fetchMock = t.mock.method(globalThis, 'fetch')
+  const localEnglish = { name: 'Local English', lang: 'en-GB', localService: true }
+  f.setVoices([
+    { name: 'Google US English', lang: 'en-US', localService: false },
+    { name: 'Local Chinese', lang: 'zh-HK', localService: true },
+    localEnglish,
+  ])
+  const outcomes: PlaybackOutcome[] = []
+  const read = (id: string, text: string, onFinish: (outcome: PlaybackOutcome) => void) => {
+    f.controller.play({ target: { kind: 'material', id }, text, localSpeechOnly: true, onFinish }, options)
+  }
+  read('first', 'The girl opens her book.', (outcome) => {
+    outcomes.push(outcome)
+    if (outcome === 'ended') read('second', 'Then she finds the worksheet.', ended => outcomes.push(ended))
+  })
+  const [first] = f.utterances
+  assert.equal(first.voice, localEnglish)
+  first.onstart?.()
+  assert.equal(f.changes.at(-1)?.channel, 'local')
+  first.onend?.()
+  const second = f.utterances[1]
+  assert.equal(second.text, 'Then she finds the worksheet.')
+  assert.equal(f.changes.at(-1)?.target.id, 'second')
+
+  const lateEnd = second.onend
+  f.controller.stop()
+  lateEnd?.()
+  assert.deepEqual(outcomes, ['ended', 'stopped'])
+  assert.equal(f.changes.at(-1), null)
+  assert.equal(f.cancellations, 1)
+  assert.equal(fetchMock.mock.callCount(), 0)
+})
+
+test('缺少本机英语音色时材料朗读反馈不可用，保留远程音色与语音 API 隔离', (t) => {
+  const f = playbackFixture(t)
+  const fetchMock = t.mock.method(globalThis, 'fetch')
+  const outcomes: PlaybackOutcome[] = []
+  f.controller.play({
+    target: { kind: 'material', id: 'page-2' }, text: 'This is uploaded text.', localSpeechOnly: true,
+    onFinish: outcome => outcomes.push(outcome),
+  }, options)
+  assert.equal(f.changes.at(-1)?.phase, 'unavailable')
+  assert.deepEqual(outcomes, ['unavailable'])
+  assert.equal(f.utterances.length, 0)
+  assert.equal(fetchMock.mock.callCount(), 0)
+})
+
+test('音频正常结束前触发 pause 仍报告自然结束，换句取消旧请求，仅通知一次', async (t) => {
+  const f = playbackFixture(t)
+  t.mock.method(globalThis, 'fetch', async () => ({ ok: true, blob: async () => new Blob(['audio']) }))
+  const outcomes: PlaybackOutcome[] = []
+  function play(id: string) {
+    f.controller.play({
+      target: { kind: 'material', id }, text: 'Read the sentence.',
+      onFinish: outcome => outcomes.push(outcome),
+    }, options)
+  }
+
+  play('first')
+  await flush()
+  const [first] = f.audioElements
+  first.onplaying?.()
+  first.ended = true
+  first.onpause?.()
+  assert.deepEqual(outcomes, [])
+  first.onended?.()
+  assert.deepEqual(outcomes, ['ended'])
+
+  play('second')
+  await flush()
+  const lateEnd = f.audioElements[1].onended
+  play('third')
+  lateEnd?.()
+  assert.deepEqual(outcomes, ['ended', 'stopped'])
+  assert.equal(f.changes.at(-1)?.target.id, 'third')
+  f.controller.stop()
+  assert.deepEqual(outcomes, ['ended', 'stopped', 'stopped'])
 })

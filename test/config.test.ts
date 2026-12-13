@@ -18,3 +18,10 @@ test('配置接受测试端口、关闭保留清理和代理选项', () => {
   assert.equal(config.retentionDays, 0)
   assert.equal(config.trustProxy, true)
 })
+
+test('开发模式默认启用 localhost 材料入口，生产模式须配置来源', () => {
+  assert.equal(loadConfig({ NODE_ENV: 'development' }).materialOrigin, 'http://localhost:5273')
+  assert.equal(loadConfig({}).materialOrigin, undefined)
+  assert.equal(loadConfig({ NODE_ENV: 'development', MATERIAL_ORIGIN: 'http://127.0.0.1:8080/' }).materialOrigin, 'http://127.0.0.1:8080')
+  assert.throws(() => loadConfig({ MATERIAL_ORIGIN: 'http://example.com' }), /MATERIAL_ORIGIN/)
+})

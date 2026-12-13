@@ -41,12 +41,12 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error('URL')
   } catch { throw new Error('UPSTREAM 必须是完整且不含凭据/查询串的 http(s) 地址') }
   if (env.TRUST_PROXY !== undefined && !['0','1'].includes(env.TRUST_PROXY)) throw new Error('TRUST_PROXY 必须是 0 或 1')
-  let materialOrigin: string | undefined
+  const mode = env.NODE_ENV === 'development' ? 'development' : 'production'
+  let materialOrigin = mode === 'development' ? 'http://localhost:5273' : undefined
   if (env.MATERIAL_ORIGIN !== undefined) {
     try { materialOrigin = normalizeMaterialOrigin(env.MATERIAL_ORIGIN) }
     catch { throw new Error('MATERIAL_ORIGIN 必须是 HTTPS 来源或本机回环 HTTP 来源') }
   }
-  const mode = env.NODE_ENV === 'development' ? 'development' : 'production'
   return {
     mode,
     port: integer('PORT', 3001, 0, 65535),

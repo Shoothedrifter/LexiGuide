@@ -10,7 +10,9 @@ import type { TestContext } from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { crc32, inflateSync } from 'node:zlib'
 import { createRuntime } from '../server/index.ts'
+import { parseFixture } from '../server/materials/parser.ts'
 import { clientHeaders } from '../shared/client-headers.ts'
+import { makeReadingPdf, printedPages } from './material-pdf-fixture.ts'
 
 const origin = 'http://localhost:5273'
 const materials = '/api/materials'
@@ -51,6 +53,7 @@ async function fixture(t: TestContext, options: RuntimeOptions = {}) {
     port: 0,
     dataDir,
     materialOrigin: origin,
+    materialParser: parseFixture,
     log: () => {},
     ...options,
     ...overrides,
@@ -310,14 +313,17 @@ test('服务停止时未完成的处理可在新运行时恢复', async t => {
   } })
   const owner = await f.visitor()
   const requestId = randomUUID()
-  const id = await uploaded(await f.send(materials, 'POST', owner, uploadForm(requestId)))
+  const originalPdf = makeReadingPdf().toString('ascii')
+  const id = await uploaded(await f.send(materials, 'POST', owner, uploadForm(requestId, originalPdf)))
   await started.promise
   const path = `${materials}/${id}`
   assert.equal((await (await f.send(path, 'GET', owner)).json()).status, 'processing')
   await f.restart({ materialParser: undefined })
   const restored = await waitForReady(f, path, owner)
   assert.equal(restored.materialId, id)
-  assert.equal(await uploaded(await f.send(materials, 'POST', owner, uploadForm(requestId))), id)
+  const restoredPage = await (await f.send(`${path}/revisions/1/pages/1`, 'GET', owner)).json()
+  assert.deepEqual(restoredPage.segments.map((segment: { text: string }) => segment.text), printedPages[0])
+  assert.equal(await uploaded(await f.send(materials, 'POST', owner, uploadForm(requestId, originalPdf))), id)
 })
 
 test('删除处理中材料后，迟到的解析结果无法发布或在重启后恢复', async t => {

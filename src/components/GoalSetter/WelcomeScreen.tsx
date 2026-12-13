@@ -10,6 +10,7 @@ interface Props {
   studentName: string | null
   hasData: boolean
   onStart: () => void
+  onMaterials?: () => void
   onProgress: () => void
   onSettings: () => void
   onEnsureStudent: (name: string, grade: string) => void
@@ -18,7 +19,7 @@ interface Props {
 const GRADES = ['Form 1', 'Form 2', 'Form 3', 'Form 4', 'Form 5', 'Form 6']
 
 export function WelcomeScreen({
-  studentName, hasData, onStart, onProgress, onSettings, onEnsureStudent, busy = false,
+  studentName, hasData, onStart, onMaterials, onProgress, onSettings, onEnsureStudent, busy = false,
 }: Props) {
   const [name, setName] = useState('')
   const [grade, setGrade] = useState('Form 3')
@@ -60,6 +61,11 @@ export function WelcomeScreen({
           >
             Continue
           </button>
+          {onMaterials && (
+            <button type="button" className="btn-secondary" disabled={busy} onClick={onMaterials}>
+              Use my schoolwork
+            </button>
+          )}
         </div>
       </div>
     )
@@ -73,6 +79,11 @@ export function WelcomeScreen({
         <button type="button" className="btn-primary" disabled={busy} onClick={onStart} style={{ minHeight: 56 }}>
           Start Session
         </button>
+        {onMaterials && (
+          <button type="button" className="btn-secondary" disabled={busy} onClick={onMaterials}>
+            Use my schoolwork
+          </button>
+        )}
         <button type="button" className="btn-secondary" onClick={onProgress} disabled={busy || !hasData}>
           My Progress 📊
         </button>

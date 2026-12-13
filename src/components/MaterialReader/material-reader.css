@@ -1,0 +1,141 @@
+.material-reader {
+  max-width: 68rem;
+}
+
+.material-reader-header,
+.material-page-bar,
+.material-reader-controls,
+.material-sentence-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+}
+
+.material-reader-header h1 {
+  flex: 1 1 10rem;
+  margin: 0;
+}
+
+.material-page-bar {
+  justify-content: space-between;
+}
+
+.material-page-bar p,
+.material-sentence-bar p,
+.material-reader-notice p {
+  margin: 0;
+}
+
+.material-reader-notice {
+  background: var(--surface-notice);
+  border: 1px solid var(--muted);
+  border-radius: var(--surface-radius-sm);
+  padding: 0.7rem 0.9rem;
+  margin: 0;
+  max-width: none;
+}
+
+.material-reader-notice button {
+  margin-top: 0.5rem;
+}
+
+.material-upload {
+  width: min(100%, 39rem);
+  align-self: center;
+}
+
+.material-upload h2,
+.material-passage h2,
+.material-original h2 {
+  margin-top: 0;
+}
+
+.material-upload h2 + p {
+  margin-top: 0;
+}
+
+.material-file-label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: bold;
+}
+
+.material-file-label input {
+  min-height: 44px;
+  font-weight: normal;
+}
+
+.material-reader-pages {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.material-reader-with-original {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+}
+
+.material-passage,
+.material-original {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  min-width: 0;
+}
+
+.material-original[hidden] {
+  display: none;
+}
+
+.material-passage p,
+.material-original p,
+.material-passage h2,
+.material-original h2 {
+  margin-bottom: 0;
+}
+
+.material-passage-text {
+  min-height: 4rem;
+  margin-top: 0;
+  font-size: 1.1rem;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+
+.material-sentence-current {
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-underline-offset: 0.18em;
+}
+
+.material-sentence-playing {
+  color: var(--text);
+  background-color: #f4d6ab;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+.material-original img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--muted);
+  background: var(--surface-solid);
+}
+
+.material-sentence-bar {
+  padding-bottom: 0.9rem;
+  border-bottom: 1px solid var(--muted);
+}
+
+.material-reader-footer {
+  padding-top: 0.35rem;
+}
+
+@media (max-width: 52rem) {
+  .material-reader-with-original {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

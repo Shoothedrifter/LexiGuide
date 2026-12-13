@@ -81,16 +81,22 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 | TURN_TIMEOUT_MS | 30000；须大于 2000 且不超过 40000 |
 | TRUST_PROXY | 0；仅在可信反向代理后设为 1 |
 | STATIC_DIR | dist；生产静态入口 |
-| MATERIAL_ORIGIN | 默认关闭材料 API。启用时填写页面的 HTTPS 来源，或本机开发的 `http://localhost:5273` |
+| MATERIAL_ORIGIN | 开发默认 `http://localhost:5273`。生产启用材料 API 时填写页面的 HTTPS 来源 |
 | MATERIAL_MAX_BYTES / MATERIAL_RETENTION_DAYS | 15 MiB / 7 天 |
 
 公网部署使用 HTTPS 反向代理或托管平台，麦克风需要 HTTPS 或 localhost。DATA_DIR 必须位于持久磁盘，当前文件存储仅支持单 Node 进程写入；技能/提示词 Markdown 改动后重启服务。会话默认按最后成功提交时间保留 30 天，`DELETE /api/sessions/:id` 可删除服务端会话。
 
 当前无账号体系，会话 id 是访问凭据；自定义头只防浏览器跨站请求，IP/会话/全局限流降低滥用速率，不能当作账单硬上限。原型只用测试档案，真实学生使用前仍需完成家长同意流程。
 
-### 材料 API 演示
+### PDF 阅读器
 
-用 `MATERIAL_ORIGIN=http://localhost:5273 npm run dev` 启用，使用合成 PDF、JPG、PNG 或粘贴文本测试。当前解析器返回标记为 `sourceMethod: fixture` 的固定段落和占位预览。请求经同源 Vite 代理提交。
+运行 `npm run dev`，打开 `http://localhost:5273`。从欢迎页点击 **Use my schoolwork**，选择一份有可选文字的 PDF（最多 10 页）。可在阅读器逐段查看原文，打开原页 PNG，连续朗读当前段落或重听当前一句。材料朗读使用浏览器报告为本机服务的英语音色。刷新后回到原页、原段和原句，由学生主动继续播放。
+
+PDF 真实提取与渲染在有时间和尺寸限制的服务端子进程执行。纯图形页可查看原页预览，扫描件 OCR 属于下一批。用 `node test/material-pdf-fixture.ts /tmp/lexiguide-reader.pdf` 可生成用于演示的两页合成 PDF。图片与粘贴文本的 API 演示仍标记 `sourceMethod: fixture`。
+
+### 材料 API
+
+请求经同源 Vite 代理提交。
 
 1. `POST /api/materials/access` 获取签名访客 Cookie，后续请求沿用此 Cookie。POST 和 DELETE 还须发送与 `MATERIAL_ORIGIN` 一致的 `Origin`。材料 API 沿用 `X-LexiGuide-Client: web`。
 2. `POST /api/materials` 提交 multipart 表单，字段为 UUID `requestId` 以及 `file` 或 `text`。收到 `202` 后记录 `materialId`。响应丢失时，同一访客用原请求编号和原内容重试。

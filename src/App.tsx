@@ -18,13 +18,17 @@ import { ChatScreen } from './components/Chat/ChatScreen'
 import { ReflectionScreen } from './components/Reflection/ReflectionScreen'
 import { DashboardScreen } from './components/Dashboard/DashboardScreen'
 import { SettingsScreen } from './components/Settings/SettingsScreen'
+import { MaterialReader } from './components/MaterialReader/MaterialReader'
 
 type Overlay = null | 'progress' | 'settings'
+const readerHash = '#materials'
 
 export default function App() {
   const app = useApp()
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const [overlay, setOverlay] = useState<Overlay>(null)
+  const [readerOpen, setReaderOpen] = useState(() => window.location.hash === readerHash)
+  const [materialsEnabled, setMaterialsEnabled] = useState(false)
   /** 历史会话存在与否（控制 My Progress 可用） */
   const [hasHistory, setHasHistory] = useState(false)
 
@@ -45,16 +49,31 @@ export default function App() {
   const lastAnnouncedTurn = useRef<string | null>(null)
 
   useEffect(() => {
+    const updateReader = () => setReaderOpen(window.location.hash === readerHash)
+    window.addEventListener('hashchange', updateReader)
+    return () => window.removeEventListener('hashchange', updateReader)
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetch('/api/health', { signal: controller.signal, cache: 'no-store' })
+      .then(response => response.ok ? response.json() : null)
+      .then(health => { if (!controller.signal.aborted) setMaterialsEnabled(health?.materials === true) })
+      .catch(() => {})
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
     stopSpeech()
-  }, [app.screen, overlay, stopSpeech])
+  }, [app.screen, overlay, readerOpen, stopSpeech])
 
   useEffect(() => {
     const turn = app.autoReadTurn
     if (!turn || lastAnnouncedTurn.current === turn.id) return
     lastAnnouncedTurn.current = turn.id
-    if (app.screen !== 'chat' || overlay || stt.listening || stt.processing) return
+    if (app.screen !== 'chat' || overlay || readerOpen || stt.listening || stt.processing) return
     speakAuto({ target: { kind: 'message', id: turn.id }, text: turn.content })
-  }, [app.autoReadTurn, app.screen, overlay, speakAuto, stt.listening, stt.processing])
+  }, [app.autoReadTurn, app.screen, overlay, readerOpen, speakAuto, stt.listening, stt.processing])
 
   const replayMessage = (message: ChatMessage) => {
     speak({ target: { kind: 'message', id: message.id }, text: message.content })
@@ -93,6 +112,23 @@ export default function App() {
 
   const goDashboard = useCallback(() => setOverlay('progress'), [])
   const goSettings = useCallback(() => setOverlay('settings'), [])
+  const openReader = useCallback(() => { window.location.hash = readerHash }, [])
+  const closeReader = useCallback(() => {
+    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    setReaderOpen(false)
+  }, [])
+
+  if (readerOpen) {
+    return <MaterialReader
+      onBack={closeReader}
+      playback={playback}
+      audioEnabled={settings.ttsEnabled}
+      pauseReading={stopSpeech}
+      playSentence={({ id, text }, onFinish) => speak({
+        target: { kind: 'material', id }, text, localSpeechOnly: true, onFinish,
+      })}
+    />
+  }
 
   /* 叠加屏：仪表盘 / 设置 */
   if (overlay === 'progress' && app.student) {
@@ -124,6 +160,7 @@ export default function App() {
           busy={app.busy}
           hasData={hasHistory}
           onStart={app.startSession}
+          onMaterials={materialsEnabled ? openReader : undefined}
           onProgress={goDashboard}
           onSettings={goSettings}
           onEnsureStudent={app.ensureStudent}

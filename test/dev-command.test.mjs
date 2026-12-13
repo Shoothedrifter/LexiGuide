@@ -13,6 +13,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 function cleanEnv() {
   const env = { ...process.env }
   for (const key of ['PORT', 'HOST', 'NODE_ENV', 'NODE_TEST_CONTEXT', 'LEXIGUIDE_API_PORT', 'SILICONFLOW_API_KEY', 'UPSTREAM', 'DATA_DIR', 'STATIC_DIR', 'SKILLS_DIR', 'TUTOR_MODEL', 'JUDGE_MODEL', 'SESSION_CAP_MINUTES', 'SESSION_RETENTION_DAYS', 'MAX_TURNS', 'TRUST_PROXY', 'TURN_TIMEOUT_MS']) delete env[key]
+  for (const key of ['MATERIAL_ORIGIN', 'MATERIAL_MAX_BYTES', 'MATERIAL_RETENTION_DAYS']) delete env[key]
   return env
 }
 
@@ -33,6 +34,7 @@ async function fixture(t) {
   await writeFile(join(dir, 'package.json'), '{"type":"module"}')
   const viteMarker = join(dir, 'vite-started.json')
   await mkdir(join(dir, 'node_modules', 'vite', 'bin'), { recursive: true })
+  await Promise.all(['busboy', 'streamsearch'].map(name => cp(join(root, 'node_modules', name), join(dir, 'node_modules', name), { recursive: true })))
   // 仅记录 Vite 是否真的被启动；不占用用户的 5273，也不安装依赖。
   await writeFile(join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), `
     import { writeFileSync } from 'node:fs'
@@ -123,13 +125,23 @@ test('.env 中的显式 PORT 同样不能被默认值覆盖或忽略冲突', asy
   assert.equal(proc.output().includes('dev-command-test-only'), false, '诊断不得打印密钥')
 })
 
-test('真实后端就绪后才启动 Vite，代理端口与后端一致', async t => {
+test('真实后端就绪后才启动 Vite，端口一致且材料入口默认启用', async t => {
   const port = await freePort()
   const f = await fixture(t), proc = f.launch({ PORT: String(port), SILICONFLOW_API_KEY: '' })
   const marker = await markerWithin(f.viteMarker, 5000)
   assert.equal(marker.apiPort, String(port))
   assert.equal(marker.backendReady, true, `Vite 在后端可用前启动：${proc.output()}`)
-  assert.deepEqual(await (await fetch(`http://127.0.0.1:${port}/api/health`)).json(), { ok: true, mode: 'template' })
+  const backend = `http://127.0.0.1:${port}`
+  assert.deepEqual(await (await fetch(`${backend}/api/health`)).json(), { ok: true, mode: 'template', materials: true })
+  const headers = { 'X-LexiGuide-Client': 'web', Origin: 'http://localhost:5273' }
+  const access = await fetch(`${backend}/api/materials/access`, { method: 'POST', headers })
+  assert.equal(access.status, 200)
+  const cookie = access.headers.get('set-cookie')
+  assert.ok(cookie)
+  const foreign = await fetch(`${backend}/api/materials/access`, {
+    method: 'POST', headers: { ...headers, Origin: 'http://localhost:5274' },
+  })
+  assert.equal(foreign.status, 403)
   assert.equal(proc.child.exitCode, null)
   proc.child.kill('SIGTERM')
   const result = await outcomeWithin(proc, 5000)

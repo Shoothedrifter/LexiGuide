@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPlaybackController, type PlaybackRequest, type PlaybackState, type TTSOptions } from '../lib/tts-playback'
 
-export type { PlaybackRequest, PlaybackState, PlaybackTarget, TTSOptions } from '../lib/tts-playback'
+export type { PlaybackOutcome, PlaybackRequest, PlaybackState, PlaybackTarget, TTSOptions } from '../lib/tts-playback'
 
 export function useTTS(options: TTSOptions) {
   const [playback, setPlayback] = useState<PlaybackState | null>(null)

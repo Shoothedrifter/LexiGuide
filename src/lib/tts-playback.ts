@@ -8,18 +8,22 @@ export interface TTSOptions {
 }
 
 export interface PlaybackTarget {
-  kind: 'message' | 'task' | 'preview'
+  kind: 'message' | 'task' | 'preview' | 'material'
   id: string
 }
+
+export type PlaybackOutcome = 'ended' | 'stopped' | 'unavailable'
 
 export interface PlaybackRequest {
   target: PlaybackTarget
   text: string
   voice?: VoiceName
   sampleUrl?: string
+  localSpeechOnly?: boolean
+  onFinish?: (outcome: PlaybackOutcome) => void
 }
 
-type Channel = 'cosyvoice' | 'google' | 'sample'
+type Channel = 'cosyvoice' | 'google' | 'sample' | 'local'
 
 export interface PlaybackState {
   target: PlaybackTarget
@@ -75,13 +79,15 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     current = null
     if (active) dispose(active)
     onChange(null)
+    active?.request.onFinish?.('stopped')
   }
 
-  function finish(active: ActivePlayback, unavailable = false) {
+  function finish(active: ActivePlayback, outcome: PlaybackOutcome) {
     if (current !== active) return
     current = null
     dispose(active)
-    onChange(unavailable ? { ...active.state, phase: 'unavailable' } : null)
+    onChange(outcome === 'unavailable' ? { ...active.state, phase: 'unavailable' } : null)
+    active.request.onFinish?.(outcome)
   }
 
   function markPlaying(active: ActivePlayback, channel: Channel) {
@@ -119,7 +125,7 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     function fail(error?: unknown) {
       if (current !== active || active.releaseMedia !== release) return
       releaseMedia(active)
-      if (started) finish(active, true)
+      if (started) finish(active, 'unavailable')
       else onFailure(error instanceof DOMException && error.name === 'NotAllowedError')
     }
 
@@ -129,8 +135,9 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
       started = true
       markPlaying(active, channel)
     }
-    audio.onpause = () => { if (started) finish(active) }
-    audio.onended = () => finish(active)
+    // Browsers also dispatch pause when media reaches the end, before ended.
+    audio.onpause = () => { if (started && !audio.ended) finish(active, 'stopped') }
+    audio.onended = () => finish(active, 'ended')
     audio.onerror = () => fail()
     schedule(active, START_TIMEOUT, fail)
     try {
@@ -141,34 +148,39 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     }
   }
 
-  function playGoogle(active: ActivePlayback) {
+  function playBrowserSpeech(active: ActivePlayback, channel: 'google' | 'local') {
     const synth = window.speechSynthesis
-    // Preserve the existing Google English fallback on browsers that provide it.
-    const voice = synth?.getVoices().find(
-      (candidate) => candidate.name.toLowerCase().includes('google') && candidate.lang === 'en-US',
-    )
-    if (!voice) {
-      finish(active, true)
+    const voices = synth?.getVoices() ?? []
+    let voice: SpeechSynthesisVoice | undefined
+    if (channel === 'local') {
+      const english = voices.filter(candidate => candidate.localService === true && /^en(?:-|$)/i.test(candidate.lang))
+      voice = english.find(candidate => candidate.lang.toLowerCase() === 'en-us') ?? english[0]
+    } else {
+      // Preserve the existing Google English fallback for lesson and tutor speech.
+      voice = voices.find(candidate => candidate.name.toLowerCase().includes('google') && candidate.lang === 'en-US')
+    }
+    if (!voice || typeof SpeechSynthesisUtterance !== 'function') {
+      finish(active, 'unavailable')
       return
     }
     const utterance = new SpeechSynthesisUtterance(active.request.text)
     utterance.rate = active.rate
-    utterance.lang = 'en-US'
+    utterance.lang = voice.lang
     utterance.voice = voice
     let started = false
     let ended = false
     utterance.onstart = () => {
       if (current !== active || started) return
       started = true
-      markPlaying(active, 'google')
+      markPlaying(active, channel)
     }
     utterance.onend = () => {
       ended = true
-      finish(active)
+      finish(active, 'ended')
     }
     utterance.onerror = () => {
       ended = true
-      finish(active, true)
+      finish(active, 'unavailable')
     }
     active.releaseMedia = () => {
       utterance.onstart = null
@@ -176,21 +188,21 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
       utterance.onerror = null
       if (!ended) synth.cancel()
     }
-    schedule(active, START_TIMEOUT, () => finish(active, true))
+    schedule(active, START_TIMEOUT, () => finish(active, 'unavailable'))
     try {
       synth.speak(utterance)
     } catch {
-      finish(active, true)
+      finish(active, 'unavailable')
     }
   }
 
   async function playCosyVoice(active: ActivePlayback, retry: boolean) {
     function nextAttempt(blocked: boolean) {
       if (current !== active) return
-      if (blocked) finish(active, true)
+      if (blocked) finish(active, 'unavailable')
       else if (retry) schedule(active, 800, () => void playCosyVoice(active, false))
-      else if (active.request.target.kind === 'preview') finish(active, true)
-      else playGoogle(active)
+      else if (active.request.target.kind === 'preview') finish(active, 'unavailable')
+      else playBrowserSpeech(active, 'google')
     }
     try {
       const blob = await synthesize(
@@ -205,7 +217,10 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
 
   function play(request: PlaybackRequest, options: TTSOptions, delay = 0) {
     const preview = request.target.kind === 'preview'
-    if (!options.enabled && !preview) return
+    if (!options.enabled && !preview) {
+      request.onFinish?.('unavailable')
+      return
+    }
 
     const previous = current
     const active: ActivePlayback = {
@@ -223,14 +238,18 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     current = active
     if (previous) dispose(previous)
     onChange(active.state)
+    previous?.request.onFinish?.('stopped')
+    if (current !== active) return
 
     const begin = () => {
-      if (preview && request.sampleUrl) {
-        playAudio(active, 'sample', request.sampleUrl, () => finish(active, true))
+      if (request.localSpeechOnly) {
+        playBrowserSpeech(active, 'local')
+      } else if (preview && request.sampleUrl) {
+        playAudio(active, 'sample', request.sampleUrl, () => finish(active, 'unavailable'))
       } else if (preview || options.engine === 'cosyvoice') {
         void playCosyVoice(active, true)
       } else {
-        playGoogle(active)
+        playBrowserSpeech(active, 'google')
       }
     }
     if (delay) schedule(active, delay, begin)

@@ -7,6 +7,9 @@ import type { MaterialHttpOptions } from './http.ts'
 import { parseFixture } from './parser.ts'
 import type { MaterialParser } from './parser.ts'
 import { MaterialService } from './service.ts'
+import { parsePdf } from './pdf.ts'
+
+const parseMaterial: MaterialParser = input => input.kind === 'pdf' ? parsePdf(input) : parseFixture(input)
 
 async function loadKey(directory: string): Promise<Buffer> {
   const path = join(directory, '.visitor-key')
@@ -52,7 +55,7 @@ async function privateDirectory(dataDir: string, staticDir?: string) {
 export async function createMaterialRuntime(
   config: ServerConfig,
   log: (value: unknown) => void,
-  parser: MaterialParser = parseFixture,
+  parser: MaterialParser = parseMaterial,
 ): Promise<MaterialHttpOptions | undefined> {
   if (!config.materialOrigin) return
   let origin: string
