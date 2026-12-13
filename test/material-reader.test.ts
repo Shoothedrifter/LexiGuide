@@ -111,3 +111,58 @@ test('材料客户端区分失效材料并拒绝错页响应', async () => {
   const wrongPage = createMaterialApi(async () => Response.json(page))
   await assert.rejects(wrongPage.page(materialId, 1, 1), /Invalid material page/)
 })
+
+test('材料客户端接受 JPG 和 PNG，保留 OCR 的逐段可信度和原图坐标', async () => {
+  const recognized: MaterialPage = {
+    materialId, revision: 1, pageNumber: 1, status: 'needs_review', hasPreview: true,
+    segments: [
+      { segmentId: 'p1-o1', order: 1, text: 'A clear sentence.', lang: 'en', sourceMethod: 'ocr', quality: 'ready' },
+      {
+        segmentId: 'p1-o2', order: 2, text: 'An unclear sentence.', lang: 'en', sourceMethod: 'ocr',
+        quality: 'needs_review', boxes: [{ x: 0.1, y: 0.2, width: 0.5, height: 0.1 }],
+      },
+    ],
+  }
+  for (const [kind, name, mime] of [
+    ['jpeg', 'page.jpg', 'image/jpeg'],
+    ['png', 'page.png', 'image/png'],
+  ] as const) {
+    const uploaded = { ...ready, kind, status: 'needs_review', pageCount: 1, pages: [
+      { pageNumber: 1, status: 'needs_review', hasPreview: true },
+    ] }
+    const file = new File(['image content'], name, { type: mime })
+    const api = createMaterialApi(async (path, init) => {
+      if (String(path).endsWith('/access')) return Response.json({ ok: true })
+      if (init?.method === 'POST') {
+        assert.ok(init.body instanceof FormData)
+        assert.equal(init.body.get('file'), file)
+        return Response.json(uploaded, { status: 202 })
+      }
+      return Response.json(recognized)
+    })
+    assert.equal((await api.upload(file, 'ocr-request-id')).kind, kind)
+    assert.deepEqual(await api.page(materialId, 1, 1), recognized)
+  }
+
+  const badBounds = structuredClone(recognized)
+  badBounds.segments[1].boxes![0].x = -0.1
+  const invalid = createMaterialApi(async () => Response.json(badBounds))
+  await assert.rejects(invalid.page(materialId, 1, 1), /Invalid material page/)
+})
+
+test('材料客户端区分 PDF 总页数与已发布页', async () => {
+  const processing = { ...ready, status: 'processing', pages: [pages[0]] }
+  const failed = { ...processing, status: 'failed' }
+  for (const state of [processing, failed, ready]) {
+    const api = createMaterialApi(async () => Response.json(state))
+    assert.deepEqual(await api.status(materialId), state)
+  }
+  for (const invalid of [
+    { ...processing, pages: [pages[1]] },
+    { ...processing, pageCount: 0 },
+    { ...processing, status: 'ready' },
+  ]) {
+    const api = createMaterialApi(async () => Response.json(invalid))
+    await assert.rejects(api.status(materialId), /Invalid material status/)
+  }
+})

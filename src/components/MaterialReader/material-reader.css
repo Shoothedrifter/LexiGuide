@@ -63,6 +63,8 @@
 
 .material-file-label input {
   min-height: 44px;
+  min-width: 0;
+  width: 100%;
   font-weight: normal;
 }
 
@@ -117,12 +119,31 @@
   -webkit-box-decoration-break: clone;
 }
 
-.material-original img {
+.material-review-message {
+  background: var(--surface-notice);
+  border: 1px solid var(--muted);
+  border-radius: var(--surface-radius-sm);
+  padding: 0.65rem 0.8rem;
+  margin-top: 0;
+}
+
+.material-original-frame {
+  position: relative;
+  border: 1px solid var(--muted);
+  background: var(--surface-solid);
+}
+
+.material-original-frame img {
   display: block;
   width: 100%;
   height: auto;
-  border: 1px solid var(--muted);
-  background: var(--surface-solid);
+}
+
+.material-original-outline {
+  position: absolute;
+  outline: 2px solid #765300;
+  box-shadow: 0 0 0 4px #fffdfa;
+  pointer-events: none;
 }
 
 .material-sentence-bar {

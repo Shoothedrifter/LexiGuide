@@ -24,7 +24,7 @@ const busy = () => new ApiError(429, 'RATE_LIMITED', '材料服务繁忙，请�
 const working = (record: MaterialRecord) => record.status === 'queued' || record.status === 'processing'
 const pageStatuses = new Set<MaterialPageStatus>(['ready', 'needs_review', 'failed'])
 
-function resultStatus(pages: ParsedMaterialPage[]): MaterialStatus {
+function resultStatus(pages: Pick<ParsedMaterialPage, 'pageNumber' | 'status'>[]): MaterialStatus {
   if (pages.length < 1 || pages.length > 10 || pages.some(({ pageNumber, status }, index) =>
     pageNumber !== index + 1 || !pageStatuses.has(status))) throw new Error('解析页索引无效')
   if (pages.some(page => page.status === 'ready')) return 'ready'
@@ -177,6 +177,24 @@ export class MaterialService {
     }
   }
 
+  private publishPage(id: string, page: ParsedMaterialPage, pageCount: number, signal: AbortSignal) {
+    return this.serialize(async () => {
+      signal.throwIfAborted()
+      const current = this.store.get(id)
+      if (current?.status !== 'processing' || this.expired(current)) return
+      if (!Number.isInteger(pageCount) || pageCount < 1 || pageCount > 10
+        || (current.pageCount !== undefined && current.pageCount !== pageCount)
+        || !Number.isInteger(page.pageNumber) || page.pageNumber < 1 || page.pageNumber > pageCount
+        || page.pageNumber > current.pages.length + 1 || !pageStatuses.has(page.status)) {
+        throw new MaterialParseError('PARSE_FAILED')
+      }
+      // Restarted workers can report previous pages again. Their published revision is immutable.
+      if (page.pageNumber <= current.pages.length) return
+      const summary = await this.store.writePage(current, page)
+      await this.store.update({ ...current, pageCount, pages: [...current.pages, summary] })
+    })
+  }
+
   private async process(record: MaterialRecord, signal: AbortSignal) {
     const id = record.materialId
     const started = await this.serialize(async () => {
@@ -185,21 +203,23 @@ export class MaterialService {
       return true
     })
     if (!started) return
-    let pages: ParsedMaterialPage[] = []
-    let status: MaterialStatus = 'failed'
+    let completed = false
     let errorCode: MaterialRecord['errorCode'] = 'PARSE_FAILED'
     try {
-      const result = await this.options.parser({ path: this.store.source(id), kind: record.kind, signal })
-      status = resultStatus(result.pages)
-      pages = result.pages
+      const onPage = (page: ParsedMaterialPage, pageCount: number) => this.publishPage(id, page, pageCount, signal)
+      const result = await this.options.parser({ path: this.store.source(id), kind: record.kind, signal, onPage })
+      resultStatus(result.pages)
+      for (const page of result.pages) await onPage(page, result.pages.length)
+      completed = true
     } catch (error) {
       if (error instanceof MaterialParseError) errorCode = error.code
       // 文件识别失败可见于状态接口，只有进程中断的任务在重启后恢复。
     }
     await this.serialize(async () => {
-      if (signal.aborted || this.store.get(id)?.status !== 'processing' || this.expired(record)) return
-      const published = await this.store.writePages(record, pages)
-      await this.store.update({ ...record, status, pages: published, ...(status === 'failed' ? { errorCode } : {}) })
+      const current = this.store.get(id)
+      if (signal.aborted || current?.status !== 'processing' || this.expired(current)) return
+      const status = completed ? resultStatus(current.pages) : 'failed'
+      await this.store.update({ ...current, status, ...(status === 'failed' ? { errorCode } : {}) })
       await this.store.removeSource(id)
     })
   }

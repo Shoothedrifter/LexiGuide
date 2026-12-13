@@ -13,6 +13,7 @@ export interface MaterialRecord {
   kind: MaterialKind
   status: MaterialStatus | 'deleted'
   revision: 1
+  pageCount?: number
   pages: MaterialPageIndex[]
   createdAt: string
   expiresAt: string
@@ -28,7 +29,7 @@ const kinds = ['pdf', 'jpeg', 'png', 'text']
 export function recordStatus(record: MaterialRecord): MaterialStatusResponse {
   const { materialId, kind, status, revision, pages, createdAt, expiresAt, errorCode } = record
   if (status === 'deleted') throw new Error('已撤销的材料不能发布')
-  const pageCount = status === 'processing' || status === 'queued' ? null : pages.length
+  const pageCount = record.pageCount ?? (status === 'processing' || status === 'queued' ? null : pages.length)
   return { materialId, kind, status, revision, pages, pageCount, createdAt, expiresAt, ...(errorCode ? { errorCode } : {}) }
 }
 
@@ -37,23 +38,28 @@ function readRecord(contents: string, id: string): MaterialRecord {
   if (!record || record.schemaVersion !== 1 || record.materialId !== id || !uuid.test(record.ownerId)
     || !uuid.test(record.requestId) || !digest.test(record.hash) || !kinds.includes(record.kind)
     || !statuses.includes(record.status) || record.revision !== 1 || !Array.isArray(record.pages)
+    || (record.pageCount !== undefined && (!Number.isInteger(record.pageCount)
+      || record.pageCount < record.pages.length || record.pageCount > 10))
     || !Number.isFinite(Date.parse(record.createdAt)) || !(Date.parse(record.expiresAt) > Date.parse(record.createdAt))
     || record.pages.some((page, index) => !page || page.pageNumber !== index + 1
-      || !pageStatuses.includes(page.status) || typeof page.hasPreview !== 'boolean')) {
+      || !pageStatuses.includes(page.status) || typeof page.hasPreview !== 'boolean'
+      || (page.ocrIssue !== undefined && page.ocrIssue !== 'OCR_UNAVAILABLE' && page.ocrIssue !== 'OCR_FAILED'))) {
     throw new Error('材料记录格式无效')
   }
   return record
 }
 
-async function atomicJson(directory: string, name: string, record: unknown) {
+async function atomicWrite(directory: string, name: string, contents: string | Buffer) {
   const temporary = join(directory, `.write-${randomUUID()}`)
   try {
-    await writeFile(temporary, JSON.stringify(record), { flag: 'wx', mode: 0o600 })
+    await writeFile(temporary, contents, { flag: 'wx', mode: 0o600 })
     await rename(temporary, join(directory, name))
   } finally {
     await rm(temporary, { force: true })
   }
 }
+
+const atomicJson = (directory: string, name: string, record: unknown) => atomicWrite(directory, name, JSON.stringify(record))
 
 /** 同一 DATA_DIR 只由一个 Node 进程写入，状态变更由服务层串行化。 */
 export class MaterialStore {
@@ -118,20 +124,16 @@ export class MaterialStore {
     this.remember(record)
   }
 
-  async writePages(record: MaterialRecord, pages: ParsedMaterialPage[]): Promise<MaterialPageIndex[]> {
+  async writePage(record: MaterialRecord, input: ParsedMaterialPage): Promise<MaterialPageIndex> {
     const output = join(this.path(record.materialId), 'pages')
-    await rm(output, { recursive: true, force: true })
-    await mkdir(output, { mode: 0o700 })
-    const index: MaterialPageIndex[] = []
-    for (const { pageNumber, status, segments, preview } of pages) {
-      const hasPreview = preview !== undefined
-      const summary = { pageNumber, status, hasPreview }
-      const page: MaterialPage = { materialId: record.materialId, revision: record.revision, ...summary, segments }
-      await atomicJson(output, `${pageNumber}.json`, page)
-      if (preview) await writeFile(join(output, `${pageNumber}.png`), preview, { flag: 'wx', mode: 0o600 })
-      index.push(summary)
-    }
-    return index
+    await mkdir(output, { recursive: true, mode: 0o700 })
+    const { pageNumber, status, segments, preview, ocrIssue } = input
+    const summary = { pageNumber, status, hasPreview: preview !== undefined, ...(ocrIssue ? { ocrIssue } : {}) }
+    const page: MaterialPage = { materialId: record.materialId, revision: record.revision, ...summary, segments }
+    await atomicJson(output, `${pageNumber}.json`, page)
+    if (preview) await atomicWrite(output, `${pageNumber}.png`, preview)
+    else await rm(join(output, `${pageNumber}.png`), { force: true })
+    return summary
   }
 
   async page(id: string, page: number): Promise<MaterialPage> {

@@ -4,13 +4,14 @@ import type { MaterialPage, MaterialPageIndex, MaterialSegment, MaterialStatusRe
 const path = '/api/materials'
 const pageStatuses = ['ready', 'needs_review', 'failed']
 const uploadStatuses = ['queued', 'processing', ...pageStatuses]
+const partialStatuses = ['queued', 'processing', 'failed']
 const formatKinds = ['pdf', 'jpeg', 'png', 'text']
 const messages: Partial<Record<number, string>> = {
-  400: 'Choose a supported PDF and try again.',
+  400: 'Choose a PDF, JPG, or PNG and try again.',
   403: 'The material reader is unavailable right now.',
   404: 'This material is unavailable or has expired.',
   409: 'This upload changed. Choose the file again to start a new upload.',
-  413: 'The file is too large. Try a smaller PDF.',
+  413: 'The file is too large. Try a smaller file.',
   429: 'The reader is busy. Please try again in a moment.',
 }
 
@@ -37,6 +38,19 @@ function positiveInt(value: unknown): value is number {
 function isPageIndex(value: unknown): value is MaterialPageIndex {
   return object(value) && positiveInt(value.pageNumber)
     && pageStatuses.includes(String(value.status)) && typeof value.hasPreview === 'boolean'
+    && (value.ocrIssue === undefined || value.ocrIssue === 'OCR_UNAVAILABLE' || value.ocrIssue === 'OCR_FAILED')
+}
+
+function ratio(value: unknown): value is number {
+  return typeof value === 'number' && value >= 0 && value <= 1
+}
+
+function isNormalizedBox(value: unknown): boolean {
+  if (!object(value)) return false
+  const { x, y, width, height } = value
+  // Ratios refer to the PNG preview. Allow a small rounding tolerance at its edges.
+  return ratio(x) && ratio(y) && ratio(width) && ratio(height)
+    && width > 0 && height > 0 && x + width <= 1.000001 && y + height <= 1.000001
 }
 
 function isSegment(value: unknown): value is MaterialSegment {
@@ -44,13 +58,17 @@ function isSegment(value: unknown): value is MaterialSegment {
     && typeof value.text === 'string' && typeof value.lang === 'string'
     && ['fixture', 'text', 'pdf', 'ocr'].includes(String(value.sourceMethod))
     && ['ready', 'needs_review'].includes(String(value.quality))
+    && (value.boxes === undefined || Array.isArray(value.boxes) && value.boxes.every(isNormalizedBox))
 }
 
 function isStatus(value: unknown): value is MaterialStatusResponse {
-  return object(value) && typeof value.materialId === 'string' && positiveInt(value.revision)
+  if (!object(value) || !Array.isArray(value.pages)
+    || !value.pages.every((page: unknown, index) => isPageIndex(page) && page.pageNumber === index + 1)) return false
+  const { pageCount, pages, status } = value
+  return typeof value.materialId === 'string' && positiveInt(value.revision)
     && uploadStatuses.includes(String(value.status)) && formatKinds.includes(String(value.kind))
-    && Array.isArray(value.pages) && value.pages.every(isPageIndex)
-    && (value.pageCount === null || Number.isSafeInteger(value.pageCount) && value.pageCount === value.pages.length)
+    && (pageCount === null || typeof pageCount === 'number' && Number.isSafeInteger(pageCount)
+      && (partialStatuses.includes(String(status)) ? pageCount >= pages.length : pageCount === pages.length))
     && typeof value.createdAt === 'string' && typeof value.expiresAt === 'string'
 }
 

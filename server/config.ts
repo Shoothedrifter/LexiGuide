@@ -19,6 +19,7 @@ export interface ServerConfig {
   materialOrigin?: string
   materialMaxBytes: number
   materialRetentionDays: number
+  tesseractPath: string
 }
 
 export function normalizeMaterialOrigin(value: string): string {
@@ -47,6 +48,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     try { materialOrigin = normalizeMaterialOrigin(env.MATERIAL_ORIGIN) }
     catch { throw new Error('MATERIAL_ORIGIN 必须是 HTTPS 来源或本机回环 HTTP 来源') }
   }
+  const tesseractPath = env.TESSERACT_PATH?.trim() || 'tesseract'
   return {
     mode,
     port: integer('PORT', 3001, 0, 65535),
@@ -66,5 +68,6 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     materialOrigin,
     materialMaxBytes: integer('MATERIAL_MAX_BYTES', 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
     materialRetentionDays: integer('MATERIAL_RETENTION_DAYS', 7, 1, 30),
+    tesseractPath,
   }
 }

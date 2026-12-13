@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import type { MaterialErrorCode, MaterialPage, MaterialStatusResponse } from '../../../shared/materials'
+import type { MaterialErrorCode, MaterialPage, MaterialSegment, MaterialStatusResponse } from '../../../shared/materials'
 import { MaterialRequestError, materialApi } from '../../lib/material-api'
 import {
   clearReaderPosition, loadReaderPosition, saveReaderPosition,
@@ -38,12 +38,12 @@ function writePosition(position: ReaderPosition | null) {
 
 function uploadMessage(error: unknown) {
   if (error instanceof MaterialRequestError) {
-    if (error.status === 413) return 'This PDF is too large. Choose a smaller PDF and try again.'
-    if (error.status === 400) return 'We could not open this file as a PDF. Choose another PDF and try again.'
-    if (error.status === 404) return 'PDF uploads are not available right now.'
+    if (error.status === 413) return 'This file is too large. Choose a smaller file and try again.'
+    if (error.status === 400) return 'We could not open this file. Choose a PDF, JPG, or PNG and try again.'
+    if (error.status === 404) return 'File uploads are not available right now.'
     return error.message
   }
-  return 'Your PDF could not be uploaded. Check your connection and try again.'
+  return 'Your file could not be uploaded. Check your connection and try again.'
 }
 
 function processingMessage(code?: MaterialErrorCode) {
@@ -52,7 +52,33 @@ function processingMessage(code?: MaterialErrorCode) {
     case 'PDF_PAGE_LIMIT': return 'This PDF has more than 10 pages. Upload a copy with just the pages you need.'
     case 'PDF_PREVIEW_LIMIT':
     case 'PDF_TIMEOUT': return 'This PDF was too complex to process. Try uploading fewer pages.'
-    default: return 'We could not read this PDF. Choose a PDF with selectable text and try again.'
+    case 'IMAGE_TOO_LARGE': return 'This image is too large to open. Crop or resize it and try again.'
+    case 'IMAGE_INVALID': return 'We could not open this image. Upload another JPG or PNG.'
+    case 'OCR_UNAVAILABLE': return 'Text recognition is unavailable right now. Try a PDF with selectable text.'
+    case 'OCR_FAILED': return 'We could not read the text in this file. Try a clearer photo or scan.'
+    default: return 'We could not read this file. Choose another PDF, JPG, or PNG and try again.'
+  }
+}
+
+function noTextMessage(issue: MaterialPage['ocrIssue']) {
+  switch (issue) {
+    case 'OCR_UNAVAILABLE': return 'Text recognition is unavailable right now. You can still view the original.'
+    case 'OCR_FAILED': return 'Text recognition could not finish. Open the original or upload a clearer copy.'
+    default: return 'We could not find readable text. Open the original or upload a clearer copy.'
+  }
+}
+
+function selectedPassageBounds(segment?: MaterialSegment) {
+  if (segment?.sourceMethod !== 'ocr' || !segment.boxes?.length) return
+  const left = Math.min(...segment.boxes.map(box => box.x))
+  const top = Math.min(...segment.boxes.map(box => box.y))
+  const right = Math.min(1, Math.max(...segment.boxes.map(box => box.x + box.width)))
+  const bottom = Math.min(1, Math.max(...segment.boxes.map(box => box.y + box.height)))
+  return {
+    left: `${left * 100}%`,
+    top: `${top * 100}%`,
+    width: `${(right - left) * 100}%`,
+    height: `${(bottom - top) * 100}%`,
   }
 }
 
@@ -90,6 +116,9 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
 
   const materialId = position?.materialId
   const activeMaterial = material?.materialId === materialId ? material : null
+  const publishedPageCount = activeMaterial?.pages.length ?? 0
+  const pageCount = activeMaterial?.pageCount ?? publishedPageCount
+  const processing = activeMaterial !== null && queued(activeMaterial)
   const pageNumber = position?.pageNumber ?? 1
   const revision = activeMaterial?.revision ?? position?.revision ?? 1
   const activePage = page?.materialId === materialId && page?.pageNumber === pageNumber && page?.revision === revision
@@ -119,10 +148,10 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
           setMaterial(null)
           setPage(null)
           setPreview(null)
-          setNotice('That PDF is no longer available. Upload a PDF to keep reading.')
+          setNotice('That file is no longer available. Upload a file to keep reading.')
           return
         }
-        setIssue({ kind: 'status', message: 'Could not check your PDF. Check your connection and try again.' })
+        setIssue({ kind: 'status', message: 'Could not check your file. Check your connection and try again.' })
       }
     }
 
@@ -134,11 +163,10 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
   }, [materialId, moveTo, retry, stopReading])
 
   useEffect(() => {
-    const lastPage = activeMaterial?.pageCount
-    if (position && lastPage && pageNumber > lastPage) {
-      moveTo({ materialId: position.materialId, revision, pageNumber: lastPage })
+    if (position && !processing && publishedPageCount && pageNumber > publishedPageCount) {
+      moveTo({ materialId: position.materialId, revision, pageNumber: publishedPageCount })
     }
-  }, [activeMaterial?.pageCount, moveTo, pageNumber, position, revision])
+  }, [moveTo, pageNumber, position, processing, publishedPageCount, revision])
 
   useEffect(() => {
     if (!materialId || !pageReady) return
@@ -164,7 +192,7 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
         setPreview({ page: previewKey, url: objectUrl })
       },
       () => {
-        if (!controller.signal.aborted) setIssue({ kind: 'preview', message: 'Could not load the original page. Try again.' })
+        if (!controller.signal.aborted) setIssue({ kind: 'preview', message: 'Could not load the original. Try again.' })
       },
     )
     return () => {
@@ -188,10 +216,13 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
   const segment = segments[segmentIndex]
   const sentences = useMemo(() => segment ? splitSentences(segment.text, segment.lang) : [], [segment])
   const sentenceIndex = Math.max(0, Math.min(position?.sentenceIndex ?? 0, sentences.length - 1))
-  const pageCount = activeMaterial?.pageCount ?? activeMaterial?.pages.length ?? 0
+  const isImage = activeMaterial?.kind === 'jpeg' || activeMaterial?.kind === 'png'
+  const originalTitle = isImage ? 'Original image' : `Original page ${pageNumber}`
+  const outline = useMemo(() => selectedPassageBounds(segment), [segment])
+  const weakPassage = segment?.quality === 'needs_review'
 
   function changePage(pageNumber: number) {
-    if (!position || pageNumber < 1 || pageNumber > pageCount) return
+    if (!position || pageNumber < 1 || pageNumber > publishedPageCount) return
     stopReading()
     setIssue(null)
     setPreview(null)
@@ -281,13 +312,13 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
       if (controller.signal.aborted) return
       stopReading()
       moveTo(null)
-      setNotice('PDF removed.')
+      setNotice('File removed.')
       setMaterial(null)
       setPage(null)
       setShowPreview(false)
       setPreview(null)
     } catch {
-      if (!controller.signal.aborted) setIssue({ kind: 'remove', message: 'Could not remove this PDF. Try again.' })
+      if (!controller.signal.aborted) setIssue({ kind: 'remove', message: 'Could not remove this file. Try again.' })
     } finally {
       if (request.current === controller) {
         request.current = null
@@ -313,7 +344,7 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
             setIssue(null)
             setNotice(null)
             setShowUpload(true)
-          }}>Upload another PDF</button>
+          }}>Upload another file</button>
         )}
       </header>
 
@@ -330,15 +361,15 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
 
       {uploading ? (
         <section className="card material-upload" aria-labelledby="material-upload-title">
-          <h2 id="material-upload-title">Read your own PDF</h2>
-          <p>Choose a PDF with selectable text. You can read it one passage at a time and listen to any sentence again.</p>
+          <h2 id="material-upload-title">Read your own schoolwork</h2>
+          <p>Upload a PDF, JPG, or PNG. Clear photos and scans work best.</p>
           <form className="form-stack" onSubmit={(event) => void upload(event)}>
-            <label className="material-file-label" htmlFor="material-pdf">
-              Choose PDF
+            <label className="material-file-label" htmlFor="material-file">
+              Choose PDF or image
               <input
-                id="material-pdf"
+                id="material-file"
                 type="file"
-                accept="application/pdf,.pdf"
+                accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
                 disabled={busy}
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0]
@@ -348,44 +379,50 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
               />
             </label>
             <div className="material-reader-controls">
-              <button className="btn-primary" type="submit" disabled={!selectedFile || busy}>Upload PDF</button>
+              <button className="btn-primary" type="submit" disabled={!selectedFile || busy}>Upload file</button>
               {busy && <button className="btn-secondary" type="button" onClick={() => request.current?.abort()}>Cancel upload</button>}
               {position && !busy && (
                 <button className="btn-secondary" type="button" onClick={() => {
                   setShowUpload(false)
                   setSelectedFile(null)
                   setIssue(null)
-                }}>Return to PDF</button>
+                }}>Return to reading</button>
               )}
             </div>
-            {busy && <p role="status">Uploading PDF…</p>}
+            {busy && <p role="status">Uploading your file…</p>}
           </form>
         </section>
       ) : (
         <>
-          {(!activeMaterial || queued(activeMaterial)) && !issue && (
+          {(!activeMaterial || processing) && !issue && (
             <p className="material-reader-notice" role="status">
-              {activeMaterial ? 'Preparing the pages…' : 'Opening your PDF…'}
+              {!activeMaterial ? 'Opening your file…'
+                : publishedPageCount > 0 ? 'More pages are still being prepared. You can read the available pages now.'
+                  : pageCount > 1 ? `Preparing the first of ${pageCount} pages…`
+                    : 'Preparing text and the original preview…'}
             </p>
           )}
-          {activeMaterial?.status === 'failed' && pageCount === 0 && (
-            <p className="material-reader-notice" role="status">{processingMessage(activeMaterial.errorCode)}</p>
+          {activeMaterial?.status === 'failed' && (
+            <p className="material-reader-notice" role="status">
+              {publishedPageCount > 0 ? 'Processing stopped. You can still open the pages that were prepared.'
+                : processingMessage(activeMaterial.errorCode)}
+            </p>
           )}
 
-          {pageCount > 0 && (
+          {publishedPageCount > 0 && (
             <>
-              <nav className="material-page-bar" aria-label="PDF pages">
-                <div className="material-reader-controls">
-                  <button className="btn-secondary" disabled={pageNumber <= 1} onClick={() => changePage(pageNumber - 1)}>Previous page</button>
+              <nav className="material-page-bar" aria-label={isImage ? 'Image preview' : 'PDF pages'}>
+                {pageCount > 1 && <div className="material-reader-controls">
+                  <button className="btn-secondary" disabled={pageNumber <= 1} onClick={() => changePage(Math.min(pageNumber - 1, publishedPageCount))}>Previous page</button>
                   <p aria-live="polite">Page {pageNumber} of {pageCount}</p>
-                  <button className="btn-secondary" disabled={pageNumber >= pageCount} onClick={() => changePage(pageNumber + 1)}>Next page</button>
-                </div>
+                  <button className="btn-secondary" disabled={pageNumber >= publishedPageCount} onClick={() => changePage(pageNumber + 1)}>Next page</button>
+                </div>}
                 {hasPreview && (
                   <button className="btn-secondary" aria-expanded={showPreview} aria-controls="material-original" onClick={() => {
                     if (issue?.kind === 'preview') setIssue(null)
                     setPreview(null)
                     setShowPreview(!showPreview)
-                  }}>{showPreview ? 'Hide original page' : 'Show original page'}</button>
+                  }}>{`${showPreview ? 'Hide' : 'Show'} original ${isImage ? 'image' : 'page'}`}</button>
                 )}
               </nav>
 
@@ -394,11 +431,16 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
                   <h2 id="material-passage-title">
                     {segments.length ? `Passage ${segmentIndex + 1} of ${segments.length}` : 'Page text'}
                   </h2>
+                  {!pageReady && processing && <p role="status">This page is still being prepared.</p>}
                   {pageReady && !activePage && issue?.kind !== 'page' && <p role="status">Opening page text…</p>}
-                  {activePage && !segments.length && <p>This page has no selectable text. You can still view the original page.</p>}
+                  {activePage && !segments.length && <p role="status">{noTextMessage(activePage.ocrIssue)}</p>}
                   {segment && (
                     <>
-                      {segment.quality === 'needs_review' && <p>Check this passage against the original page before reading it.</p>}
+                      {weakPassage && <p className="material-review-message" role="status">
+                        {segment.sourceMethod === 'ocr'
+                          ? 'Some words are unclear. Check the original or upload a clearer copy. Read aloud is paused for this passage.'
+                          : 'Check this passage against the original. Read aloud is paused for this passage.'}
+                      </p>}
                       <p className="material-passage-text" lang={segment.lang}>
                         {sentences.map((sentence, index) => (
                           <span key={index} className={index === sentenceIndex ? (playingSentence ? 'material-sentence-playing' : 'material-sentence-current') : undefined}>
@@ -430,17 +472,20 @@ export function MaterialReader({ onBack, playback, playSentence, pauseReading, a
                 </section>
                 {hasPreview && (
                   <section className="card material-original" id="material-original" aria-labelledby="material-original-title" hidden={!showPreview}>
-                    <h2 id="material-original-title">Original page {pageNumber}</h2>
+                    <h2 id="material-original-title">{originalTitle}</h2>
                     {showPreview && (preview?.page === previewKey
-                      ? <img src={preview.url} alt={`Original PDF page ${pageNumber}`} />
-                      : issue?.kind !== 'preview' && <p role="status">Loading original page…</p>)}
+                      ? <div className="material-original-frame">
+                        <img src={preview.url} alt={isImage ? 'Original image' : `Original PDF page ${pageNumber}`} />
+                        {outline && <div className="material-original-outline" aria-hidden="true" style={outline} />}
+                      </div>
+                      : issue?.kind !== 'preview' && <p role="status">Loading original…</p>)}
                   </section>
                 )}
               </div>
             </>
           )}
           {position && <div className="material-reader-footer">
-            <button className="btn-danger" disabled={busy} onClick={() => void removeMaterial()}>Remove PDF</button>
+            <button className="btn-danger" disabled={busy} onClick={() => void removeMaterial()}>Remove file</button>
           </div>}
         </>
       )}

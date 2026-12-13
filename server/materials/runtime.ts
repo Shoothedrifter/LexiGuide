@@ -4,12 +4,9 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { normalizeMaterialOrigin } from '../config.ts'
 import type { ServerConfig } from '../config.ts'
 import type { MaterialHttpOptions } from './http.ts'
-import { parseFixture } from './parser.ts'
 import type { MaterialParser } from './parser.ts'
 import { MaterialService } from './service.ts'
-import { parsePdf } from './pdf.ts'
-
-const parseMaterial: MaterialParser = input => input.kind === 'pdf' ? parsePdf(input) : parseFixture(input)
+import { createDocumentParser } from './document.ts'
 
 async function loadKey(directory: string): Promise<Buffer> {
   const path = join(directory, '.visitor-key')
@@ -55,7 +52,7 @@ async function privateDirectory(dataDir: string, staticDir?: string) {
 export async function createMaterialRuntime(
   config: ServerConfig,
   log: (value: unknown) => void,
-  parser: MaterialParser = parseMaterial,
+  parser: MaterialParser = createDocumentParser(config.tesseractPath),
 ): Promise<MaterialHttpOptions | undefined> {
   if (!config.materialOrigin) return
   let origin: string

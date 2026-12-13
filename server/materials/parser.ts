@@ -1,8 +1,6 @@
-import type { MaterialErrorCode, MaterialKind, MaterialPageStatus, MaterialSegment } from '../../shared/materials.ts'
+import type { MaterialErrorCode, MaterialKind, MaterialPageIndex, MaterialSegment } from '../../shared/materials.ts'
 
-export interface ParsedMaterialPage {
-  pageNumber: number
-  status: MaterialPageStatus
+export interface ParsedMaterialPage extends Omit<MaterialPageIndex, 'hasPreview'> {
   segments: MaterialSegment[]
   preview?: Buffer
 }
@@ -11,6 +9,7 @@ export type MaterialParser = (input: {
   path: string
   kind: MaterialKind
   signal: AbortSignal
+  onPage?: (page: ParsedMaterialPage, pageCount: number) => Promise<void>
 }) => Promise<{ pages: ParsedMaterialPage[] }>
 
 export class MaterialParseError extends Error {
@@ -21,9 +20,10 @@ export class MaterialParseError extends Error {
   }
 }
 
-export type PdfWorkerResult =
-  | { ok: true; pages: ParsedMaterialPage[] }
-  | { ok: false; code: MaterialErrorCode }
+export type MaterialWorkerMessage =
+  | { type: 'page'; page: ParsedMaterialPage; pageCount: number }
+  | { type: 'complete' }
+  | { type: 'failed'; code: MaterialErrorCode }
 
 const placeholderPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAcUlEQVR4nO3TsQ2AMAwEwEzPCGzAZlQ0jBAWSIOixLZ0ry9d+Ipv9/OWbgv/ACD6A4A/131LAAAAAAAAtgGO85psMGBFAAAqAYx4EACASgAjHgQAoBLAiAcBAKgEmBlrCsCKAAAAAABkBSQsQHQBovsBcQyjCJ3hczYAAAAASUVORK5CYII=',

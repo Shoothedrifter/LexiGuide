@@ -83,16 +83,19 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 | STATIC_DIR | dist；生产静态入口 |
 | MATERIAL_ORIGIN | 开发默认 `http://localhost:5273`。生产启用材料 API 时填写页面的 HTTPS 来源 |
 | MATERIAL_MAX_BYTES / MATERIAL_RETENTION_DAYS | 15 MiB / 7 天 |
+| TESSERACT_PATH | 默认 `tesseract`。可填写服务器本机的程序路径 |
 
 公网部署使用 HTTPS 反向代理或托管平台，麦克风需要 HTTPS 或 localhost。DATA_DIR 必须位于持久磁盘，当前文件存储仅支持单 Node 进程写入；技能/提示词 Markdown 改动后重启服务。会话默认按最后成功提交时间保留 30 天，`DELETE /api/sessions/:id` 可删除服务端会话。
 
 当前无账号体系，会话 id 是访问凭据；自定义头只防浏览器跨站请求，IP/会话/全局限流降低滥用速率，不能当作账单硬上限。原型只用测试档案，真实学生使用前仍需完成家长同意流程。
 
-### PDF 阅读器
+### 材料阅读器
 
-运行 `npm run dev`，打开 `http://localhost:5273`。从欢迎页点击 **Use my schoolwork**，选择一份有可选文字的 PDF（最多 10 页）。可在阅读器逐段查看原文，打开原页 PNG，连续朗读当前段落或重听当前一句。材料朗读使用浏览器报告为本机服务的英语音色。刷新后回到原页、原段和原句，由学生主动继续播放。
+运行 `npm run dev`，打开 `http://localhost:5273`。从欢迎页点击 **Use my schoolwork**，上传 JPG、PNG 或 PDF（最多 10 页）。可对照原图或原页预览、逐段朗读或重听当前一句。刷新后回到原页、原段和原句，由学生主动继续播放。朗读使用浏览器报告为本机服务的英语音色。
 
-PDF 真实提取与渲染在有时间和尺寸限制的服务端子进程执行。纯图形页可查看原页预览，扫描件 OCR 属于下一批。用 `node test/material-pdf-fixture.ts /tmp/lexiguide-reader.pdf` 可生成用于演示的两页合成 PDF。图片与粘贴文本的 API 演示仍标记 `sourceMethod: fixture`。
+文字型 PDF 优先使用文字层。照片和扫描页在服务器上使用本地 Tesseract 5 与英文模型 `eng`，可用 `tesseract --list-langs` 确认安装。照片预览会校正 EXIF 方向并移除元数据，解码最多 1600 万像素。识别结果可在原图上定位，低置信度段落提示对照原文或重拍，并暂停该段朗读。OCR 服务不可用时，学生仍可查看原图或原页。
+
+用 `node test/material-ocr-fixture.ts /tmp/lexiguide-ocr-fixtures` 可生成 JPG、PNG 和扫描 PDF 合成演示文件。
 
 ### 材料 API
 

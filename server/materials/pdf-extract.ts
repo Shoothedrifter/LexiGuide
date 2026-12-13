@@ -2,11 +2,12 @@ import { readFile } from 'node:fs/promises'
 import { dirname, join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createCanvas } from '@napi-rs/canvas'
-import { AnnotationMode, VerbosityLevel, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import { AnnotationMode, OPS, VerbosityLevel, getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import type { PDFPageProxy, TextContent, TextItem } from 'pdfjs-dist/types/src/display/api.js'
 import type { MaterialSegment } from '../../shared/materials.ts'
 import { MaterialParseError } from './parser.ts'
 import type { ParsedMaterialPage } from './parser.ts'
+import { recognizeRaster } from './raster.ts'
 
 const packageRoot = dirname(fileURLToPath(import.meta.resolve('pdfjs-dist/package.json')))
 const assets = (folder: string) => join(packageRoot, folder) + sep
@@ -113,12 +114,23 @@ function buildSegments(lines: Line[], page: number, lang: string | null, uncerta
   return { segments, status: uncertain || !segments.length ? 'needs_review' as const : 'ready' as const }
 }
 
-async function render(page: PDFPageProxy) {
+async function needsOcr(page: PDFPageProxy, segments: MaterialSegment[]) {
+  const text = segments.map(segment => segment.text).join(' ')
+  const useful = text.match(/[\p{L}\p{N}]/gu)?.length ?? 0
+  if (!useful || (text.match(/\ufffd/g)?.length ?? 0) * 3 > useful) return true
+  if (useful > 32) return false
+  // A small selectable heading or page number can sit over an otherwise scanned page.
+  const operators = await page.getOperatorList()
+  return operators.fnArray.some(operation => operation === OPS.paintImageXObject
+    || operation === OPS.paintInlineImageXObject || operation === OPS.paintImageXObjectRepeat)
+}
+
+async function render(page: PDFPageProxy, forOcr: boolean) {
   const size = page.getViewport({ scale: 1 })
   if (!Number.isFinite(size.width) || !Number.isFinite(size.height) || size.width <= 0 || size.height <= 0) {
     throw new MaterialParseError('PDF_INVALID')
   }
-  const scale = Math.min(2, maxPreviewDimension / Math.max(size.width, size.height))
+  const scale = Math.min(forOcr ? 3 : 2, (forOcr ? 1800 : maxPreviewDimension) / Math.max(size.width, size.height))
   const viewport = page.getViewport({ scale })
   const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height))
   await page.render({
@@ -128,7 +140,9 @@ async function render(page: PDFPageProxy) {
   return canvas.toBuffer('image/png')
 }
 
-export async function extractPdf(path: string): Promise<ParsedMaterialPage[]> {
+export async function extractPdf(
+  path: string, executable: string, onPage: (page: ParsedMaterialPage, pageCount: number) => Promise<void>,
+) {
   const task = getDocument({
     data: new Uint8Array(await readFile(path)),
     cMapUrl: assets('cmaps'), iccUrl: assets('iccs'), standardFontDataUrl: assets('standard_fonts'), wasmUrl: assets('wasm'),
@@ -139,20 +153,22 @@ export async function extractPdf(path: string): Promise<ParsedMaterialPage[]> {
     const pdf = await task.promise
     if (pdf.numPages > maxPages) throw new MaterialParseError('PDF_PAGE_LIMIT')
     if (!pdf.numPages) throw new MaterialParseError('PDF_INVALID')
-    const pages: ParsedMaterialPage[] = []
     let previewBytes = 0
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber)
       const { items, lang, exceeded } = await readText(page)
       const { lines, uncertain } = collectLines(items)
       const { status, segments } = buildSegments(lines, pageNumber, lang, uncertain || exceeded)
-      const preview = await render(page)
+      const useOcr = await needsOcr(page, segments)
+      const preview = await render(page, useOcr)
       previewBytes += preview.length
       if (previewBytes > maxPreviewTotal) throw new MaterialParseError('PDF_PREVIEW_LIMIT')
-      pages.push({ pageNumber, status, segments, preview })
+      const parsed = useOcr
+        ? await recognizeRaster(preview, pageNumber, executable)
+        : { pageNumber, status, segments, preview }
       page.cleanup()
+      await onPage(parsed, pdf.numPages)
     }
-    return pages
   } catch (error) {
     if (error instanceof MaterialParseError) throw error
     if (error instanceof Error && error.name === 'PasswordException') throw new MaterialParseError('PDF_PASSWORD_REQUIRED')
