@@ -153,6 +153,20 @@ test('材料模式主动取消请求时不提交回退结果', async () => {
   await assert.rejects(tutor({ ...misreadTurn, signal: controller.signal }), { name: 'AbortError' })
 })
 
+test('材料选择器可换模型，备用只能从同一组候选中选择', async () => {
+  const script = modelScript(['{"question":9}', '{"question":1}'])
+  const tutor = await createTutor({
+    allowMaterialModel: true, client: script.client, materialTutorModel: 'primary', materialTutorFallbackModels: ['backup'],
+  })
+  const result = await tutor(misreadTurn)
+  assert.equal(result.source, 'model')
+  assert.equal(result.guard.attempts, 2)
+  assert.ok(result.guard.reasons.includes('model-switch:material'))
+  assert.deepEqual(script.calls.map(call => call.model), ['primary', 'backup'])
+  assert.deepEqual(script.calls[0].messages, script.calls[1].messages)
+  assert.match(result.text, /around the action/)
+})
+
 test('抄写护栏识别题目的数量、单位及动作，允许普通引导问题和叙事引用', () => {
   const worksheet = { ...evidence, instruction: { citation, text: 'Choose two details. Draw a line 4 cm long.' } }
   assert.equal(repeatsWorksheetInstruction('How will you choose two details?', worksheet), true)

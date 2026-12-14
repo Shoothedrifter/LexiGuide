@@ -95,3 +95,37 @@ test('导师和判定的失败调用均记录安全分类、耗时和可选HTTP�
     }
   }
 })
+
+test('导师限流切换备用，备用草稿仍由判定模型检查后才到学生', async () => {
+  const script = scripted([new ModelError('rate-limited', 'UPSTREAM', 429, 60000), 'What detail stood out?', safe()])
+  const tutor = await createTutor({
+    client: script.client, tutorModel: 'primary', tutorFallbackModels: ['backup'], judgeModel: 'judge',
+    modelAttemptTimeoutMs: 2500,
+  })
+  const result = await tutor({ mode: 'followup', state })
+  assert.equal(result.source, 'model')
+  assert.equal(result.text, 'What detail stood out?')
+  assert.equal(result.guard.attempts, 3)
+  assert.equal(result.guard.retries, 0)
+  assert.ok(result.guard.reasons.includes('model-switch:draft'))
+  assert.ok(Array.isArray(result.guard.calls))
+  assert.deepEqual(result.guard.calls.map(({ model, stage, status }) => [model, stage, status]),
+    [['primary', 'draft', 429], ['backup', 'draft', undefined], ['judge', 'judge', undefined]])
+  assert.ok(script.calls.every(call => call.budget === script.calls[0].budget))
+})
+
+test('无效判定可切换模型，明确判定泄漏后只尝试安全重写', async () => {
+  const script = scripted([
+    'Leo is lonely. What makes you say that?', '{}', '{"student_answer":"unclear","leaks_answer":true}',
+    'Which line supports your idea?', safe('unclear'),
+  ])
+  const tutor = await createTutor({
+    client: script.client, tutorModel: 'primary', judgeModel: 'judge', judgeFallbackModels: ['judge-backup', 'another-judge'],
+  })
+  const result = await tutor({ mode: 'followup', state })
+  assert.equal(result.source, 'repaired')
+  assert.equal(result.text, 'Which line supports your idea?')
+  assert.deepEqual(script.calls.map(call => call.model), ['primary', 'judge', 'judge-backup', 'primary', 'judge'])
+  assert.ok(result.guard.reasons.includes('leaks-answer'))
+  assert.ok(result.guard.reasons.includes('model-switch:judge'))
+})

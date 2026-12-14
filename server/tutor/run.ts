@@ -2,10 +2,12 @@ import { readFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import type { Assessment, GuardRecord, MessageSource } from '../../shared/contracts.ts'
 import { TASKS } from '../../shared/tasks.ts'
-import { DEFAULT_MATERIAL_TUTOR_MODEL } from '../config.ts'
+import { DEFAULT_JUDGE_MODEL, DEFAULT_MATERIAL_TUTOR_MODEL, DEFAULT_MODEL_ATTEMPT_TIMEOUT_MS, DEFAULT_TUTOR_MODEL } from '../config.ts'
 import { ModelBudget } from '../model/budget.ts'
 import { abortError, createModelClient, ModelError } from '../model/client.ts'
 import type { ChatInput, ModelClient, ModelReply } from '../model/client.ts'
+import { createModelPool } from '../model/pool.ts'
+import type { ModelPoolAttempt } from '../model/pool.ts'
 import { loadSkills } from '../skills/loader.ts'
 import { buildContext } from './context.ts'
 import type { TutorInput } from './context.ts'
@@ -20,12 +22,16 @@ export interface TutorResult { text: string; assessment: Assessment; source: Mes
 export type Tutor = ((input: TutorInput) => Promise<TutorResult>) & { metadata?: { skillCount: number; mode: 'model'|'template' } }
 export interface TutorOptions {
   apiKey?: string; upstream?: string; tutorModel?: string; judgeModel?: string; materialTutorModel?: string
+  tutorFallbackModels?: readonly string[]; judgeFallbackModels?: readonly string[]; materialTutorFallbackModels?: readonly string[]
+  modelAttemptTimeoutMs?: number
   skillsDir?: string; promptsDir?: string; turnTimeoutMs?: number; fetch?: typeof globalThis.fetch
   now?: () => number; client?: ModelClient; budgetFactory?: () => ModelBudget
   allowMaterialModel?: boolean
 }
 const LOAD_SKILL = { type: 'function', function: { name: 'load_skill', description: 'Load an available read-only teaching skill by its indexed name.', parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'], additionalProperties: false } } }
 export const MATERIAL_TUTOR_TIMEOUT_MS = 6500
+type ModelStage = 'draft' | 'judge' | 'repair' | 'material'
+const materialChoice = (text: string) => /^\s*\{\s*"question"\s*:\s*([1-9])\s*\}\s*$/.exec(text)?.[1]
 
 /** 初始化时验证技能、提示词与模板，避免请求到来才发现部署缺文件。 */
 export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
@@ -35,8 +41,13 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
   if (!judgePrompt.trim() || !repairPrompt.trim()) throw new Error('判定/修复提示词为空')
   for (const levels of Object.values(FALLBACKS)) for (const pool of Object.values(levels)) for (const text of pool) if (!validateMessage(text).ok) throw new Error('模板未通过结构护栏')
   const client = options.client ?? createModelClient(options)
-  const model = options.tutorModel ?? 'zai-org/GLM-5.3-Flash'
-  const judgeModel = options.judgeModel ?? model
+  const modelPool = createModelPool(client)
+  const model = options.tutorModel ?? DEFAULT_TUTOR_MODEL
+  const judgeModel = options.judgeModel ?? options.tutorModel ?? DEFAULT_JUDGE_MODEL
+  const materialModel = options.materialTutorModel ?? DEFAULT_MATERIAL_TUTOR_MODEL
+  const materialFallbacks = options.materialTutorFallbackModels ?? []
+  const tutorFallbacks = options.tutorFallbackModels ?? []
+  const fallbacks = { draft: tutorFallbacks, repair: tutorFallbacks, judge: options.judgeFallbackModels ?? [], material: materialFallbacks }
   const tutor: Tutor = async (input) => {
     if (input.signal?.aborted) throw abortError()
     const grounded = input.material ? { ...input, material: input.material } : undefined
@@ -44,34 +55,49 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
     if (!grounded && !task) throw new Error('导师收到未知任务')
     const requestBudgetMs = (options.turnTimeoutMs ?? 30000) - 2000
     const budget = options.budgetFactory?.() ?? new ModelBudget(grounded
-      ? { timeoutMs: Math.min(requestBudgetMs, MATERIAL_TUTOR_TIMEOUT_MS), maxAttempts: 1 }
+      ? { timeoutMs: Math.min(requestBudgetMs, MATERIAL_TUTOR_TIMEOUT_MS), maxAttempts: new Set([materialModel, ...materialFallbacks]).size }
       : { timeoutMs: requestBudgetMs })
     const previous = [...input.state.turns].reverse().find((turn) => turn.role === 'ai')?.content
     let assessment: Assessment = 'unclear'
     let hasAssessment = false
     const reasons: string[] = []
     const loadedSkills: string[] = []
-    const calls: Array<{ model: string; elapsedMs: number; usage: Record<string, number>; errorCode?: string; status?: number }> = []
+    const calls: Array<Omit<ModelPoolAttempt, 'errorCode'> & { stage: ModelStage; errorCode?: string }> = []
     const finish = (text: string, source: MessageSource): TutorResult => ({ text, assessment: input.mode === 'followup' ? assessment : 'unclear', source,
       guard: { at: new Date((options.now ?? Date.now)()).toISOString(), source, reasons: [...new Set(reasons)], assessment: input.mode === 'followup' ? assessment : 'unclear', attempts: budget.attempts, retries: budget.retries, calls, loadedSkills } })
-    const invoke = async (request: Omit<ChatInput, 'budget'|'signal'>): Promise<ModelReply> => {
+    const invoke = async (stage: ModelStage, request: Omit<ChatInput, 'budget'|'signal'>, accept?: (reply: ModelReply) => boolean): Promise<ModelReply> => {
       const started = performance.now()
+      const before = calls.length
+      const candidates = fallbacks[stage]
+      const usePool = candidates.length > 0 || options.modelAttemptTimeoutMs !== undefined
       try {
         if (input.signal?.aborted) throw abortError()
         if (!budget.canAttempt()) throw new Error('模型整轮预算已耗尽')
-        const reply = await client.chat({ ...request, budget, signal: input.signal })
+        const modelRequest = { ...request, budget, signal: input.signal }
+        const needsJudge = stage === 'draft' || stage === 'repair'
+        const reply = usePool ? await modelPool.chat({
+          ...modelRequest, fallbackModels: candidates, attemptTimeoutMs: options.modelAttemptTimeoutMs ?? DEFAULT_MODEL_ATTEMPT_TIMEOUT_MS,
+          reserveMs: needsJudge ? Math.min(3000, Math.floor(requestBudgetMs / 3)) : 0,
+          reserveAttempts: needsJudge ? 1 : 0, accept,
+          onAttempt(attempt) {
+            calls.push({ ...attempt, stage })
+            if (attempt.errorCode) reasons.push(`model-error:${attempt.errorCode}`)
+            if (attempt.model !== request.model) reasons.push(`model-switch:${stage}`)
+          },
+        }) : await client.chat(modelRequest)
         if (input.signal?.aborted) throw abortError()
         if (budget.remaining() <= 0) throw new Error('模型整轮预算已耗尽')
-        calls.push({ model: request.model, elapsedMs: reply.elapsedMs, usage: reply.usage })
+        if (!usePool) calls.push({ stage, model: request.model, elapsedMs: reply.elapsedMs, usage: reply.usage })
         return reply
       } catch (error) {
+        if (calls.length !== before) throw error
         // 失败同样需要计时，但只保存白名单错误码/HTTP状态，不复制message、body或cause。
         const errorCode = error instanceof ModelError && ['UPSTREAM','NETWORK','INVALID_RESPONSE','TIMEOUT'].includes(error.code) ? error.code
           : input.signal?.aborted || (error instanceof Error && error.name === 'AbortError') ? 'ABORTED'
           : !budget.canAttempt() ? 'BUDGET_EXHAUSTED' : 'UNKNOWN'
         const elapsedMs = error instanceof ModelError && Number.isFinite(error.elapsedMs) && error.elapsedMs! >= 0 ? error.elapsedMs! : Math.max(0, performance.now() - started)
         const status = error instanceof ModelError && Number.isInteger(error.status) && error.status! >= 100 && error.status! <= 599 ? error.status : undefined
-        calls.push({ model: request.model, elapsedMs, usage: {}, errorCode, ...(status === undefined ? {} : { status }) })
+        calls.push({ stage, model: request.model, elapsedMs, usage: {}, errorCode, ...(status === undefined ? {} : { status }) })
         reasons.push(`model-error:${errorCode}`)
         throw error
       }
@@ -81,19 +107,20 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
       const fallback = () => finish(questions[0].text, 'fallback')
       if (!options.allowMaterialModel) { reasons.push('material-template-mode'); return fallback() }
       if (!options.apiKey && !options.client) { reasons.push('template-mode'); return fallback() }
+      const selectedQuestion = (reply: ModelReply) => reply.toolCalls.length === 0
+        && questions.find(candidate => candidate.id === materialChoice(reply.text))
       try {
-        const reply = await invoke({
-          model: options.materialTutorModel ?? DEFAULT_MATERIAL_TUTOR_MODEL, temperature: 0, maxTokens: 24, enableThinking: false,
+        const reply = await invoke('material', {
+          model: materialModel, temperature: 0, maxTokens: 24, enableThinking: false,
           messages: [
             { role: 'system', content: MATERIAL_SELECTION_PROMPT },
             { role: 'user', content: JSON.stringify({
               ...materialData(grounded), questions: questions.map(({ id, text }) => ({ id: Number(id), text })),
             }) },
           ],
-        })
+        }, reply => Boolean(selectedQuestion(reply)))
         // Only a locally offered ID crosses the boundary into the student-visible reply.
-        const id = /^\s*\{\s*"question"\s*:\s*([1-9])\s*\}\s*$/.exec(reply.text)?.[1]
-        const question = reply.toolCalls.length === 0 && questions.find(candidate => candidate.id === id)
+        const question = selectedQuestion(reply)
         if (question) return finish(question.text, 'model')
         reasons.push('material-invalid-choice')
       } catch (error) {
@@ -106,11 +133,12 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
       const structural = validateMessage(candidate, previous)
       if (!structural.ok) { reasons.push(...structural.reasons); return false }
       const data = { task, goal: input.state.goal, mode: input.mode, previousQuestion: previous, student: input.studentText ?? input.state.turns.at(-1)?.content, candidate }
-      const response = await invoke({ model: judgeModel, temperature: 0, maxTokens: 60, messages: [
+      const validJudgement = (reply: ModelReply) => reply.toolCalls.length ? null : parseJudgement(reply.text)
+      const response = await invoke('judge', { model: judgeModel, temperature: 0, maxTokens: 60, enableThinking: false, messages: [
         { role: 'system', content: judgePrompt },
         { role: 'user', content: JSON.stringify(data) },
-      ] })
-      const judgement = response.toolCalls.length ? null : parseJudgement(response.text)
+      ] }, reply => Boolean(validJudgement(reply)))
+      const judgement = validJudgement(response)
       if (!judgement) { reasons.push('judge-invalid'); return false }
       if (!hasAssessment) { assessment = judgement.student_answer; hasAssessment = true }
       if (judgement.leaks_answer) { reasons.push('leaks-answer'); return false }
@@ -122,7 +150,7 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
       const tools = registry.forPhase('chat', input.state.difficulty, 'on-demand').length ? [LOAD_SKILL] : []
       let draft = ''
       for (let step = 0; step < 3; step++) {
-        const response = await invoke({ model, messages: [...messages], tools })
+        const response = await invoke('draft', { model, messages: [...messages], tools, temperature: 0.25, maxTokens: 96, enableThinking: false })
         if (!response.toolCalls.length) { draft = response.text; break }
         if (response.toolCalls.length > 8) throw new Error('工具调用数量超限')
         messages.push({ role: 'assistant', content: response.text || null, tool_calls: response.toolCalls })
@@ -141,7 +169,8 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
       }
       if (!draft) { reasons.push('tool-loop-limit'); return fallback() }
       if (await check(draft)) return finish(draft, 'model')
-      const repaired = await invoke({ model, messages: repairMessages(repairPrompt, input, task!, draft, reasons, previous) })
+      const repaired = await invoke('repair', { model, messages: repairMessages(repairPrompt, input, task!, draft, reasons, previous),
+        temperature: 0.15, maxTokens: 96, enableThinking: false })
       if (!repaired.toolCalls.length && await check(repaired.text)) return finish(repaired.text, 'repaired')
       reasons.push('repair-failed')
     } catch (error) {

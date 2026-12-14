@@ -4,7 +4,7 @@ import type { MaterialErrorCode, MaterialPage, MaterialSegment, MaterialStatusRe
 import { MaterialRequestError, materialApi } from '../../lib/material-api'
 import {
   clearReaderPosition, loadReaderPosition, saveReaderPosition,
-  splitSentences, splitSpeech, type ReaderPosition,
+  splitMaterialSpeech, splitSentences, type ReaderPosition,
 } from '../../lib/material-reader'
 import type { PlaybackOutcome, PlaybackState } from '../../lib/tts-playback'
 import './material-reader.css'
@@ -13,7 +13,7 @@ interface Props {
   onBack: () => void
   playback: PlaybackState | null
   playSentence: (
-    sentence: { id: string; text: string },
+    sentence: { id: string; text: string; lang: string },
     onFinish: (outcome: PlaybackOutcome) => void,
   ) => void
   pauseReading: () => void
@@ -109,6 +109,7 @@ export function MaterialReader({
   const [issue, setIssue] = useState<RequestIssue | null>(null)
   const [retry, setRetry] = useState(0)
   const heading = useRef<HTMLHeadingElement>(null)
+  const uploadHeading = useRef<HTMLHeadingElement>(null)
   const filePicker = useRef<HTMLInputElement>(null)
   const cameraPicker = useRef<HTMLInputElement>(null)
   const request = useRef<AbortController | null>(null)
@@ -213,6 +214,7 @@ export function MaterialReader({
   }, [materialId, showPreview, hasPreview, pageNumber, previewKey, revision, retry])
 
   useEffect(() => { heading.current?.focus() }, [])
+  useEffect(() => { if (showUpload) uploadHeading.current?.focus() }, [showUpload])
   useEffect(() => { if (initialPosition) writePosition(initialPosition) }, [initialPosition])
 
   useEffect(() => () => {
@@ -263,18 +265,20 @@ export function MaterialReader({
     pauseReading()
     setReading(true)
     const startingPosition = { ...position, segmentId: segment.segmentId }
+    const language = segment.lang
 
-    function play(index: number, chunks = splitSpeech(sentences[index]), chunk = 0) {
+    function play(index: number, parts = splitMaterialSpeech(sentences[index], language), chunk = 0) {
       if (run !== readingRun.current) return
-      if (!chunks[chunk]) {
+      const part = parts[chunk]
+      if (!part) {
         setReading(false)
         return
       }
       if (chunk === 0) moveTo({ ...startingPosition, sentenceIndex: index })
-      playSentence({ id: sentenceId(index), text: chunks[chunk] }, (outcome) => {
+      playSentence({ id: sentenceId(index), ...part }, (outcome) => {
         if (run !== readingRun.current) return
         if (outcome !== 'ended') return setReading(false)
-        if (chunks[chunk + 1]) play(index, chunks, chunk + 1)
+        if (parts[chunk + 1]) play(index, parts, chunk + 1)
         else if (continuePassage && sentences[index + 1]) play(index + 1)
         else setReading(false)
       })
@@ -329,6 +333,7 @@ export function MaterialReader({
       setPage(null)
       setShowPreview(false)
       setPreview(null)
+      heading.current?.focus()
     } catch {
       if (!controller.signal.aborted) setIssue({ kind: 'remove', message: 'Could not remove this file. Try again.' })
     } finally {
@@ -351,6 +356,21 @@ export function MaterialReader({
   const canGuide = Boolean(!readOnly && onStartGuide && segment?.quality === 'ready'
     && segment.sourceMethod !== 'fixture' && segment.text.trim())
 
+  const originalToggle = hasPreview && (
+    <button
+      className="btn-secondary material-preview-toggle"
+      aria-expanded={showPreview}
+      aria-controls="material-original"
+      onClick={() => {
+        if (issue?.kind === 'preview') setIssue(null)
+        setPreview(null)
+        setShowPreview(!showPreview)
+      }}
+    >
+      {`${showPreview ? 'Hide' : 'Show'} original ${isImage ? 'image' : 'page'}`}
+    </button>
+  )
+
   function startGuide() {
     if (!position || !canGuide || !segment || (requiresReview && !hasReviewed)) return
     stopReading()
@@ -361,12 +381,12 @@ export function MaterialReader({
   }
 
   return (
-    <main className="screen material-reader">
+    <main className={`screen material-reader${!uploading && showPreview && hasPreview ? ' material-reader-comparing' : ''}`}>
       <header className="material-reader-header">
-        <button className="btn-secondary" onClick={onBack}>{returnToChat ? 'Back to chat' : 'Back'}</button>
+        <button className="material-reader-back" onClick={onBack}>{returnToChat ? 'Back to chat' : 'Back'}</button>
         <h1 ref={heading} tabIndex={-1}>Material reader</h1>
         {position && !showUpload && !readOnly && (
-          <button className="btn-secondary" disabled={busy} onClick={() => {
+          <button className="btn-secondary material-reader-upload-action" disabled={busy} onClick={() => {
             stopReading()
             setIssue(null)
             setNotice(null)
@@ -388,7 +408,7 @@ export function MaterialReader({
 
       {uploading && !readOnly ? (
         <section className="card material-upload" aria-labelledby="material-upload-title">
-          <h2 id="material-upload-title">Read your own schoolwork</h2>
+          <h2 id="material-upload-title" ref={uploadHeading} tabIndex={-1}>Read your own schoolwork</h2>
           <p>Upload a PDF, JPG, or PNG. On a phone, you can take a photo of your work.</p>
           <form className="form-stack" onSubmit={(event) => void upload(event)}>
             <label className="material-file-label" htmlFor="material-file">
@@ -435,6 +455,7 @@ export function MaterialReader({
                   setShowUpload(false)
                   setSelectedFile(null)
                   setIssue(null)
+                  heading.current?.focus()
                 }}>Return to reading</button>
               )}
             </div>
@@ -461,20 +482,14 @@ export function MaterialReader({
 
           {publishedPageCount > 0 && (
             <>
-              <nav className="material-page-bar" aria-label={isImage ? 'Image preview' : 'PDF pages'}>
-                {pageCount > 1 && <div className="material-reader-controls">
+              {(pageCount > 1 || (hasPreview && !weakPassage)) && <div className="material-page-bar">
+                {pageCount > 1 && <nav className="material-reader-controls" aria-label="PDF pages">
                   <button className="btn-secondary" disabled={pageNumber <= 1} onClick={() => changePage(Math.min(pageNumber - 1, publishedPageCount))}>Previous page</button>
                   <p aria-live="polite">Page {pageNumber} of {pageCount}</p>
                   <button className="btn-secondary" disabled={pageNumber >= publishedPageCount} onClick={() => changePage(pageNumber + 1)}>Next page</button>
-                </div>}
-                {hasPreview && (
-                  <button className="btn-secondary" aria-expanded={showPreview} aria-controls="material-original" onClick={() => {
-                    if (issue?.kind === 'preview') setIssue(null)
-                    setPreview(null)
-                    setShowPreview(!showPreview)
-                  }}>{`${showPreview ? 'Hide' : 'Show'} original ${isImage ? 'image' : 'page'}`}</button>
-                )}
-              </nav>
+                </nav>}
+                {!weakPassage && originalToggle}
+              </div>}
 
               <div className={`material-reader-pages${showPreview && hasPreview ? ' material-reader-with-original' : ''}`}>
                 <section className="card material-passage" aria-labelledby="material-passage-title">
@@ -486,11 +501,14 @@ export function MaterialReader({
                   {activePage && !segments.length && <p role="status">{noTextMessage(activePage.ocrIssue)}</p>}
                   {segment && (
                     <>
-                      {weakPassage && <p className="material-review-message" role="status">
-                        {segment.sourceMethod === 'ocr'
-                          ? 'Some words are unclear. Check the original or upload a clearer copy. Read aloud is paused for this passage.'
-                          : 'Check this passage against the original. Read aloud is paused for this passage.'}
-                      </p>}
+                      {weakPassage && <div className="material-review-message">
+                        <p role="status">
+                          {segment.sourceMethod === 'ocr'
+                            ? 'Some words are unclear. Check the original or upload a clearer copy. Read aloud is paused.'
+                            : 'Check the reading order against the original. Read aloud is paused.'}
+                        </p>
+                        {originalToggle}
+                      </div>}
                       <p className="material-passage-text" lang={segment.lang}>
                         {sentences.map((sentence, index) => (
                           <span key={index} className={index === sentenceIndex ? (playingSentence ? 'material-sentence-playing' : 'material-sentence-current') : undefined}>
@@ -498,25 +516,23 @@ export function MaterialReader({
                           </span>
                         ))}
                       </p>
-                      <div className="material-reader-controls">
-                        {reading
-                          ? <button className="btn-primary" onClick={stopReading}>Pause reading</button>
-                          : <button className="btn-primary" onClick={() => speak(true)} disabled={!canRead}>
-                            {sentenceIndex > 0 ? 'Read from here' : 'Read passage'}
-                          </button>}
-                        <button className="btn-secondary" onClick={() => speak(false)} disabled={!canRead}>Replay sentence</button>
+                      <div className="material-audio">
+                        <div className="material-reader-controls">
+                          {reading
+                            ? <button className="btn-primary" onClick={stopReading}>Pause reading</button>
+                            : <button className="btn-primary" onClick={() => speak(true)} disabled={!canRead}>
+                              {sentenceIndex > 0 ? 'Read from here' : 'Read passage'}
+                            </button>}
+                          <button className="btn-secondary" onClick={() => speak(false)} disabled={!canRead}>Replay sentence</button>
+                        </div>
+                        {sentences.length > 1 && <nav className="material-reader-controls material-sentence-bar" aria-label="Passage sentences">
+                          <button className="material-reader-quiet" aria-label="Previous sentence" disabled={sentenceIndex <= 0} onClick={() => changeSentence(sentenceIndex - 1)}>Previous</button>
+                          <p>Sentence {sentenceIndex + 1} of {sentences.length}</p>
+                          <button className="material-reader-quiet" aria-label="Next sentence" disabled={sentenceIndex >= sentences.length - 1} onClick={() => changeSentence(sentenceIndex + 1)}>Next</button>
+                        </nav>}
                       </div>
-                      <nav className="material-sentence-bar" aria-label="Passage sentences">
-                        <button className="btn-secondary" disabled={sentenceIndex <= 0} onClick={() => changeSentence(sentenceIndex - 1)}>Previous sentence</button>
-                        <p>Sentence {sentenceIndex + 1} of {sentences.length}</p>
-                        <button className="btn-secondary" disabled={sentenceIndex >= sentences.length - 1} onClick={() => changeSentence(sentenceIndex + 1)}>Next sentence</button>
-                      </nav>
                       {!audioEnabled && <p>Turn on Read Aloud in Settings to listen to this passage.</p>}
-                      {audioUnavailable && <p role="status">A local voice is unavailable. Try replaying the sentence or keep reading the text.</p>}
-                      {segments.length > 1 && <nav className="material-reader-controls" aria-label="Page passages">
-                        <button className="btn-secondary" disabled={segmentIndex <= 0} onClick={() => changeSegment(segmentIndex - 1)}>Previous passage</button>
-                        <button className="btn-secondary" disabled={segmentIndex >= segments.length - 1} onClick={() => changeSegment(segmentIndex + 1)}>Next passage</button>
-                      </nav>}
+                      {audioUnavailable && <p role="status">This part could not play. Check for a matching voice in your device’s speech settings, then replay.</p>}
                       {canGuide && <div className="material-guide-actions">
                         {requiresReview && <label className="material-guide-review">
                           <input
@@ -532,6 +548,10 @@ export function MaterialReader({
                         )}
                         <button className="btn-primary" disabled={requiresReview && !hasReviewed} onClick={startGuide}>Start guided reading</button>
                       </div>}
+                      {segments.length > 1 && <nav className="material-reader-controls material-passage-nav" aria-label="Page passages">
+                        <button className="material-reader-quiet" disabled={segmentIndex <= 0} onClick={() => changeSegment(segmentIndex - 1)}>Previous passage</button>
+                        <button className="material-reader-quiet" disabled={segmentIndex >= segments.length - 1} onClick={() => changeSegment(segmentIndex + 1)}>Next passage</button>
+                      </nav>}
                     </>
                   )}
                 </section>

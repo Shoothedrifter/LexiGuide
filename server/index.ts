@@ -7,7 +7,7 @@ import { createTutor } from './tutor/run.ts'
 import type { MaterialParser } from './materials/parser.ts'
 
 export async function createRuntime(options: Partial<ServerConfig> & { log?: (value: unknown) => void; materialParser?: MaterialParser } = {}) {
-  const config = { ...loadConfig({}), ...options }
+  const config = { ...loadConfig({ UPSTREAM: options.upstream }), ...options }
   const log = options.log ?? (value => console.error(JSON.stringify(value)))
   const tutor = await createTutor(config)
   const store = new FileSessionStore(config.dataDir, { retentionDays: config.retentionDays })
@@ -37,7 +37,9 @@ export async function createRuntime(options: Partial<ServerConfig> & { log?: (va
     void materials.service.cleanup().then(() => reapMaterialSessions()).catch(() => log({ event: 'material_cleanup_failed' }))
   }, 60000)
   materialTimer?.unref()
-  log({ event: 'started', mode: config.apiKey ? 'model' : 'template', tutorModel: config.tutorModel, judgeModel: config.judgeModel, skillCount: tutor.metadata?.skillCount ?? 0 })
+  log({ event: 'started', mode: config.apiKey ? 'model' : 'template', tutorModel: config.tutorModel,
+    tutorFallbackModels: config.tutorFallbackModels, judgeModel: config.judgeModel, judgeFallbackModels: config.judgeFallbackModels,
+    skillCount: tutor.metadata?.skillCount ?? 0 })
   return { ...app, close: async () => {
     clearInterval(timer)
     clearInterval(materialTimer)

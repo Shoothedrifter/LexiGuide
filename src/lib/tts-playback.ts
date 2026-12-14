@@ -20,6 +20,7 @@ export interface PlaybackRequest {
   voice?: VoiceName
   sampleUrl?: string
   localSpeechOnly?: boolean
+  lang?: string
   onFinish?: (outcome: PlaybackOutcome) => void
 }
 
@@ -44,6 +45,57 @@ interface ActivePlayback {
 
 // A browser can leave its media request pending without sending a start event.
 const START_TIMEOUT = 8_000
+const PREMIUM_VOICE = /\b(premium|natural|neural)\b/i
+const ENHANCED_VOICE = /\b(enhanced|high[- ]quality)\b/i
+const VOICE_QUALITY_SUFFIX = /\s*\((?:premium|natural|neural|enhanced|high[- ]quality)\)\s*$/i
+// macOS includes musical and character effects in the same installed voice list as reading voices.
+const NOVELTY_VOICES = new Set([
+  'albert', 'bad news', 'bahh', 'bells', 'boing', 'bubbles', 'cellos', 'deranged',
+  'good news', 'hysterical', 'jester', 'organ', 'pipe organ', 'superstar',
+  'trinoids', 'whisper', 'wobble', 'zarvox',
+])
+
+function speechLocale(tag: string): { tag: string; language: string } | undefined {
+  try {
+    const locale = new Intl.Locale(tag.trim().replaceAll('_', '-'))
+    // Platforms can register their Cantonese packs using either a yue or a Hong Kong/Macau Chinese tag.
+    const cantonese = locale.language === 'yue'
+      || (locale.language === 'zh' && (locale.region === 'HK' || locale.region === 'MO'))
+    const language = cantonese ? 'yue' : locale.language === 'cmn' ? 'zh' : locale.language
+    return { tag: locale.baseName, language }
+  } catch {
+    return undefined
+  }
+}
+
+function chooseLocalVoice(voices: SpeechSynthesisVoice[], lang: string, preference: VoiceName) {
+  const requested = speechLocale(lang)
+  if (!requested?.language || requested.language === 'und') return undefined
+
+  const matching = voices.flatMap(voice => {
+    if (voice.localService !== true) return []
+    const locale = speechLocale(voice.lang)
+    if (locale?.language !== requested.language) return []
+
+    const name = voice.name.replace(VOICE_QUALITY_SUFFIX, '').trim().toLowerCase()
+    if (NOVELTY_VOICES.has(name.split(' (', 1)[0])) return []
+    const label = `${voice.name} ${voice.voiceURI ?? ''}`
+    const quality = PREMIUM_VOICE.test(label) ? 2 : ENHANCED_VOICE.test(label) ? 1 : 0
+    return [{
+      voice,
+      preferred: Number(name === preference),
+      quality,
+      exactLocale: Number(locale.tag === requested.tag),
+      commonReader: Number(locale.tag === 'en-US' && name === 'samantha'),
+    }]
+  })
+
+  return matching.sort((a, b) => b.preferred - a.preferred
+    || b.quality - a.quality
+    || b.exactLocale - a.exactLocale
+    || Number(b.voice.default === true) - Number(a.voice.default === true)
+    || b.commonReader - a.commonReader)[0]?.voice
+}
 
 export function createPlaybackController(onChange: (state: PlaybackState | null) => void) {
   let current: ActivePlayback | null = null
@@ -153,8 +205,7 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     const voices = synth?.getVoices() ?? []
     let voice: SpeechSynthesisVoice | undefined
     if (channel === 'local') {
-      const english = voices.filter(candidate => candidate.localService === true && /^en(?:-|$)/i.test(candidate.lang))
-      voice = english.find(candidate => candidate.lang.toLowerCase() === 'en-us') ?? english[0]
+      voice = chooseLocalVoice(voices, active.request.lang ?? 'en-US', active.state.voice)
     } else {
       // Preserve the existing Google English fallback for lesson and tutor speech.
       voice = voices.find(candidate => candidate.name.toLowerCase().includes('google') && candidate.lang === 'en-US')
@@ -165,7 +216,7 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     }
     const utterance = new SpeechSynthesisUtterance(active.request.text)
     utterance.rate = active.rate
-    utterance.lang = voice.lang
+    utterance.lang = channel === 'local' ? voice.lang.trim().replaceAll('_', '-') : voice.lang
     utterance.voice = voice
     let started = false
     let ended = false

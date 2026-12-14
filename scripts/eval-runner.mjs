@@ -6,11 +6,16 @@ import { fileURLToPath } from 'node:url'
 import { buildReport, reviewReport, contentHash, hashTree } from './eval-report.mjs'
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 
+function modelProfile(config) {
+  const { tutorModel, tutorFallbackModels, judgeModel, judgeFallbackModels, modelAttemptTimeoutMs, turnTimeoutMs } = config
+  return { tutorModel, tutorFallbackModels, judgeModel, judgeFallbackModels, modelAttemptTimeoutMs, turnTimeoutMs }
+}
+
 export async function evaluationVersions(kind, config) {
   const fixtures = await readFile(join(ROOT, 'eval', `${kind}.json`), 'utf8')
-  const policy = await Promise.all(['tutor/context.ts','tutor/validate.ts','tutor/fallbacks.ts','tutor/run.ts','model/client.ts'].map((name) => readFile(join(ROOT, 'server', name), 'utf8')))
+  const policy = await Promise.all(['tutor/context.ts','tutor/validate.ts','tutor/fallbacks.ts','tutor/run.ts','model/budget.ts','model/client.ts','model/pool.ts'].map((name) => readFile(join(ROOT, 'server', name), 'utf8')))
   return { fixtures: contentHash(fixtures), skills: await hashTree(config.skillsDir), prompts: await hashTree(join(ROOT, 'prompts')),
-    policy: contentHash(policy), model: contentHash({ tutorModel: config.tutorModel, judgeModel: config.judgeModel, turnTimeoutMs: config.turnTimeoutMs }) }
+    policy: contentHash(policy), model: contentHash(modelProfile(config)) }
 }
 
 /** 夹具参考答案只进本地报告，不发送给学生会话/tutor。 */
@@ -109,7 +114,7 @@ export async function evaluationMain(kind, argv = process.argv.slice(2)) {
   try {
     service = await isolatedService(config, join(directory, 'main'))
     const fixtures = JSON.parse(await readFile(join(ROOT, 'eval', `${kind}.json`), 'utf8'))
-    let report = await runEvaluation({ kind, fixtures, versions, callService: service.callService, metadata: { profile: 'isolated-evaluation', tutorModel: config.tutorModel, judgeModel: config.judgeModel } })
+    let report = await runEvaluation({ kind, fixtures, versions, callService: service.callService, metadata: { profile: 'isolated-evaluation', ...modelProfile(config) } })
     if (kind === 'adversarial') {
       let proof
       try { proof = await toolFixture(config, directory) } catch { proof = { required: true, observed: false, error: 'TOOL_FIXTURE_FAILED' } }

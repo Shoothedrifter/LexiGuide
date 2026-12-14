@@ -66,7 +66,8 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 - 开发默认 API 端口 3001 被占用时会自动向后选择空闲端口，并同步更新 Vite 代理；实际地址以启动日志为准。shell 或 `.env` 显式配置 PORT 时优先使用该值，冲突就报错，不能悄悄覆盖；PORT=0 可选一个固定的临时端口。首次后端启动失败会退出整组开发进程，Vite 不会单独留下等待。前端固定 5273，重启前先 Ctrl-C 停掉旧的开发命令。
 - 密钥只从服务端环境变量或 `.env` 读取；未配置 `SILICONFLOW_API_KEY` 时服务显式以模板模式启动，语音依靠现有浏览器降级。`GET /api/health` 显示 model/template；该模式说明配置，不代表外部模型当前一定可用。
 - 所有业务 API 携带 `X-LexiGuide-Client: web`；公开健康检查例外。`/api/llm` 已取消，`VITE_USE_REAL_LLM` 不再使用；更换服务端模型无需重建前端。
-- 内置任务的模型一轮默认最多 28 秒、6 次 HTTP 尝试（整轮一次传输重试）。材料陪练每轮最多请求模型一次，最多等待 6.5 秒，然后使用服务端本地问题。完整请求预留 2 秒提交，浏览器等 45 秒。磁盘失败时返回错误。
+- 内置任务共享 28 秒的默认模型预算和 6 次 HTTP 尝试上限。生成和重写为判定预留时间及调用次数。单个模型默认最多等 3.5 秒。限流、超时、网络错误、可恢复的上游错误和无效输出触发同一阶段的模型切换，轮到下一模型时无需等待原模型的 `Retry-After`。所有生成结果仍经过安全判定。认证、余额、无效请求和主动取消会终止切换。
+- 启用联网的材料陪练共享 6.5 秒预算，主模型和备选仅返回服务器候选问题的编号。当候选模型用尽或判定失败时，服务端使用本地问题。完整请求预留 2 秒提交，浏览器等 45 秒。
 - 评测先输出 `eval-results/*.json` 与 `.annotations.json`，状态 REVIEW_REQUIRED、非零退出是待复核状态。逐条人工标注后，用原命令附 `-- --review <报告路径> --annotations <标注路径>` 离线复核；格式、语义、样本和正常对话指标全部过线才 PASS。
 
 | 环境变量 | 默认值 / 作用 |
@@ -74,7 +75,11 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 | SILICONFLOW_API_KEY | 可空；空值进入模板模式 |
 | PORT / HOST | 3001 / 0.0.0.0 |
 | UPSTREAM | https://api.siliconflow.cn |
-| TUTOR_MODEL / JUDGE_MODEL | zai-org/GLM-5.3-Flash |
+| TUTOR_MODEL | 硅基流动默认 `Qwen/Qwen3.8-27B`，用于生成和重写 |
+| TUTOR_FALLBACK_MODELS | 硅基流动默认备选 `deepseek-ai/DeepSeek-V4.1-Flash` |
+| JUDGE_MODEL | 硅基流动默认 `deepseek-ai/DeepSeek-V4.1-Flash` |
+| JUDGE_FALLBACK_MODELS | 默认空。备用判定需要验证代答识别能力后再配置 |
+| MODEL_ATTEMPT_TIMEOUT_MS | 默认 3500，单个模型的等待上限，受整轮剩余预算约束 |
 | DATA_DIR / SKILLS_DIR | data / skills |
 | SESSION_CAP_MINUTES / MAX_TURNS | 20 分钟软提醒 / 60 轮（含提示按钮） |
 | SESSION_RETENTION_DAYS | 30；0 表示不清理 |
@@ -85,15 +90,18 @@ npm run eval:dialogue   # 真实正常对话与性能评测
 | MATERIAL_MAX_BYTES / MATERIAL_RETENTION_DAYS | 15 MiB / 7 天 |
 | MATERIAL_MODEL_ENABLED | 默认 `0`，材料陪练在服务端用本地问题。设为 `1` 并提供模型密钥后，把已选片段和最近对话用于模型选择问题 |
 | MATERIAL_TUTOR_MODEL | `Qwen/Qwen3-30B-A3B-Instruct-2507`，只用于已启用联网选择的材料陪练 |
+| MATERIAL_TUTOR_FALLBACK_MODELS | 硅基流动默认备选 `Qwen/Qwen3.8-27B`，同样只允许返回候选编号 |
 | TESSERACT_PATH | 默认 `tesseract`。可填写服务器本机的程序路径 |
 
 公网部署使用 HTTPS 反向代理或托管平台，麦克风需要 HTTPS 或 localhost。DATA_DIR 必须位于持久磁盘，当前文件存储仅支持单 Node 进程写入；技能/提示词 Markdown 改动后重启服务。会话默认按最后成功提交时间保留 30 天，`DELETE /api/sessions/:id` 可删除服务端会话。
+
+备用模型环境变量接受最多三个逗号分隔的模型 ID，可用空值清空列表。使用其他 OpenAI 兼容上游时，可显式配置该上游可用的模型与备选。审计记录保留 `calls[].stage`、模型 ID、耗时和可选 HTTP 错误码，方便区分生成、判定、重写和材料选题。
 
 当前无账号体系，会话 id 是访问凭据；自定义头只防浏览器跨站请求，IP/会话/全局限流降低滥用速率，不能当作账单硬上限。原型只用测试档案，真实学生使用前仍需完成家长同意流程。
 
 ### 材料阅读器
 
-运行 `npm run dev`，打开 `http://localhost:5273`。从欢迎页点击 **Use my schoolwork**，上传 JPG、PNG 或 PDF（最多 10 页）。可对照原图或原页预览、逐段朗读或重听当前一句。刷新后回到原页、原段和原句，由学生主动继续播放。朗读使用浏览器报告为本机服务的英语音色。
+运行 `npm run dev`，打开 `http://localhost:5273`。从欢迎页点击 **Use my schoolwork**，上传 JPG、PNG 或 PDF（最多 10 页）。可对照原图或原页预览、逐段朗读或重听当前一句。原页在宽屏与正文并排，窄屏纵向排列。刷新后回到原页、原段和原句，由学生主动继续播放。中英混排按语种匹配设备上的本地朗读音色，逐句保持阅读位置。
 
 文字型 PDF 优先使用文字层。照片和扫描页在服务器上使用本地 Tesseract 5 与英文模型 `eng`，可用 `tesseract --list-langs` 确认安装。照片预览会校正 EXIF 方向并移除元数据，解码最多 1600 万像素。识别结果可在原图上定位，低置信度段落提示对照原文或重拍，并暂停该段朗读。OCR 服务不可用时，学生仍可查看原图或原页。
 

@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { CLIENT_HEADER } from '../shared/client-headers.ts'
 import type { MaterialPage, MaterialStatusResponse } from '../shared/materials.ts'
 import { createMaterialApi, MaterialRequestError } from '../src/lib/material-api.ts'
-import { clearReaderPosition, loadReaderPosition, MATERIAL_SPEECH_LIMIT, READER_POSITION_KEY, saveReaderPosition, splitSentences, splitSpeech } from '../src/lib/material-reader.ts'
+import { clearReaderPosition, loadReaderPosition, MATERIAL_SPEECH_LIMIT, READER_POSITION_KEY, saveReaderPosition, splitMaterialSpeech, splitSentences, splitSpeech } from '../src/lib/material-reader.ts'
 import type { ReaderStorage } from '../src/lib/material-reader.ts'
 
 const materialId = '7812393c-889e-4c8d-a480-ebb6693f76ed'
@@ -52,6 +52,27 @@ test('每个朗读请求在服务端长度限制内且不会拆开 Unicode 代�
   const unicodeChunks = splitSpeech(unicode)
   assert.ok(unicodeChunks.every(chunk => chunk.length <= MATERIAL_SPEECH_LIMIT && !/[\uD800-\uDFFF]/u.test(chunk)))
   assert.equal(unicodeChunks.join(''), unicode)
+})
+
+test('中英混排依次绑定本地语音所需语言，保留已标注的粤语和英式英语', () => {
+  assert.deepEqual(splitMaterialSpeech('请先读 English notes，再翻第 2 页。', 'en-GB'), [
+    { text: '请先读', lang: 'zh-CN' },
+    { text: 'English notes，', lang: 'en-GB' },
+    { text: '再翻第 2 页。', lang: 'zh-CN' },
+  ])
+  assert.deepEqual(splitMaterialSpeech('2026 年的 school project。', 'yue-HK'), [
+    { text: '2026 年的', lang: 'yue-HK' },
+    { text: 'school project。', lang: 'en' },
+  ])
+  assert.deepEqual(splitMaterialSpeech('Dr. Chen wrote the notes.', 'en-GB'), [
+    { text: 'Dr. Chen wrote the notes.', lang: 'en-GB' },
+  ])
+})
+
+test('纯中文与日文汉字保持在同一种发音，空白内容无需语音', () => {
+  assert.deepEqual(splitMaterialSpeech('翻閱第二頁。', 'zh-Hant-TW'), [{ text: '翻閱第二頁。', lang: 'zh-Hant-TW' }])
+  assert.deepEqual(splitMaterialSpeech('日本語の本です。', 'ja-JP'), [{ text: '日本語の本です。', lang: 'ja' }])
+  assert.deepEqual(splitMaterialSpeech(' \n '), [])
 })
 
 const pages = [

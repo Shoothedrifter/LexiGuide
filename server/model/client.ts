@@ -3,10 +3,11 @@ import { ModelBudget } from './budget.ts'
 
 export interface ToolCall { id: string; type: 'function'; function: { name: string; arguments: string } }
 export interface ModelMessage { role: 'system'|'user'|'assistant'|'tool'; content: string | null; tool_calls?: ToolCall[]; tool_call_id?: string }
-export interface ModelReply { text: string; toolCalls: ToolCall[]; usage: Record<string, number>; elapsedMs: number }
+export interface ModelReply { text: string; toolCalls: ToolCall[]; usage: Record<string, number>; elapsedMs: number; finishReason?: 'length' }
 export interface ChatInput {
   model: string; messages: ModelMessage[]; budget: ModelBudget; signal?: AbortSignal
   tools?: unknown[]; temperature?: number; maxTokens?: number; enableThinking?: boolean
+  perCallTimeoutMs?: number; disableRetry?: boolean
 }
 export interface ModelClient { chat(input: ChatInput): Promise<ModelReply> }
 interface ClientOptions { apiKey?: string; upstream?: string; fetch?: typeof globalThis.fetch; sleep?: (ms: number, signal?: AbortSignal) => Promise<void>; perCallTimeoutMs?: number }
@@ -39,7 +40,7 @@ export function createModelClient(options: ClientOptions): ModelClient {
         const controller = new AbortController()
         const cancel = () => controller.abort(abortError())
         input.signal?.addEventListener('abort', cancel, { once: true })
-        const timeoutMs = Math.min(options.perCallTimeoutMs ?? 20000, input.budget.remaining())
+        const timeoutMs = Math.min(options.perCallTimeoutMs ?? 20000, input.perCallTimeoutMs ?? Infinity, input.budget.remaining())
         const timer = setTimeout(() => controller.abort(new ModelError('模型调用超时', 'TIMEOUT', responseStatus)), timeoutMs)
         let rejectOnAbort: (() => void) | undefined
         const aborted = new Promise<never>((_, reject) => {
@@ -64,8 +65,11 @@ export function createModelClient(options: ClientOptions): ModelClient {
             }
             let data: any
             try { data = await response.json() } catch { throw new ModelError('模型响应不是有效 JSON', 'INVALID_RESPONSE', response.status) }
-            if (controller.signal.aborted || input.budget.remaining() <= 0) throw new ModelError('模型调用超时', 'TIMEOUT', response.status)
-            const message = data?.choices?.[0]?.message
+            if (controller.signal.aborted || performance.now() - started >= timeoutMs || input.budget.remaining() <= 0) {
+              throw new ModelError('模型调用超时', 'TIMEOUT', response.status)
+            }
+            const choice = data?.choices?.[0]
+            const message = choice?.message
             if (!message || (message.content != null && typeof message.content !== 'string')) throw new ModelError('模型缺少有效消息', 'INVALID_RESPONSE', response.status)
             const toolCalls = message.tool_calls ?? []
             if (!Array.isArray(toolCalls) || toolCalls.some((call: any) => !call || typeof call.id !== 'string' || call.type !== 'function' || typeof call.function?.name !== 'string' || typeof call.function?.arguments !== 'string')) throw new ModelError('模型工具调用格式无效', 'INVALID_RESPONSE', response.status)
@@ -73,14 +77,17 @@ export function createModelClient(options: ClientOptions): ModelClient {
             if (!text && toolCalls.length === 0) throw new ModelError('模型返回空消息', 'INVALID_RESPONSE', response.status)
             const usage: Record<string, number> = {}
             if (data.usage && typeof data.usage === 'object') for (const [key, value] of Object.entries(data.usage)) if (typeof value === 'number' && Number.isFinite(value)) usage[key] = value
-            return { text, toolCalls, usage, elapsedMs: performance.now() - started }
+            return {
+              text, toolCalls, usage, elapsedMs: performance.now() - started,
+              ...(choice.finish_reason === 'length' ? { finishReason: 'length' } : {}),
+            }
           }
           return await Promise.race([operation(), aborted])
         } catch (cause) {
           if (input.signal?.aborted) throw abortError()
           const error = cause instanceof ModelError ? cause : new ModelError('模型网络请求失败', 'NETWORK')
           const retryable = error.code === 'NETWORK' || error.code === 'UPSTREAM' && (error.status === 429 || (error.status ?? 0) >= 500)
-          if (!retryable || !input.budget.acquireRetry()) throw timedError(error)
+          if (input.disableRetry || !retryable || !input.budget.acquireRetry()) throw timedError(error)
           const wait = error.retryAfterMs ?? 100
           if (wait >= input.budget.remaining()) throw timedError(new ModelError('模型重试预算已耗尽', 'TIMEOUT', error.status))
           // 先清本次调用资源，再等共享退避；外部取消同样终止退避。

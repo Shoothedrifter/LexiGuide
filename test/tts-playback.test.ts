@@ -11,7 +11,7 @@ function playbackFixture(t: TestContext) {
   const utterances: FakeUtterance[] = []
   const revokedUrls: string[] = []
   const changes: Array<PlaybackState | null> = []
-  type Voice = Pick<SpeechSynthesisVoice, 'name' | 'lang' | 'localService'>
+  type Voice = Pick<SpeechSynthesisVoice, 'name' | 'lang' | 'localService'> & Partial<Pick<SpeechSynthesisVoice, 'default' | 'voiceURI'>>
   let voices: Voice[] = [{ name: 'Google US English', lang: 'en-US', localService: false }]
   let cancellations = 0
   let playError: DOMException | undefined
@@ -37,6 +37,7 @@ function playbackFixture(t: TestContext) {
     onend: (() => void) | null = null
     onerror: (() => void) | null = null
     voice: Voice | null = null
+    lang = ''
     readonly text: string
     constructor(text: string) {
       this.text = text
@@ -216,6 +217,70 @@ test('缺少本机英语音色时材料朗读反馈不可用，保留远程音�
   assert.deepEqual(outcomes, ['unavailable'])
   assert.equal(f.utterances.length, 0)
   assert.equal(fetchMock.mock.callCount(), 0)
+})
+
+test('材料朗读按语言选择本机音色，名称匹配只在相同语言内生效', (t) => {
+  const f = playbackFixture(t)
+  const fetchMock = t.mock.method(globalThis, 'fetch')
+  const cantonese = { name: 'Hong Kong (Enhanced)', lang: 'zh_HK', localService: true }
+  f.setVoices([
+    { name: 'Alex (Premium)', lang: 'en-US', localService: true },
+    { name: 'Mandarin (Premium)', lang: 'zh-TW', localService: true },
+    { name: 'Cantonese (Natural)', lang: 'yue-HK', localService: false },
+    cantonese,
+  ])
+  f.controller.play({
+    target: { kind: 'material', id: 'chinese' }, text: '今日上堂。',
+    localSpeechOnly: true, lang: 'yue-HK',
+  }, { ...options, voice: 'alex' })
+  assert.equal(f.utterances[0].voice, cantonese)
+  assert.equal(f.utterances[0].lang, 'zh-HK')
+  f.utterances[0].onend?.()
+  assert.equal(fetchMock.mock.callCount(), 0)
+
+  const outcomes: PlaybackOutcome[] = []
+  f.setVoices([
+    { name: 'Samantha', lang: 'en-US', localService: true },
+    { name: 'Mandarin', lang: 'zh-CN', localService: true },
+    { name: 'Cantonese (Premium)', lang: 'zh-HK', localService: false },
+  ])
+  f.controller.play({
+    target: { kind: 'material', id: 'chinese' }, text: '今日上堂。',
+    localSpeechOnly: true, lang: 'zh-HK', onFinish: outcome => outcomes.push(outcome),
+  }, options)
+  assert.deepEqual(outcomes, ['unavailable'])
+  assert.equal(f.utterances.length, 1)
+  assert.equal(fetchMock.mock.callCount(), 0)
+})
+
+test('材料朗读跳过特效音色并优先匹配已选音色、质量标签或系统默认', (t) => {
+  const f = playbackFixture(t)
+  const fred = { name: 'Fred', lang: 'en-US', localService: true }
+  const samantha = { name: 'Samantha', lang: 'en-US', localService: true }
+  const alex = { name: 'Alex (Enhanced)', lang: 'en-US', localService: true }
+  const sarah = { name: 'Sarah (Premium)', lang: 'en-US', localService: true }
+  const effects = { name: 'Albert', lang: 'en-US', localService: true, default: true }
+  const normalDefault = { name: 'System default', lang: 'en-US', localService: true, default: true }
+  const request = { target: { kind: 'material' as const, id: 'page' }, text: 'Listen again.', localSpeechOnly: true }
+
+  f.setVoices([effects, fred, samantha])
+  f.controller.play(request, options)
+  assert.equal(f.utterances.at(-1)?.voice, samantha)
+
+  f.setVoices([effects, fred, samantha, normalDefault])
+  f.controller.play(request, options)
+  assert.equal(f.utterances.at(-1)?.voice, normalDefault)
+
+  f.setVoices([effects, normalDefault, alex, sarah])
+  f.controller.play(request, options)
+  assert.equal(f.utterances.at(-1)?.voice, sarah)
+  f.controller.play(request, { ...options, voice: 'alex' })
+  assert.equal(f.utterances.at(-1)?.voice, alex)
+
+  f.setVoices([effects, { name: 'Bells (English US)', lang: 'en-US', localService: true }])
+  f.controller.play(request, options)
+  assert.equal(f.changes.at(-1)?.phase, 'unavailable')
+  assert.equal(f.utterances.length, 4)
 })
 
 test('音频正常结束前触发 pause 仍报告自然结束，换句取消旧请求，仅通知一次', async (t) => {

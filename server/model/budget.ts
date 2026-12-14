@@ -12,7 +12,8 @@ export class ModelBudget {
     this.maxAttempts = options.maxAttempts ?? 6
   }
   remaining(): number { return Math.max(0, this.deadline - this.now()) }
-  canAttempt(): boolean { return this.remaining() > 0 && this.attempts < this.maxAttempts }
+  remainingAttempts(): number { return Math.max(0, this.maxAttempts - this.attempts) }
+  canAttempt(): boolean { return this.remaining() > 0 && this.remainingAttempts() > 0 }
   acquireAttempt(): void {
     if (!this.canAttempt()) throw new Error('模型整轮预算已耗尽')
     this.attempts++

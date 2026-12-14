@@ -100,3 +100,41 @@ export function splitSpeech(text: string): string[] {
   }
   return units
 }
+
+export interface MaterialSpeechPart {
+  text: string
+  lang: string
+}
+
+/** Keep the whole sentence as the reading position while switching local voices at script boundaries. */
+export function splitMaterialSpeech(text: string, lang = 'en'): MaterialSpeechPart[] {
+  const base = lang.split('-')[0].toLowerCase()
+  const kana = /[\p{Script=Hiragana}\p{Script=Katakana}]/u
+  const hangul = /\p{Script=Hangul}/u
+  const han = /\p{Script=Han}/u
+  const latin = /\p{Script=Latin}/u
+  const chinese = base === 'zh' || base === 'yue' || base === 'cmn'
+  const japanese = base === 'ja' || kana.test(text)
+  const korean = base === 'ko' || hangul.test(text)
+  const hanLang = chinese ? lang : japanese ? 'ja' : korean ? 'ko' : 'zh-CN'
+  const latinLang = chinese || base === 'ja' || base === 'ko' ? 'en' : lang
+  const parts: MaterialSpeechPart[] = []
+  let partLang: string | undefined
+  let buffer = ''
+  const append = (value: string, locale: string) => {
+    for (const chunk of splitSpeech(value)) parts.push({ text: chunk, lang: locale })
+  }
+
+  for (const character of text) {
+    const next = han.test(character) ? hanLang : kana.test(character) ? 'ja' : hangul.test(character) ? 'ko'
+      : latin.test(character) ? latinLang : /\p{L}/u.test(character) ? lang : undefined
+    if (next && partLang && next !== partLang) {
+      append(buffer, partLang)
+      buffer = ''
+    }
+    partLang = next ?? partLang
+    buffer += character
+  }
+  append(buffer, partLang ?? lang)
+  return parts
+}

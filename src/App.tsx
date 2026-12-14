@@ -147,8 +147,8 @@ export default function App() {
       onStartGuide={!app.busy && !app.sessionId ? (selection) => {
         if (app.startMaterialSession(selection)) closeReader()
       } : undefined}
-      playSentence={({ id, text }, onFinish) => speak({
-        target: { kind: 'material', id }, text, localSpeechOnly: true, onFinish,
+      playSentence={({ id, text, lang }, onFinish) => speak({
+        target: { kind: 'material', id }, text, lang, localSpeechOnly: true, onFinish,
       })}
     />
   }

@@ -31,3 +31,22 @@ test('上传材料的外部模型调用须单独启用', () => {
   assert.equal(loadConfig({ MATERIAL_MODEL_ENABLED: '1' }).allowMaterialModel, true)
   assert.throws(() => loadConfig({ MATERIAL_MODEL_ENABLED: 'yes' }), /MATERIAL_MODEL_ENABLED/)
 })
+
+test('硅基流动默认有导师备用且可独立覆盖判定模型，其他上游须显式指定池', () => {
+  const defaults = loadConfig({})
+  assert.equal(defaults.tutorModel, 'Qwen/Qwen3.8-27B')
+  assert.deepEqual(defaults.tutorFallbackModels, ['deepseek-ai/DeepSeek-V4.1-Flash'])
+  assert.equal(defaults.judgeModel, 'deepseek-ai/DeepSeek-V4.1-Flash')
+  assert.deepEqual(defaults.judgeFallbackModels, [])
+  assert.deepEqual(loadConfig({ UPSTREAM: 'http://localhost:9000' }).tutorFallbackModels, [])
+  const override = loadConfig({
+    TUTOR_MODEL: 'first', TUTOR_FALLBACK_MODELS: 'second, second, first', JUDGE_FALLBACK_MODELS: 'backup',
+    MATERIAL_TUTOR_FALLBACK_MODELS: '', MODEL_ATTEMPT_TIMEOUT_MS: '2000',
+  })
+  assert.deepEqual(override.tutorFallbackModels, ['second'])
+  assert.deepEqual(override.judgeFallbackModels, ['backup'])
+  assert.deepEqual(override.materialTutorFallbackModels, [])
+  assert.equal(override.modelAttemptTimeoutMs, 2000)
+  assert.throws(() => loadConfig({ TUTOR_FALLBACK_MODELS: 'a,,b' }), /TUTOR_FALLBACK_MODELS/)
+  assert.throws(() => loadConfig({ MODEL_ATTEMPT_TIMEOUT_MS: '0' }), /MODEL_ATTEMPT_TIMEOUT_MS/)
+})
