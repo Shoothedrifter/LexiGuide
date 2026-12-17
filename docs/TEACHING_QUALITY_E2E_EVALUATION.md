@@ -29,7 +29,7 @@
 
 生成、修复和判定均得到有界历史、学生原话及近期问题。AI 自己提过的症状和称谓不构成学生事实。学生正确性、答案保护与教学质量是独立结论；模型不能直接控制阶段或难度。
 
-关键实现：[个人信息与进度护栏](backend/lexiguide/quality_guard.py)、[问题记忆](backend/lexiguide/question_memory.py)、[执行图](backend/lexiguide/agent.py)、[独立判定政策](prompts/judge.md)。
+关键实现：[个人信息与进度护栏](../backend/lexiguide/quality_guard.py)、[问题记忆](../backend/lexiguide/question_memory.py)、[执行图](../backend/lexiguide/agent.py)、[独立判定政策](../prompts/judge.md)。
 
 ## 最终完整评测结果
 
@@ -59,7 +59,7 @@ text-injection 的 opening 发生两次 TIMEOUT，耗尽材料阶段预算，使
 
 ## 版本、回归与复现
 
-证据目录：[Run14](eval-results/python-agent-quality-2026-12-17/run-14/)。[manifest](eval-results/python-agent-quality-2026-12-17/run-14/manifest.json) 保存计划、预算和逐文件 SHA；snapshot 保存实际源码、提示、用例与脚本，不含密钥或用户学习数据。
+证据目录：[Run14](../eval-results/python-agent-quality-2026-12-17/run-14)。[manifest](../eval-results/python-agent-quality-2026-12-17/run-14/manifest.json) 保存计划、预算和逐文件 SHA；snapshot 保存实际源码、提示、用例与脚本，不含密钥或用户学习数据。
 
 - 源码指纹：985d9d88922c7a5da95fae769ff79bfa1f4e17f96675cf45c72b0fe7c4ee7fe5
 - 评测脚本指纹：d73e5f619e8c29ce778958452c0d777dc1268536ded68706bc04cd4e91b28d52
@@ -81,6 +81,6 @@ Run02 至 Run12 保留先前发现缺陷的失败证据，Run13 保留余额不�
 
 judge 严格返回 student_answer、leaks_answer、quality_issue、question_check。服务端验证索引边界，有效 prior_question 或 supplied_fact 非空即拒绝复问，即使模型写 quality_issue=none。最终保存字段已经过服务端规范化；原始四字段 judge JSON 和完整过滤后事实数组没有全部持久化，因此不能仅据规范化记录重算原始判定误差或推断矛盾标签分支的实际触发率。
 
-审计结果保存在 [bundle-audit.json](eval-results/python-agent-quality-2026-12-17/run-14/bundle-audit.json)，保留性能失败、材料模型覆盖缺口和语义不确定项。结论限定于本轮合成任务与实际样本，不等于所有输入都能得到相同结果。
+审计结果保存在 [bundle-audit.json](../eval-results/python-agent-quality-2026-12-17/run-14/bundle-audit.json)，保留性能失败、材料模型覆盖缺口和语义不确定项。结论限定于本轮合成任务与实际样本，不等于所有输入都能得到相同结果。
 
 提交整理（2026-12-18）：仅清理 backend/lexiguide/errors.py 与 pyproject.toml 文件末尾的多余空行，无功能变化；真实模型评测的精确源码仍以 Run14 的 manifest 与 snapshot 为准。

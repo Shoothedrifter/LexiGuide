@@ -10,7 +10,6 @@ eval-results/
 tsconfig.server.tsbuildinfo
 .playwright-cli/
 output/playwright/
-docs/
 prototype/
 scripts/build-prototype.mjs
 src/lib/browser-storage.ts

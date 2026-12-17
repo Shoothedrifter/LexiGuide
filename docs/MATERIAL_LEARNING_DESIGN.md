@@ -8,13 +8,13 @@
 
 | 现状与证据 | 学生遇到的障碍 | 本次设计 |
 | --- | --- | --- |
-| 原始痛点文档已提出上传或粘贴课本内容，再由 AI 读出和引导。README 将自定义文章列在 Phase 2。[原始痛点](../Noodle_techniques/pain_points_to_functions.md#pain-point-3-reading-fatigue-and-effort) · [项目 README](README.md) | 练过内置例题之后，学生仍要自己读老师发的 PDF 或纸质题目。 | 首页增加「Use my schoolwork」，与样例入口并列。 |
-| 选目标时直接取 `TASKS[type][0]`，快照恢复也按内置列表解析 `taskId`。[useApp.ts](src/hooks/useApp.ts) · [session-view.ts](src/lib/session-view.ts) | 上传文件即使成功，当前会话也无法引用和恢复这份材料。 | 引入可持久化的学习来源，绑定材料版本和选段。 |
-| 材料面板渲染单个字符串，播放拼接标题和全文。现有 TTS 服务端接口单次文本上限 500 字符。[ChatScreen.tsx](src/components/Chat/ChatScreen.tsx) · [App.tsx](src/App.tsx) · [voice-proxy.ts](server/http/voice-proxy.ts) | 真实讲义较长，学生难以跳到当前题、重复听某一句或回看原页。 | 阅读器按页、段和句操作，支持原页对照、定位和恢复。 |
-| HTTP 层验证内置任务，业务 JSON 上限 64 KiB。导师运行器在 `TASKS` 找任务，经过格式校验、judge、一次修复和模板兜底。[app.ts](server/app.ts) · [body.ts](server/http/body.ts) · [run.ts](server/tutor/run.ts) | 识别上传文件若挂在对话请求中，会占用导师预算。没有来源约束的追问也可能误读题目或直接给出答案。 | 拆出摄取作业。主链确定性加载已确认选段，导师、判定、修复共用同一材料切片。 |
-| 会话已有版本、回执、快照和单 Node 写入的 JSON 存储。当前无账号，会话 ID 即访问凭据。[重构规格](docs/superpowers/specs/2026-12-11-agent-server-mvp-design.md#77-持久化与恢复) · [README](README.md) | 带姓名、班级或批注的作业需要明确归属。文件过期或主动删除时，衍生数据也要处理。 | 上传资源与关联会话同属一个服务端身份，新增短期保留和级联删除。 |
+| 原始痛点文档已提出上传或粘贴课本内容，再由 AI 读出和引导。README 将自定义文章列在 Phase 2。[原始痛点](../../Noodle_techniques/pain_points_to_functions.md#pain-point-3-reading-fatigue-and-effort) · [项目 README](../README.md) | 练过内置例题之后，学生仍要自己读老师发的 PDF 或纸质题目。 | 首页增加「Use my schoolwork」，与样例入口并列。 |
+| 选目标时直接取 `TASKS[type][0]`，快照恢复也按内置列表解析 `taskId`。[useApp.ts](../src/hooks/useApp.ts) · [session-view.ts](../src/lib/session-view.ts) | 上传文件即使成功，当前会话也无法引用和恢复这份材料。 | 引入可持久化的学习来源，绑定材料版本和选段。 |
+| 材料面板渲染单个字符串，播放拼接标题和全文。现有 TTS 服务端接口单次文本上限 500 字符。[ChatScreen.tsx](../src/components/Chat/ChatScreen.tsx) · [App.tsx](../src/App.tsx) · [voice-proxy.ts](../server/http/voice-proxy.ts) | 真实讲义较长，学生难以跳到当前题、重复听某一句或回看原页。 | 阅读器按页、段和句操作，支持原页对照、定位和恢复。 |
+| HTTP 层验证内置任务，业务 JSON 上限 64 KiB。导师运行器在 `TASKS` 找任务，经过格式校验、judge、一次修复和模板兜底。[app.ts](../server/app.ts) · [body.ts](../server/http/body.ts) · [run.ts](../server/tutor/run.ts) | 识别上传文件若挂在对话请求中，会占用导师预算。没有来源约束的追问也可能误读题目或直接给出答案。 | 拆出摄取作业。主链确定性加载已确认选段，导师、判定、修复共用同一材料切片。 |
+| 会话已有版本、回执、快照和单 Node 写入的 JSON 存储。当前无账号，会话 ID 即访问凭据。[重构规格](superpowers/specs/2026-12-11-agent-server-mvp-design.md#77-持久化与恢复) · [README](../README.md) | 带姓名、班级或批注的作业需要明确归属。文件过期或主动删除时，衍生数据也要处理。 | 上传资源与关联会话同属一个服务端身份，新增短期保留和级联删除。 |
 
-重构规格第 10 节已经提出后台材料接入和只读 `get_material`。本案保留后台处理边界。首版由服务端按学生选择加载选段，省去一次模型工具决策和任意材料查询。跨页证据或多文档场景出现后，再评估受限只读工具。重构记录中的正常对话历史 P50/P95 约 20/28 秒，模板率约 47%，语义评测当时待人工复核。首版导入可用性和导师真实模式分别验收。 [重构规格第 10 节](docs/superpowers/specs/2026-12-11-agent-server-mvp-design.md#10-后续功能怎么接进来不在本次范围) · [重构实施记录](docs/superpowers/reports/2026-12-11-agent-server-mvp-progress.md#首轮真实评测未达标)
+重构规格第 10 节已经提出后台材料接入和只读 `get_material`。本案保留后台处理边界。首版由服务端按学生选择加载选段，省去一次模型工具决策和任意材料查询。跨页证据或多文档场景出现后，再评估受限只读工具。重构记录中的正常对话历史 P50/P95 约 20/28 秒，模板率约 47%，语义评测当时待人工复核。首版导入可用性和导师真实模式分别验收。 [重构规格第 10 节](superpowers/specs/2026-12-11-agent-server-mvp-design.md#10-后续功能怎么接进来不在本次范围) · [重构实施记录](superpowers/reports/2026-12-11-agent-server-mvp-progress.md#首轮真实评测未达标)
 
 ## 2. 学生怎么用
 
@@ -32,7 +32,7 @@
 
 - **可听、可看、可核对。** 主阅读器使用可选择的 HTML 文本，左对齐、大字和宽松行距，复用现有背景设置。增加字号、间距和阅读语速选项，语速先试 0.8×、1.0×、1.2×。默认轻度高亮当前句，允许关闭。手机单列，桌面也能用键盘在原文与对话间切换。提供清晰焦点、状态播报和可访问名称。验收包括 320 CSS px 重排、200% 缩放、文本间距覆盖、减少动效以及无需拖放即可上传。阅读器采用明确的播放操作，现有导师新消息播报设置继续作用于导师。 [WCAG 2.2](https://www.w3.org/TR/WCAG22/) · [W3C 认知与学习障碍可用性指南](https://www.w3.org/TR/coga-usable/)
 - **原文服务是可访问呈现。** 分句、断行、去除确定是页眉页脚的重复内容时保留来源锚点。否定词、数字、单位和题号保持原样。识别版本和原页可相互对照。可选的更清楚的指令拆解先安排在后续，由教学负责人与答案政策一起审查。首版以版式、朗读、提示和重听提供支架。
-- **学习目标具体且可迁移。** 先练「说出题目要求」「用自己的话说段落大意」「指向原文证据」。导师用短、清楚的英文，一次一个问题。约 10 词为编辑目标，运行时采用现有每句 ≤20 词、最多 3 句的限制。拼写、口音、OCR 或转写不确定、开放性回答缺少判定依据时，走 `unclear` 或询问澄清。难度调整只吃可判定的学习信号。 [原始功能规格](../Noodle_techniques/functions_uxui_specs.md) · [现有难度逻辑](server/session/difficulty.ts) · [WWC 4–9 年级阅读实践指南](https://ies.ed.gov/ncee/wwc/PracticeGuide/29)
+- **学习目标具体且可迁移。** 先练「说出题目要求」「用自己的话说段落大意」「指向原文证据」。导师用短、清楚的英文，一次一个问题。约 10 词为编辑目标，运行时采用现有每句 ≤20 词、最多 3 句的限制。拼写、口音、OCR 或转写不确定、开放性回答缺少判定依据时，走 `unclear` 或询问澄清。难度调整只吃可判定的学习信号。 [原始功能规格](../../Noodle_techniques/functions_uxui_specs.md) · [现有难度逻辑](../server/session/difficulty.ts) · [WWC 4–9 年级阅读实践指南](https://ies.ed.gov/ncee/wwc/PracticeGuide/29)
 - **区分题型。** 附有相关短文的英文阅读题可练找证据。只有题目或指令时，练习说清任务、确认自己接下来要做什么。作业答案页、答案解析和疑似答题模板区域从引导选段排除，首版结合标记与学生确认，用人工样本校验。导师禁止提供作业答案、完整代写句或答案式翻译。学生点击「听原文」播放的是已核对的上传内容。
 - **适合香港学生的语言体验。** 首版以英文印刷作业和英文材料语音为重点，导师输入沿用现有粤语、中文、英语或夹杂回复的处理路径，输出保持简短英文。用实际手机与麦克风测试夹杂语音。繁体中文印刷可进入识别验证集，混排时按 `lang` 标注，能够选择匹配音色才播相应片段。中文课文导学、粤语材料朗读和语音反思进入后续。朗读不可用时保留全部文本和原页对照。
 - **范围随课堂证据扩展。** 第二阶段加跨页证据、针对草稿的写作规划、教师提供的选段、繁中／粤语体验及英文授课科目的文本型材料。公式、密集表格、图表推理和手写批改作为单独的研究与验收场景。试点观察学生能否理解与表达，避免用诊断标签、分数或排行榜反馈。
@@ -128,7 +128,7 @@ flowchart LR
 
 ## 8. 按代码入口实施
 
-代码基线为 `f06116f`。生产和开发服务都从 `server/index.ts` 的 `createRuntime` 组装，Vite 已代理 `/api`。以下按可独立验收的合并顺序拆分，沿用现有 Node 测试入口。每批先运行有针对性的夹具，再跑全量测试与类型检查、Vite 构建。 [运行入口](server/index.ts) · [HTTP 路由](server/app.ts) · [Vite 配置](vite.config.ts) · [测试入口](scripts/test.mjs)
+代码基线为 `f06116f`。生产和开发服务都从 `server/index.ts` 的 `createRuntime` 组装，Vite 已代理 `/api`。以下按可独立验收的合并顺序拆分，沿用现有 Node 测试入口。每批先运行有针对性的夹具，再跑全量测试与类型检查、Vite 构建。 [运行入口](../server/index.ts) · [HTTP 路由](../server/app.ts) · [Vite 配置](../vite.config.ts) · [测试入口](../scripts/test.mjs)
 
 **本次基线实测。** Node 25.9 下 `npm test` 174/174 通过，HTTP 测试使用获准的本机临时监听端口。应用、服务端和 Vite 配置的 TypeScript 项目检查均通过，Vite 生产构建输出到临时目录并通过。Node 22.18 与新解析依赖的兼容验证安排在第 2 批。
 
@@ -137,14 +137,14 @@ flowchart LR
 - 新增 `shared/materials.ts` 定义状态和页面 DTO。在 `server/materials/` 实现存储、队列和服务，将它们接入 `server/index.ts` 的初始化、清理和关闭流程，在 `server/app.ts` 的会话路由匹配前挂载材料路由。`server/config.ts` 补材料上限、保留期和开关校验。首批先注入固定页面的测试解析器。
 - 先建立匿名演示身份，再接收文件，使上传回执丢失后仍能用原浏览器身份重试。签名或身份索引能跨重启恢复。写操作校验浏览器 Origin，代理环境以配置的浏览器来源校验。凭据作用范围覆盖材料与受保护的会话路由。
 - 增加流式 multipart 上传路径，复用错误格式，分别限制字节、页数和解码输出。文件与排队记录提交成功后应答 `202`。重启时重新读取已提交的队列，恢复未完成页。读取、分页、预览与删除均校验所有权。借用现有文件写入和测试模式，材料与会话各自保留存储模型。
-- **验收**。两份隔离身份能分别访问各自材料。丢响应后同请求重放返回同一材料，改文件返回 `409`，超限返回 `413`，删除与后台发布并发时材料无法重新出现。使用临时数据目录，参考 [会话 HTTP 测试](test/sessions-http.test.ts) 与 [文件存储测试](test/file-store.test.ts)。
+- **验收**。两份隔离身份能分别访问各自材料。丢响应后同请求重放返回同一材料，改文件返回 `409`，超限返回 `413`，删除与后台发布并发时材料无法重新出现。使用临时数据目录，参考 [会话 HTTP 测试](../test/sessions-http.test.ts) 与 [文件存储测试](../test/file-store.test.ts)。
 
 ### 第 2 批：文字 PDF 到可朗读页面
 
 - 在材料处理器里接入文字 PDF 的提取和预览。先验证 Node 22.18 和拟部署环境能解析文字层、保留页码及坐标并渲染位图，再确定实际依赖。先用含题号、否定词和两段正文的单页合成样本对照人工转录，再加多页样本。
 - 新增材料 API 客户端及 `MaterialReader`。在 `App.tsx` 和 `useApp.ts` 增加作业入口、上传状态和独立阅读模式。读取进度和页面分别处理，离开页面停止轮询，恢复仅依赖 ID 与位置。
 - 扩展现有 TTS 控制器的段落与句子目标。控制器目前在播放结束后清除当前目标，实现连续按句阅读前应补可区分的完成事件，分别处理自然结束、暂停、失败和抢占。语音启动后才高亮，切页或按停止取消旧请求。先验收单句重听，再验收连续播与暂停续播。
-- **验收**。从首页上传一份文字 PDF，能看原页、逐段读、重听并在刷新后回到原位置。样例会话和角色试听各跑一次。参考 [入口与播放](src/App.tsx) · [会话 Hook](src/hooks/useApp.ts) · [TTS 播放测试](test/tts-playback.test.ts)。
+- **验收**。从首页上传一份文字 PDF，能看原页、逐段读、重听并在刷新后回到原位置。样例会话和角色试听各跑一次。参考 [入口与播放](../src/App.tsx) · [会话 Hook](../src/hooks/useApp.ts) · [TTS 播放测试](../test/tts-playback.test.ts)。
 
 ### 第 3 批：图片与扫描 PDF
 
@@ -154,10 +154,10 @@ flowchart LR
 
 ### 第 4 批：材料会话、导师与恢复
 
-- 现有创建接口继续接收内置 `taskId`，上传路径接收第 5 节的 `source` 请求体。落盘及快照采用 `learningSource`，保留当前 `SessionSnapshot.source` 的导师结果语义。建议旧内置会话继续读 `schemaVersion: 1`，材料会话用独立 schema 分支。一起更新共享契约、文件校验与启动重建、快照、API 解码、`session-view` 和 `useApp.accept`。 [契约](shared/contracts.ts) · [文件存储](server/store/file-store.ts) · [快照](server/session/snapshot.ts) · [前端会话解析](src/lib/session-view.ts)
-- 补材料会话的所有权校验及 owner 范围内的创建回执键，锁、索引、重启重建和清理使用同一口径。旧样例创建摘要继续可重放。先解析选段，再开始会话计时。创建和回合结束前检查材料仍可用，和材料撤销共用提交边界。并发测试覆盖删除时正在开场、追问、反思和读取的情况。 [会话服务](server/session/service.ts) · [会话状态](server/session/state.ts)
-- 将一致的题干与选段传给导师、判定和修复。先用确定性模板验证出处、提示和反思闭环，再用假模型覆盖护栏、修复和回退。UI 接服务端出处锚点。材料模式的识别结果进入可编辑草稿，由学生主动发送。 [导师上下文](server/tutor/context.ts) · [执行与判定](server/tutor/run.ts) · [修复](server/tutor/repair.ts)
-- 补恢复与持久化分支。当前 `pending-request` 会存整份发送载荷，`session-sync` 会同步完整反思及含目标自由文本的记录。材料模式只持久保留请求号、会话或材料引用等恢复元数据。页面刷新后先查询回执，创建未收到 session ID 时按身份查询创建回执。若请求确认从未提交，提示学生重填。完成页从受保护会话取反思，长期仪表盘只同步允许的汇总字段。 [请求恢复](src/lib/pending-request.ts) · [本地同步](src/lib/session-sync.ts)
+- 现有创建接口继续接收内置 `taskId`，上传路径接收第 5 节的 `source` 请求体。落盘及快照采用 `learningSource`，保留当前 `SessionSnapshot.source` 的导师结果语义。建议旧内置会话继续读 `schemaVersion: 1`，材料会话用独立 schema 分支。一起更新共享契约、文件校验与启动重建、快照、API 解码、`session-view` 和 `useApp.accept`。 [契约](../shared/contracts.ts) · [文件存储](../server/store/file-store.ts) · [快照](../server/session/snapshot.ts) · [前端会话解析](../src/lib/session-view.ts)
+- 补材料会话的所有权校验及 owner 范围内的创建回执键，锁、索引、重启重建和清理使用同一口径。旧样例创建摘要继续可重放。先解析选段，再开始会话计时。创建和回合结束前检查材料仍可用，和材料撤销共用提交边界。并发测试覆盖删除时正在开场、追问、反思和读取的情况。 [会话服务](../server/session/service.ts) · [会话状态](../server/session/state.ts)
+- 将一致的题干与选段传给导师、判定和修复。先用确定性模板验证出处、提示和反思闭环，再用假模型覆盖护栏、修复和回退。UI 接服务端出处锚点。材料模式的识别结果进入可编辑草稿，由学生主动发送。 [导师上下文](../server/tutor/context.ts) · [执行与判定](../server/tutor/run.ts) · [修复](../server/tutor/repair.ts)
+- 补恢复与持久化分支。当前 `pending-request` 会存整份发送载荷，`session-sync` 会同步完整反思及含目标自由文本的记录。材料模式只持久保留请求号、会话或材料引用等恢复元数据。页面刷新后先查询回执，创建未收到 session ID 时按身份查询创建回执。若请求确认从未提交，提示学生重填。完成页从受保护会话取反思，长期仪表盘只同步允许的汇总字段。 [请求恢复](../src/lib/pending-request.ts) · [本地同步](../src/lib/session-sync.ts)
 - **验收**。上传照片 → 选段 → 开场 → 回答或求助 → 定位出处 → 反思完成。在开场响应丢失、刷新、跨档案、服务重启和材料删除时验证恢复行为。内置样例照常从旧快照恢复。
 
 ### 第 5 批：演示与试点发布

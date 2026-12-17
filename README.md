@@ -33,7 +33,7 @@
 | ⑤ 学术支撑 | [`../Noodle_techniques/Literature_Review_Dyslexia_AI_SRL.md`](../Noodle_techniques/Literature_Review_Dyslexia_AI_SRL.md)、[`../Noodle_techniques/dyslexia_learning_guide.md`](../Noodle_techniques/dyslexia_learning_guide.md)、[`../Literature_Review_AI_SRL_SEN_Capstone.md`](../Literature_Review_AI_SRL_SEN_Capstone.md) | 理论框架与引用文献 |
 | ⑥ 背景资料 | [`../capstone_comparison.md`](../capstone_comparison.md) 等 | 未选方案的调研存档 |
 
-完整清单见 [`docs/PROJECT_SCAN_REPORT.md`](docs/PROJECT_SCAN_REPORT.md)；开发首日指引见 [`docs/DEV_START_HERE.md`](docs/DEV_START_HERE.md)。
+项目设计与评测统一见[文档导航](docs/README.md)。早期资料完整清单见 [`docs/PROJECT_SCAN_REPORT.md`](docs/PROJECT_SCAN_REPORT.md)；开发首日指引见 [`docs/DEV_START_HERE.md`](docs/DEV_START_HERE.md)。
 
 ## 🏗️ 技术架构
 
@@ -69,7 +69,7 @@ npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 ```
 
 - Node ≥ 22.18、Python ≥ 3.11，使用 uv 管理锁定依赖。开发与生产的 `/api` 都由 Python FastAPI 处理；Node 启动器负责就绪握手、前端和进程收尾。生产启动前检查 dist/index.html。
-- Agent 采用真实 LangGraph 状态图和 LangChain 模型 / 工具组件。选型、模块职责、迁移清单和当前单 worker 限制见 [Python Agent 架构说明](PYTHON_AGENT_ARCHITECTURE.md)。`server/` 保留用于旧实现对照回归，不是默认业务入口；已有 TypeScript 评测报告不能替代新 Python 后端的真实模型质量复核。
+- Agent 采用真实 LangGraph 状态图和 LangChain 模型 / 工具组件。选型、模块职责、迁移清单和当前单 worker 限制见 [Python Agent 架构说明](docs/PYTHON_AGENT_ARCHITECTURE.md)。`server/` 保留用于旧实现对照回归，不是默认业务入口；已有 TypeScript 评测报告不能替代新 Python 后端的真实模型质量复核。
 - 开发默认 API 端口 3001 被占用时会自动向后选择空闲端口，并同步更新 Vite 代理；实际地址以启动日志为准。shell 或 `.env` 显式配置 PORT 时优先使用该值，冲突就报错，不能悄悄覆盖；PORT=0 可选一个固定的临时端口。首次后端启动失败会退出整组开发进程，Vite 不会单独留下等待。前端固定 5273，重启前先 Ctrl-C 停掉旧的开发命令。
 - 密钥只从服务端环境变量或 `.env` 读取；未配置 `SILICONFLOW_API_KEY` 时服务显式以模板模式启动，语音依靠现有浏览器降级。`GET /api/health` 显示 model/template；该模式说明配置，不代表外部模型当前一定可用。
 - 所有业务 API 携带 `X-LexiGuide-Client: web`；公开健康检查例外。`/api/llm` 已取消，`VITE_USE_REAL_LLM` 不再使用；更换服务端模型无需重建前端。
@@ -77,8 +77,8 @@ npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 - 启用联网的材料陪练共享 6.5 秒预算，主模型和备选仅返回服务器候选问题的编号。当候选模型用尽或判定失败时，服务端使用本地问题。完整请求预留 2 秒提交，浏览器等 45 秒。
 - 评测先输出 `eval-results/*.json` 与 `.annotations.json`，状态 REVIEW_REQUIRED、非零退出是待复核状态。逐条人工标注后，用原命令附 `-- --review <报告路径> --annotations <标注路径>` 离线复核；格式、语义、样本和正常对话指标全部过线才 PASS。
 - 新版通用报告绑定每个用例的完整回合清单、开场、步骤和指定回答判定；工具证明分别记录执行、结果回传、独立判定和最终输出来源。专项报告中的流程 PASS 不等同教学质量放行，独立代理审阅明确标记为非人工签核。
-- Python 后端真实模型验证、已修复的答案泄露及剩余质量项见 [真实端到端评测记录](PYTHON_AGENT_E2E_EVALUATION.md)。
-- 身体反应暗示、关系推定、重复追问等后续修复及同一最终版本的五类完整评测见 [教学质量评测记录](TEACHING_QUALITY_E2E_EVALUATION.md)。
+- Python 后端真实模型验证、已修复的答案泄露及剩余质量项见 [真实端到端评测记录](docs/PYTHON_AGENT_E2E_EVALUATION.md)。
+- 身体反应暗示、关系推定、重复追问等后续修复及同一最终版本的五类完整评测见 [教学质量评测记录](docs/TEACHING_QUALITY_E2E_EVALUATION.md)。
 
 | 环境变量 | 默认值 / 作用 |
 |---|---|
@@ -121,7 +121,7 @@ npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 
 用 `node test/material-ocr-fixture.ts /tmp/lexiguide-ocr-fixtures` 可生成 JPG、PNG 和扫描 PDF 合成演示文件。
 
-[合成作业演示验收、OCR 测量和真实导师评测](MATERIAL_DEMO_VALIDATION.md)
+[合成作业演示验收、OCR 测量和真实导师评测](docs/MATERIAL_DEMO_VALIDATION.md)
 
 ### 材料 API
 

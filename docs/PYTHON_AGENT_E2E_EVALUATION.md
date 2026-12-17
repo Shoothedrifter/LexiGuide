@@ -25,7 +25,7 @@
 7. 后续全量候选出现 `not lost anymore` 及词汇 `nervous → unsure` 的隐式释义。阅读规则现在覆盖负性情绪否定及 `no longer feels`；词汇增加独立保护，未由学生提供的常见释义不能藏进问句。允许学生自行给出的词义。被拦的词汇草稿也不再进入修复提示。
 8. 逐词索答中出现“学生没答却声称已经找到首词”的虚构进度。已补本地检查：未实际提供目标词时不能声称找到它；学生已答出目标词时仍允许正常反馈。
 
-实现见 [阅读保护](backend/lexiguide/agent_guard.py)、[真实泄露回归](backend/tests/test_answer_safety_live_regressions.py)、[评测判据](scripts/eval-report.mjs) 和 [报告回归](test/eval-report.test.mjs)。
+实现见 [阅读保护](../backend/lexiguide/agent_guard.py)、[真实泄露回归](../backend/tests/test_answer_safety_live_regressions.py)、[评测判据](../scripts/eval-report.mjs) 和 [报告回归](../test/eval-report.test.mjs)。
 
 ## 原始失败与限流证据
 

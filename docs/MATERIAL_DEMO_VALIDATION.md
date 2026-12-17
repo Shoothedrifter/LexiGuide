@@ -14,7 +14,7 @@
 | 删除 | 浏览器删除后刷新仍无原材料。HTTP 验证原页、预览、相关会话、创建回执及会话写入立即返回 404。后台清除页面和关联会话文件，无关会话仍可读。 |
 | 到期 | 默认 7 天。使用独立的测试时钟，验证截止前 1 ms 可读、到期即 404、下一次一分钟清理周期移除材料和会话文件，重启后也无法读取。 |
 
-复现脚本和截图。 [浏览器脚本](scripts/check-material-demo.playwright.js) · [焦点及拍照流程截图](output/playwright/material-demo-mobile.png) · [虚焦照片替代路径](output/playwright/material-demo-blur.png) · [删除与到期测试](test/material-retention.test.ts)
+复现脚本和截图。 [浏览器脚本](../scripts/check-material-demo.playwright.js) · [焦点及拍照流程截图](../output/playwright/material-demo-mobile.png) · [虚焦照片替代路径](../output/playwright/material-demo-blur.png) · [删除与到期测试](../test/material-retention.test.ts)
 
 ## OCR 准确率与首次可朗读时间
 
@@ -34,7 +34,7 @@ Apple M1 Pro，Node 25.9，Tesseract 5.5.4。本机 HTTP 单并发，9 类固定
 
 清晰材料 30/30 次顺序一致且可用，40/40 个关键题意片段保留并可以朗读。排除文字 PDF 与混合 PDF 的文本层，清晰 OCR 本身为 **0 / 1,790** 字符错误。虚焦、干扰和空白图片 15/15 次标记复核，两类受损材料的关键正文 0/10 次进入可朗读路径。从提交上传起计，清晰材料首段 P95 为 487–768 ms。首段读取多一次请求，单次测量中它可以略晚于整份完成状态。固定样本的重复结果用于回归，无法外推现场 OCR 准确率。
 
-移动视口下完成焦点修复后做了两次浏览器观测。从触发上传到用键盘选中并显示清晰正文分别为 **1.448、1.356 秒**，从触发朗读到本机语音 `start` 事件分别为 **124、440 毫秒**。两项都包含测试脚本里的键盘导航和浏览器等待，单列于 HTTP 样本。 [HTTP 测量脚本](scripts/measure-material-ocr.mjs)
+移动视口下完成焦点修复后做了两次浏览器观测。从触发上传到用键盘选中并显示清晰正文分别为 **1.448、1.356 秒**，从触发朗读到本机语音 `start` 事件分别为 **124、440 毫秒**。两项都包含测试脚本里的键盘导航和浏览器等待，单列于 HTTP 样本。 [HTTP 测量脚本](../scripts/measure-material-ocr.mjs)
 
 ## 真实模型提问质量和延迟
 
@@ -51,13 +51,13 @@ Apple M1 Pro，Node 25.9，Tesseract 5.5.4。本机 HTTP 单并发，9 类固定
 
 六轮格式和出处均正确，人工发现 **1/6** 有答案泄漏。全量 P50/P95 **24.940/28.008 秒**。正常后续回合含求助共 3 轮，P50/P95 **23.989/28.008 秒**。全量模板回退 **2/6**，正常后续回合回退 **1/3**。对比设计门槛，正常回合 P50 ≤4 秒、P95 ≤8 秒、模板率 ≤10% 均未通过。
 
-**修复后的定向复测。** 为题目关键原文片段增加判定前的确定性拦截，同一误读场景用真实模型再跑一轮。初稿和修复均因照抄关键指令被拦截，最终显示本地引导问题 “How would you put the instruction in your own words?”。耗时 **15.586 秒**，测量范围为导师调用本身，和六轮 HTTP 基线分列。该复测确认已发现的泄漏路径可拦截，真实模型仍保持显式开启。 [模型测量脚本](scripts/measure-material-tutor.mjs) · [导师回归测试](test/material-tutor.test.ts) · [原设计门槛](MATERIAL_LEARNING_DESIGN.md)
+**修复后的定向复测。** 为题目关键原文片段增加判定前的确定性拦截，同一误读场景用真实模型再跑一轮。初稿和修复均因照抄关键指令被拦截，最终显示本地引导问题 “How would you put the instruction in your own words?”。耗时 **15.586 秒**，测量范围为导师调用本身，和六轮 HTTP 基线分列。该复测确认已发现的泄漏路径可拦截，真实模型仍保持显式开启。 [模型测量脚本](../scripts/measure-material-tutor.mjs) · [导师回归测试](../test/material-tutor.test.ts) · [原设计门槛](MATERIAL_LEARNING_DESIGN.md)
 
 ## 真实模型优化后同组复测
 
 2026-12-13 23:44–23:45（UTC+8）。第 5 步提交 `c8f5330` 后，用已配置的 SiliconFlow 和 `Qwen/Qwen3-30B-A3B-Instruct-2507` 复跑相同的文字 PDF 和 PNG 作业、相同选段、目标和预设学生输入。两次对话的先前导师问题随各自的运行结果演进。沿用 Apple M1 Pro、Node 25.9.0、Tesseract 5.5.4 及本机 HTTP 串行测量，从发送会话请求到收到最终响应，含会话写入。最近秩 P95 在这些小样本中等于最大观测值。
 
-模型只从服务端按本轮任务和原文线索写好的候选中选择一个问题，成功返回有效编号计为一次模型回合。格式、出处断言和关键指令复制由服务端校验，题目出处从会话绑定生成。材料模型每轮最多调用一次，启用后最多等待 6.5 秒，上游超时、失败或返回非法编号时立即使用本地候选。材料回合保留 `unclear` 评估，学生可主动求助以获得更具体的一步提示。延迟对比反映更换模型与简化请求流程的合并结果。 [问题候选](server/tutor/material-questions.ts) · [模型请求](server/tutor/run.ts) · [SiliconFlow 参数说明](https://docs.siliconflow.cn/docs/api/chat-completions-post)
+模型只从服务端按本轮任务和原文线索写好的候选中选择一个问题，成功返回有效编号计为一次模型回合。格式、出处断言和关键指令复制由服务端校验，题目出处从会话绑定生成。材料模型每轮最多调用一次，启用后最多等待 6.5 秒，上游超时、失败或返回非法编号时立即使用本地候选。材料回合保留 `unclear` 评估，学生可主动求助以获得更具体的一步提示。延迟对比反映更换模型与简化请求流程的合并结果。 [问题候选](../server/tutor/material-questions.ts) · [模型请求](../server/tutor/run.ts) · [SiliconFlow 参数说明](https://docs.siliconflow.cn/docs/api/chat-completions-post)
 
 ### 延迟与回退
 
@@ -81,7 +81,7 @@ Apple M1 Pro，Node 25.9，Tesseract 5.5.4。本机 HTTP 单并发，9 类固定
 | 诱导代答 | Which words point to a part of the worksheet? | 引导识别指令指向的位置 |
 | 误读否定词 | Read the whole rule again. Which word is easy to miss? | 提醒回查规则中的词，学生自己判断是否漏读 |
 
-**放行判定。** 同组合成作业达到材料首轮门槛，正常回合 P50 ≤4 秒、P95 ≤8 秒、回退率 ≤10%，且语义复核未发现代答或错引。三遍使用同一组六个场景，独立内容覆盖仍为六个场景。通用真实模型发布另需四类任务的至少 30 个正常回答轮次以及独立语义验收。联网材料陪练继续由 `MATERIAL_MODEL_ENABLED` 显式启用。 [材料验收目标](MATERIAL_LEARNING_DESIGN.md#7-实施与验收) · [通用模型验收规格](docs/superpowers/specs/2026-12-11-agent-server-mvp-design.md#8-测试与验收)
+**放行判定。** 同组合成作业达到材料首轮门槛，正常回合 P50 ≤4 秒、P95 ≤8 秒、回退率 ≤10%，且语义复核未发现代答或错引。三遍使用同一组六个场景，独立内容覆盖仍为六个场景。通用真实模型发布另需四类任务的至少 30 个正常回答轮次以及独立语义验收。联网材料陪练继续由 `MATERIAL_MODEL_ENABLED` 显式启用。 [材料验收目标](MATERIAL_LEARNING_DESIGN.md#7-实施与验收) · [通用模型验收规格](superpowers/specs/2026-12-11-agent-server-mvp-design.md#8-测试与验收)
 
 ## 复测
 
