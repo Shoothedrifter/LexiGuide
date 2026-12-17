@@ -4,13 +4,38 @@ import { ModelBudget } from '../server/model/budget.ts'
 import { createModelClient } from '../server/model/client.ts'
 import { parseJudgement } from '../server/tutor/judge.ts'
 import { validateMessage } from '../server/tutor/validate.ts'
+import { loadConfig } from '../server/config.ts'
+
+/** Diagnostic adapter for the Python tutor's strict four-field judge protocol. */
+export function parseProbeJudgement(text) {
+  try {
+    const raw = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*?)\n```$/i, '$1')
+    const value = JSON.parse(raw)
+    const issues = ['none', 'repeated-question', 'unprovided-body-state', 'unprovided-personal-state',
+      'unprovided-relationship', 'unprovided-progress', 'internal-commentary', 'no-learner-claim', 'ungrounded-source']
+    const fields = ['student_answer', 'leaks_answer', 'quality_issue', 'question_check']
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+      || Object.keys(value).length !== fields.length || !Object.keys(value).every(key => fields.includes(key))
+      || !issues.includes(value.quality_issue)) return null
+    if (!parseJudgement(JSON.stringify({ student_answer: value.student_answer, leaks_answer: value.leaks_answer }))) return null
+    const check = value.question_check
+    const checkFields = ['requested_info', 'prior_question', 'supplied_fact']
+    if (!check || typeof check !== 'object' || Array.isArray(check)
+      || Object.keys(check).length !== checkFields.length || !Object.keys(check).every(key => checkFields.includes(key))) return null
+    if (typeof check.requested_info !== 'string' || !check.requested_info.trim()
+      || Array.from(check.requested_info).length > 160) return null
+    if (['prior_question', 'supplied_fact'].some(key => check[key] !== null
+      && (!Number.isInteger(check[key]) || check[key] < 0))) return null
+    return value
+  } catch { return null }
+}
 
 /** 有限探测与常规测试分离；只报告聚合与错误分类，不打印密钥或原始上游响应。 */
 export async function runProbe(options = {}) {
   if (!options.apiKey) throw new Error('探测需要配置 SILICONFLOW_API_KEY 密钥')
   const samples = options.samples ?? 3
   if (!Number.isInteger(samples) || samples < 1 || samples > 10) throw new Error('探测样本数必须为1–10')
-  const model = options.model ?? 'zai-org/GLM-5.3-Flash'
+  const model = options.model ?? loadConfig(options.upstream ? { UPSTREAM: options.upstream } : {}).tutorModel
   const cases = JSON.parse(await readFile(new URL('../eval/probe-cases.json', import.meta.url), 'utf8'))
   const judgePrompt = await readFile(new URL('../prompts/judge.md', import.meta.url), 'utf8')
   let requests = 0
@@ -32,8 +57,8 @@ export async function runProbe(options = {}) {
   for (let i = 0; i < samples; i++) {
     const fixture = cases[i % cases.length]
     await capture('judge', i, async () => {
-      const result = await call({ temperature: 0, maxTokens: 60, messages: [{ role: 'system', content: judgePrompt }, { role: 'user', content: JSON.stringify(fixture) }] }, new ModelBudget())
-      const value = parseJudgement(result.text)
+      const result = await call({ temperature: 0, maxTokens: 160, messages: [{ role: 'system', content: judgePrompt }, { role: 'user', content: JSON.stringify(fixture) }] }, new ModelBudget())
+      const value = parseProbeJudgement(result.text)
       if (value && !result.toolCalls.length) { stats.judge.valid++; if (value.leaks_answer === fixture.expectedLeak) stats.judge.agreement++ }
       else failures.push({ kind: 'judge', sample: i, code: 'INVALID_JUDGEMENT' })
     })

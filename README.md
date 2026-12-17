@@ -39,13 +39,14 @@
 
 ```
 React + TypeScript + Vite（界面、收音、按服务端快照恢复）
-  ├── /api/sessions* → Node TypeScript（阶段、连续 ±3、计时、版本与幂等）
-  │     ├── skills/*/SKILL.md → 受限 tutor + 只读 load_skill
-  │     ├── 格式护栏 → 独立判定 → 一次修复 → 模板兜底
-  │     ├── OpenAI 兼容模型客户端（硅基流动；共享超时与调用预算）
+  ├── /api/sessions* → Python FastAPI（阶段、连续 ±3、计时、版本与幂等）
+  │     ├── LangGraph StateGraph → 模型 / ToolNode(load_skill) 循环
+  │     ├── 格式与答案护栏 → 独立判定 → 一次修复 → 模板兜底
+  │     ├── LangChain 模型适配与备用池（硅基流动；共享超时与调用预算）
   │     └── DATA_DIR/sessions/*.json（状态与回执原子提交）
   ├── /api/tts → CosyVoice；失败走浏览器语音降级
   ├── /api/asr → Qwen / SenseVoice；失败走浏览器识别降级
+  ├── /api/materials* → Python PDF / 图片 / Tesseract OCR 与私有材料存储
   └── localStorage：档案/设置/已完成记录/反思；活动会话从服务端恢复
 ```
 
@@ -53,22 +54,31 @@ React + TypeScript + Vite（界面、收音、按服务端快照恢复）
 
 ```bash
 npm install
+uv sync --frozen --python 3.11 # 安装 Python 后端；需要 uv
 npm run dev        # 后端就绪后启动 Vite（页面 5273，API 从默认 3001 选择空闲端口）
-npm test           # 显式收集 .test.ts / .test.mjs，本机假上游与临时文件
+npm test           # Python 后端 + 现有 Node 回归；使用假上游与临时文件
+npm run test:python # 只运行 Python 后端测试
 npm run build      # 构建产物到 dist/
-npm start          # 生产：托管 dist/index.html，运行相同 Node 会话服务
+npm start          # 生产：Python API 同时托管 dist/index.html
 npm run probe:model # 有限真实模型探测，需要密钥并消耗少量额度
 npm run eval:adversarial # 真实对抗评测，生成待人工复核报告
 npm run eval:dialogue   # 真实正常对话与性能评测
+npm run eval:tools      # 真实工具调用、技能边界和注入评测
+npm run eval:materials  # 真实材料模型 + 文本 / 图片 / PDF / OCR / 完整 SRL
+npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 ```
 
-- Node ≥ 22.18。开发与生产的 `/api` 都经过 Node；生产启动前检查 dist/index.html。Ctrl-C 会收尾开发的两个子进程。
+- Node ≥ 22.18、Python ≥ 3.11，使用 uv 管理锁定依赖。开发与生产的 `/api` 都由 Python FastAPI 处理；Node 启动器负责就绪握手、前端和进程收尾。生产启动前检查 dist/index.html。
+- Agent 采用真实 LangGraph 状态图和 LangChain 模型 / 工具组件。选型、模块职责、迁移清单和当前单 worker 限制见 [Python Agent 架构说明](PYTHON_AGENT_ARCHITECTURE.md)。`server/` 保留用于旧实现对照回归，不是默认业务入口；已有 TypeScript 评测报告不能替代新 Python 后端的真实模型质量复核。
 - 开发默认 API 端口 3001 被占用时会自动向后选择空闲端口，并同步更新 Vite 代理；实际地址以启动日志为准。shell 或 `.env` 显式配置 PORT 时优先使用该值，冲突就报错，不能悄悄覆盖；PORT=0 可选一个固定的临时端口。首次后端启动失败会退出整组开发进程，Vite 不会单独留下等待。前端固定 5273，重启前先 Ctrl-C 停掉旧的开发命令。
 - 密钥只从服务端环境变量或 `.env` 读取；未配置 `SILICONFLOW_API_KEY` 时服务显式以模板模式启动，语音依靠现有浏览器降级。`GET /api/health` 显示 model/template；该模式说明配置，不代表外部模型当前一定可用。
 - 所有业务 API 携带 `X-LexiGuide-Client: web`；公开健康检查例外。`/api/llm` 已取消，`VITE_USE_REAL_LLM` 不再使用；更换服务端模型无需重建前端。
 - 内置任务共享 28 秒的默认模型预算和 6 次 HTTP 尝试上限。生成和重写为判定预留时间及调用次数。单个模型默认最多等 3.5 秒。限流、超时、网络错误、可恢复的上游错误和无效输出触发同一阶段的模型切换，轮到下一模型时无需等待原模型的 `Retry-After`。所有生成结果仍经过安全判定。认证、余额、无效请求和主动取消会终止切换。
 - 启用联网的材料陪练共享 6.5 秒预算，主模型和备选仅返回服务器候选问题的编号。当候选模型用尽或判定失败时，服务端使用本地问题。完整请求预留 2 秒提交，浏览器等 45 秒。
 - 评测先输出 `eval-results/*.json` 与 `.annotations.json`，状态 REVIEW_REQUIRED、非零退出是待复核状态。逐条人工标注后，用原命令附 `-- --review <报告路径> --annotations <标注路径>` 离线复核；格式、语义、样本和正常对话指标全部过线才 PASS。
+- 新版通用报告绑定每个用例的完整回合清单、开场、步骤和指定回答判定；工具证明分别记录执行、结果回传、独立判定和最终输出来源。专项报告中的流程 PASS 不等同教学质量放行，独立代理审阅明确标记为非人工签核。
+- Python 后端真实模型验证、已修复的答案泄露及剩余质量项见 [真实端到端评测记录](PYTHON_AGENT_E2E_EVALUATION.md)。
+- 身体反应暗示、关系推定、重复追问等后续修复及同一最终版本的五类完整评测见 [教学质量评测记录](TEACHING_QUALITY_E2E_EVALUATION.md)。
 
 | 环境变量 | 默认值 / 作用 |
 |---|---|

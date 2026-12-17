@@ -30,11 +30,10 @@ function signalOwnedGroup(child, signal) {
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'lexiguide-dev-command-'))
-  await Promise.all(['scripts', 'server', 'shared', 'skills', 'prompts'].map(name => cp(join(root, name), join(dir, name), { recursive: true })))
+  await Promise.all(['scripts', 'backend', 'skills', 'prompts'].map(name => cp(join(root, name), join(dir, name), { recursive: true })))
   await writeFile(join(dir, 'package.json'), '{"type":"module"}')
   const viteMarker = join(dir, 'vite-started.json')
   await mkdir(join(dir, 'node_modules', 'vite', 'bin'), { recursive: true })
-  await Promise.all(['busboy', 'streamsearch'].map(name => cp(join(root, 'node_modules', name), join(dir, 'node_modules', name), { recursive: true })))
   // 仅记录 Vite 是否真的被启动；不占用用户的 5273，也不安装依赖。
   await writeFile(join(dir, 'node_modules', 'vite', 'bin', 'vite.js'), `
     import { writeFileSync } from 'node:fs'
@@ -58,7 +57,7 @@ async function fixture(t) {
   function launch(extra = {}) {
     const child = spawn(process.execPath, ['scripts/dev.mjs'], {
       cwd: dir, detached: true,
-      env: { ...cleanEnv(), HOST: '127.0.0.1', DATA_DIR: join(dir, 'data'), SKILLS_DIR: join(dir, 'skills'), DEV_VITE_MARKER: viteMarker, ...extra },
+      env: { ...cleanEnv(), HOST: '127.0.0.1', DATA_DIR: join(dir, 'data'), SKILLS_DIR: join(dir, 'skills'), LEXIGUIDE_PYTHON: join(root, '.venv', 'bin', 'python'), DEV_VITE_MARKER: viteMarker, ...extra },
     })
     let output = ''
     child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk })
@@ -86,13 +85,13 @@ async function freePort() {
   return port
 }
 
-async function markerWithin(path, milliseconds) {
+async function markerWithin(path, milliseconds, proc) {
   const deadline = Date.now() + milliseconds
   while (Date.now() < deadline) {
     if (existsSync(path)) return JSON.parse(await readFile(path, 'utf8'))
     await new Promise(resolve => setTimeout(resolve, 20))
   }
-  throw new Error('Vite 测试进程未启动')
+  throw new Error(`Vite 测试进程未启动：${proc?.output() ?? ''}`)
 }
 
 test('显式 PORT 被占用时开发命令非零退出，不能先启动 Vite 或留下 watch 等待', async t => {
@@ -128,7 +127,7 @@ test('.env 中的显式 PORT 同样不能被默认值覆盖或忽略冲突', asy
 test('真实后端就绪后才启动 Vite，端口一致且材料入口默认启用', async t => {
   const port = await freePort()
   const f = await fixture(t), proc = f.launch({ PORT: String(port), SILICONFLOW_API_KEY: '' })
-  const marker = await markerWithin(f.viteMarker, 5000)
+  const marker = await markerWithin(f.viteMarker, 5000, proc)
   assert.equal(marker.apiPort, String(port))
   assert.equal(marker.backendReady, true, `Vite 在后端可用前启动：${proc.output()}`)
   const backend = `http://127.0.0.1:${port}`

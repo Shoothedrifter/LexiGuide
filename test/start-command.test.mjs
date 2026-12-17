@@ -24,11 +24,18 @@ async function fixture(t, { built = true } = {}) {
   if (built) { await mkdir(join(dir, 'dist')); await writeFile(join(dir, 'dist', 'index.html'), '<h1>command fixture</h1>') }
   const children = []
   t.after(async () => {
-    for (const proc of children) { if (proc.child.exitCode === null && proc.child.signalCode === null) proc.child.kill('SIGKILL'); await proc.exit }
+    for (const proc of children) {
+      if (proc.child.exitCode === null && proc.child.signalCode === null) proc.child.kill('SIGTERM')
+      const timer = setTimeout(() => {
+        if (proc.child.exitCode !== null || proc.child.signalCode !== null) return
+        try { process.kill(-proc.child.pid, 'SIGKILL') } catch (error) { if (error.code !== 'ESRCH') throw error }
+      }, 5000)
+      try { await proc.exit } finally { clearTimeout(timer) }
+    }
     await rm(dir, { recursive: true, force: true })
   })
   const launch = (extra = {}) => {
-    const child = spawn(process.execPath, startArgs, { cwd: dir, env: { ...cleanEnv(), HOST: '127.0.0.1', PORT: '0', NODE_ENV: 'production', DATA_DIR: join(dir, 'data'), STATIC_DIR: join(dir, 'dist'), SKILLS_DIR: join(root, 'skills'), ...extra } })
+    const child = spawn(process.execPath, startArgs, { cwd: dir, detached: true, env: { ...cleanEnv(), HOST: '127.0.0.1', PORT: '0', NODE_ENV: 'production', DATA_DIR: join(dir, 'data'), STATIC_DIR: join(dir, 'dist'), SKILLS_DIR: join(root, 'skills'), ...extra } })
     let output = '', errors = ''
     child.stdout.setEncoding('utf8').on('data', chunk => { output += chunk })
     child.stderr.setEncoding('utf8').on('data', chunk => { errors += chunk })
@@ -76,6 +83,8 @@ test('无密钥模板模式可启动探活和托管静态文件，日志明确�
   assert.deepEqual(await (await fetch(`${url}/api/health`)).json(), { ok: true, mode: 'template' })
   assert.equal(await (await fetch(`${url}/?from=command`)).text(), '<h1>command fixture</h1>')
   assert.match(proc.errors(), /"mode":"template"/)
+  assert.match(proc.errors(), /"runtime":"python"/)
+  assert.match(proc.errors(), /"agent":"langgraph"/)
 })
 test('实际启动命令读取.env的密钥和PORT，真实模式探活不调用外部API', async t => {
   const f = await fixture(t), port = await freePort()

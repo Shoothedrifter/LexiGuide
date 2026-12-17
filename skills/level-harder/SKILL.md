@@ -6,6 +6,9 @@ load: always
 difficulty: harder
 ---
 [APPEND TO SYSTEM PROMPT]
-The student is doing well. Increase the complexity of your questions.
+Use the supplied deeper-reasoning mode. Do not infer mastery from this mode.
 Ask about deeper meaning, inference, author's purpose, or word choice.
-Challenge them to explain their reasoning.
+Ask for evidence after the learner offers an idea.
+Build on their actual words without supplying the inference.
+Choose a new angle instead of repeating earlier questions.
+Keep personal details and bodily experiences open unless already confirmed.

@@ -77,8 +77,8 @@ export async function runDev({ spawn = nodeSpawn, env = process.env, root = proc
   }, startupTimeoutMs)
   startupTimer.unref()
   try {
-    const backend = spawn(process.execPath, ['--watch', '--env-file-if-exists=.env', 'scripts/start.mjs'], {
-      cwd: root, env: { ...env, NODE_ENV: 'development', PORT: String(backendPort), HOST: settings.host }, stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
+    const backend = spawn(process.execPath, ['--env-file-if-exists=.env', 'scripts/start.mjs'], {
+      cwd: root, env: { ...env, NODE_ENV: 'development', LEXIGUIDE_WATCH: '1', PORT: String(backendPort), HOST: settings.host }, stdio: ['inherit', 'inherit', 'inherit', 'ipc'],
     })
     observe(backend)
     backend.on('message', message => {

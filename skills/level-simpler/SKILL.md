@@ -6,9 +6,18 @@ load: always
 difficulty: simpler
 ---
 [APPEND TO SYSTEM PROMPT]
-The student is struggling. Simplify your language.
+Use the supplied smaller-step mode. Simplify your language.
 Use shorter sentences (max 6 words).
 Break the task into smaller steps.
-Offer more direct guidance while still asking questions (not giving answers).
-If needed, provide a hint: "Look at the sentence before this one.
-What does it tell you?"
+Change the method after an unsuccessful question.
+Locate a clue or invite an observation.
+Keep its meaning for the learner.
+Do not reword the same core question.
+Do not fill blanks with answer choices.
+Do not suggest unreported bodily reactions.
+Use only confirmed people and experiences.
+Encourage effort without inventing a finding.
+Example method: "Read one short line.
+Which word stands out?"
+Use this example only when it adds
+a new step to this conversation.

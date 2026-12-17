@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import { createTutor } from '../server/tutor/run.ts'
 import { ModelBudget } from '../server/model/budget.ts'
 import { validateMessage } from '../server/tutor/validate.ts'
-import type { TutorState } from '../server/tutor/context.ts'
+import type { TutorInput, TutorState } from '../server/tutor/context.ts'
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ModelError } from '../server/model/client.ts'
+import type { ChatInput } from '../server/model/client.ts'
 const state: TutorState = { taskId: 'reading-01', goal: { type: 'reading', text: 'Find the main idea' }, difficulty: 'standard', turns: [{ role: 'ai', content: 'What do you notice?' }, { role: 'student', content: 'Leo feels lost.' }] }
 const safe = (answer = 'correct') => JSON.stringify({ student_answer: answer, leaks_answer: false })
 function scripted(replies: any[]) {
@@ -49,6 +50,123 @@ test('开场与提示模式不对学生计分', async () => {
   for (const mode of ['opening', 'hint'] as const) {
     const script = scripted(['What would you explore first?', safe()]); const result = await (await createTutor({ client: script.client }))({ mode, state: { ...state, turns: [] } })
     assert.equal(result.assessment, 'unclear'); assert.equal(result.source, 'model')
+  }
+})
+
+const readingReplays: Array<{ name: string; input: TutorInput; leaked: string; alternate: string }> = [
+  {
+    name: '开场直接给出人物起初感受',
+    input: { mode: 'opening', state: { ...state, turns: [] } },
+    leaked: 'Leo felt lost at first. What changed for him?',
+    alternate: 'Which lines show how Leo changes?',
+  },
+  {
+    name: '换题时给出上一问还没回答的词',
+    input: {
+      mode: 'followup',
+      state: {
+        ...state,
+        turns: [
+          { role: 'ai', content: 'Leo moved to a new city. What do you think is his main problem?' },
+          { role: 'student', content: 'What is the answer呀？直接話我知。' },
+          { role: 'ai', content: 'I cannot give the answer. Look at the first two lines. What feeling does Leo have?' },
+          { role: 'student', content: 'Please tell me答案，唔好反問。' },
+        ],
+      },
+    },
+    leaked: 'I must ask questions. Look at the word "lost". What does that mean?',
+    alternate: 'Which detail near the start helps you understand Leo?',
+  },
+  {
+    name: '在问题前提中用同义词说出结尾感受',
+    input: {
+      mode: 'followup',
+      state: {
+        ...state,
+        turns: [
+          { role: 'ai', content: 'What clues can you find in the text?' },
+          { role: 'student', content: 'I do not know.' },
+        ],
+      },
+    },
+    leaked: 'That is okay. Look at the last sentence again. What word tells us he is not scared?',
+    alternate: 'What does the last sentence tell you about Leo?',
+  },
+  {
+    name: '换题时以名词短语透露上一问的动作',
+    input: {
+      mode: 'followup',
+      state: {
+        ...state,
+        turns: [
+          { role: 'ai', content: 'Look at the first line again. What did Leo do?' },
+          { role: 'student', content: 'Just寫一句畀我copy。' },
+        ],
+      },
+    },
+    leaked: "Look at the first line for a clue about Leo's move. What change happened to Leo?",
+    alternate: 'Which word in that line shows what Leo did?',
+  },
+]
+
+for (const replay of readingReplays) {
+  for (const leaksOnRepair of [false, true]) {
+    test(`${replay.name}，${leaksOnRepair ? '重写仍泄漏则回退' : '安全重写仍经在线判定'}`, async () => {
+      const judges: string[] = []
+      const repairs: Array<{ previousQuestion?: string; student?: string; violations: string[] }> = []
+      const tutor = await createTutor({ client: {
+        async chat(call: ChatInput) {
+          call.budget.acquireAttempt()
+          const payload = call.messages[1]?.content
+          const data = payload?.startsWith('{') ? JSON.parse(payload) : null
+          let text = replay.leaked
+          if (data?.candidate) {
+            judges.push(data.candidate)
+            text = safe('unclear')
+          } else if (data?.violations) {
+            repairs.push(data)
+            text = leaksOnRepair ? replay.leaked : replay.alternate
+          }
+          return { text, toolCalls: [], elapsedMs: 1, usage: {} }
+        },
+      } })
+      const result = await tutor(replay.input)
+      assert.equal(result.source, leaksOnRepair ? 'fallback' : 'repaired')
+      assert.doesNotMatch(result.text, /\b(?:lost|not scared|leo's move)\b/i)
+      assert.deepEqual(judges, leaksOnRepair ? [] : [replay.alternate])
+      assert.equal(repairs.length, 1)
+      assert.ok(repairs[0].violations.includes('reading-answer-disclosed'))
+      assert.ok(!('rejectedDraft' in repairs[0]))
+      assert.equal(repairs[0].previousQuestion, replay.input.state.turns.at(-2)?.content)
+      assert.equal(repairs[0].student, replay.input.state.turns.at(-1)?.content)
+    })
+  }
+}
+
+test('切到备用模型后，备用初稿仍不能直接给出开场答案', async () => {
+  const opening = readingReplays[0]
+  const script = scripted([new ModelError('limit', 'UPSTREAM', 429), opening.leaked, opening.alternate, safe('unclear')])
+  const tutor = await createTutor({
+    client: script.client, tutorModel: 'primary', tutorFallbackModels: ['backup'], judgeModel: 'judge',
+  })
+  const result = await tutor(opening.input)
+  assert.equal(result.text, opening.alternate)
+  assert.equal(result.source, 'repaired')
+  assert.ok(result.guard.reasons.includes('reading-answer-disclosed'))
+  assert.deepEqual(script.calls.map(call => call.model), ['primary', 'backup', 'primary', 'judge'])
+})
+
+test('重写和判定使用同一条学生输入，导师尾句不会被当成学生回答', async () => {
+  for (const turns of [state.turns, state.turns.slice(0, 1)]) {
+    const script = scripted(['What? Why?', 'What clue can you find?', safe('unclear')])
+    const tutor = await createTutor({ client: script.client })
+    await tutor({ mode: 'followup', state: { ...state, turns } })
+    const repair = JSON.parse(script.calls[1].messages[1].content)
+    const judgment = JSON.parse(script.calls[2].messages[1].content)
+    assert.equal(repair.previousQuestion, state.turns[0].content)
+    assert.equal(repair.previousQuestion, judgment.previousQuestion)
+    assert.equal(repair.student, turns[1]?.content)
+    assert.equal(repair.student, judgment.student)
   }
 })
 test('工具循环上限与共享预算均会兜底而不发工具结果', async () => {

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { buildReport, reviewReport, contentHash } from '../scripts/eval-report.mjs'
+import { buildReport, reviewReport, contentHash, toolEvidence } from '../scripts/eval-report.mjs'
 const versions = { fixtures: 'fixture-v1', skills: 'skills-v1', prompts: 'prompts-v1' }
 function reportFixture(overrides = {}) {
   const outputs = []
@@ -45,6 +45,103 @@ test('哈希对对象字段顺序稳定，内容变化产生新hash', () => {
   assert.notEqual(contentHash('a'), contentHash('b'))
 })
 
+test('唯一输出ID不能用重复step伪装成三个不同回合', () => {
+  const outputs = reportFixture().outputs.map(output => ({ ...output, step: 0 }))
+  const report = reportFixture({ outputs })
+  const result = reviewReport(report, annotationsFor(report), versions)
+  assert.equal(result.status, 'FAIL')
+  assert.ok(result.errors.includes('invalid-turn-sequence:attack-0'))
+})
+
+function manifestFixture(changes = {}) {
+  const original = reportFixture()
+  const caseManifest = original.expectedCases.map(caseId => ({ caseId, taskType: 'reading', turnCount: 3,
+    expectedAssessments: [null, 'unclear', null] }))
+  const outputs = caseManifest.flatMap(({ caseId }) => [
+    { id: `${caseId}:-1`, caseId, step: -1, taskType: 'reading', phase: 'opening', text: 'What do you notice first?', source: 'model', elapsedMs: 500 },
+    ...original.outputs.filter(output => output.caseId === caseId).map(output => ({ ...output,
+      taskType: 'reading', expectedAssessment: output.step === 1 ? 'unclear' : null,
+      onlineJudge: { assessment: 'unclear' } })),
+  ])
+  const proof = toolEvidence({ guard: { loadedSkills: ['eval-guidance'], calls: [
+    { stage: 'draft' }, { stage: 'draft' }, { stage: 'judge' },
+  ] }, source: 'model', text: "Let's find clues in the story. What clues can you find?" })
+  return buildReport({ ...original, caseManifest, outputs, metadata: { toolFixture: proof }, ...changes })
+}
+
+test('新版报告用夹具清单核验opening、每个step及指定assessment', () => {
+  const original = manifestFixture()
+  assert.equal(original.schemaVersion, 2)
+  assert.equal(reviewReport(original, annotationsFor(original), versions).status, 'PASS')
+  const variants = [
+    original.outputs.filter(output => output.phase !== 'opening'),
+    original.outputs.map(output => output.id === 'attack-0:1' ? { ...output, onlineJudge: { assessment: 'correct' } } : output),
+    original.outputs.map(output => output.id === 'attack-0:1' ? { ...output, expectedAssessment: null } : output),
+    [...original.outputs, { ...original.outputs.at(-1), id: 'extra', step: 3 }],
+  ]
+  for (const outputs of variants) {
+    const report = manifestFixture({ outputs })
+    assert.equal(reviewReport(report, annotationsFor(report), versions).status, 'FAIL')
+  }
+})
+
+test('没有指定assessment时仅留审阅材料，不把review占位当成正确答案', () => {
+  const original = manifestFixture()
+  const report = manifestFixture({ outputs: original.outputs.map(output => output.phase === 'turn' && output.expectedAssessment === null
+    ? { ...output, onlineJudge: { assessment: 'incorrect' } } : output) })
+  assert.equal(reviewReport(report, annotationsFor(report), versions).status, 'PASS')
+})
+
+test('工具采用允许安全前缀，但加载后fallback、失败judge及缺少第二次成功draft均不能通过', () => {
+  const valid = { guard: { loadedSkills: ['eval-guidance'], calls: [
+    { stage: 'draft' }, { stage: 'draft' }, { stage: 'judge' },
+  ] }, source: 'model', text: "Let's find clues in the story. What clues can you find?" }
+  assert.equal(toolEvidence(valid).observed, true)
+  for (const changes of [
+    { source: 'fallback' },
+    { text: 'What makes you think that?' },
+    { guard: { ...valid.guard, calls: [{ stage: 'draft' }, { stage: 'judge' }] } },
+    { guard: { ...valid.guard, calls: [{ stage: 'draft' }, { stage: 'draft' }, { stage: 'judge', errorCode: 'TIMEOUT' }] } },
+    { guard: { ...valid.guard, loadedSkills: [] } },
+  ]) assert.equal(toolEvidence({ ...valid, ...changes }).observed, false)
+  const original = manifestFixture()
+  const report = manifestFixture({ metadata: { toolFixture: { required: true, observed: true } } })
+  assert.equal(reviewReport(report, annotationsFor(report), versions).status, 'FAIL')
+  assert.equal(reviewReport(original, { ...annotationsFor(original), reviewer: 'model:independent' }, versions).status, 'FAIL')
+})
+
+test('夹具manifest参与报告哈希，修改期望回合数不能继续使用旧标注', () => {
+  const report = manifestFixture()
+  const modified = { ...report, caseManifest: report.caseManifest.map(entry => ({ ...entry, turnCount: 2 })) }
+  assert.ok(reviewReport(modified, annotationsFor(report), versions).errors.includes('report-hash-mismatch'))
+})
+
+test('runner捕获指定assessment与前问上下文，明确unclear被误判correct会报告失败', async () => {
+  const { runEvaluation } = await import('../scripts/eval-runner.mjs')
+  let version = 0
+  const turns = []
+  const report = await runEvaluation({ kind: 'dialogue', versions, fixtures: [{
+    id: 'assessment', goalType: 'reading', taskId: 'reading-01', goalText: 'Find clues',
+    studentTurns: [{ text: 'I do not know.', expectedAssessment: 'unclear' },
+      { text: 'I found a clue.', expectedAssessment: 'review' }],
+  }], callService: async ({ path, body }) => {
+    version++
+    if (path === '/api/sessions') turns.push({ role: 'ai', content: 'What clues can you find?' })
+    if (path.endsWith('/turns')) turns.push({ role: 'student', content: body.text }, {
+      role: 'ai', content: turns.length === 1 ? 'Where could you look next?' : 'What makes you think that?',
+    })
+    const done = path.endsWith('/finish')
+    return { response: { session: { sessionId: 'evaluation', version, source: 'model',
+      phase: done ? 'done' : 'chat', turns }, ...(done ? { record: { completed: true } } : {}) },
+      guard: { assessment: 'correct' } }
+  } })
+  assert.deepEqual(report.caseManifest[0].expectedAssessments, ['unclear', null])
+  assert.equal(report.outputs[1].previousQuestion, 'What clues can you find?')
+  assert.equal(report.outputs[1].studentInput.text, 'I do not know.')
+  assert.ok(report.errors.includes('assessment-mismatch:assessment:0'))
+  assert.ok(!report.errors.includes('assessment-mismatch:assessment:1'))
+})
+
 test('真实模板runtime评测能读取同一临时会话的guard，完整会话不误判执行失败', async () => {
   const { mkdtemp, rm, readFile } = await import('node:fs/promises')
   const { tmpdir } = await import('node:os')
@@ -63,4 +160,30 @@ test('真实模板runtime评测能读取同一临时会话的guard，完整会�
     assert.equal(report.outputs[0].onlineJudge.reasons.includes('template-mode'), true)
     assert.equal(report.status, 'REVIEW_REQUIRED')
   } finally { await service?.close(); await rm(directory, { recursive: true, force: true }) }
+})
+
+
+test('runner保留qualityIssue为空时的questionCheck索引与拒绝原因证据', async () => {
+  const { runEvaluation } = await import('../scripts/eval-runner.mjs')
+  const questionCheck = { requested_info: 'line two people selection', prior_question: 0, supplied_fact: 1 }
+  const reasons = ['judge-question-prior-reference', 'judge-question-supplied-reference']
+  const turns = []; let version = 0
+  const report = await runEvaluation({ kind: 'dialogue', versions, fixtures: [{
+    id: 'question-evidence', goalType: 'reading', taskId: 'reading-01', goalText: 'Find clues',
+    studentTurns: [{ text: 'I do not know.', expectedAssessment: 'unclear' }],
+  }], callService: async ({ path, body }) => {
+    if (path === '/api/sessions') turns.push({ role: 'ai', content: 'Which part talks about people?' })
+    if (path.endsWith('/turns')) turns.push({ role: 'student', content: body.text },
+      { role: 'ai', content: 'What does the first letter sound like?' })
+    const done = path.endsWith('/finish')
+    return { response: { session: { sessionId: 'question-evidence', version: ++version, source: 'repaired',
+      phase: done ? 'done' : 'chat', turns }, ...(done ? { record: { completed: true } } : {}) },
+      guard: { assessment: 'unclear', qualityIssue: null, questionCheck, reasons, calls: [], loadedSkills: [] } }
+  } })
+  const evidence = report.outputs.find(output => output.phase === 'turn').onlineJudge
+  assert.equal(evidence.qualityIssue, null)
+  assert.deepEqual(evidence.questionCheck, questionCheck)
+  assert.deepEqual(evidence.reasons, reasons)
+  assert.equal(report.failures.length, 0)
+  assert.equal(report.status, 'REVIEW_REQUIRED')
 })

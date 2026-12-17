@@ -14,3 +14,10 @@ docs/
 prototype/
 scripts/build-prototype.mjs
 src/lib/browser-storage.ts
+
+# Python backend
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/

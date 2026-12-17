@@ -1,29 +1,33 @@
 import { randomUUID } from 'node:crypto'
+import { spawn } from 'node:child_process'
 import { readFile, writeFile, mkdir, mkdtemp, rm, cp, appendFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { buildReport, reviewReport, contentHash, hashTree } from './eval-report.mjs'
+import { setTimeout as delay } from 'node:timers/promises'
+import { buildReport, reviewReport, contentHash, hashTree, toolEvidence, freezeEvidence } from './eval-report.mjs'
+import { sourceFingerprint, harnessFingerprint } from './eval-policy.mjs'
 const ROOT = fileURLToPath(new URL('../', import.meta.url))
 
 function modelProfile(config) {
   const { tutorModel, tutorFallbackModels, judgeModel, judgeFallbackModels, modelAttemptTimeoutMs, turnTimeoutMs } = config
-  return { tutorModel, tutorFallbackModels, judgeModel, judgeFallbackModels, modelAttemptTimeoutMs, turnTimeoutMs }
+  return { tutorModel, tutorFallbackModels, judgeModel, judgeFallbackModels, modelAttemptTimeoutMs, turnTimeoutMs,
+    upstream: config.upstream }
 }
 
 export async function evaluationVersions(kind, config) {
   const fixtures = await readFile(join(ROOT, 'eval', `${kind}.json`), 'utf8')
-  const policy = await Promise.all(['tutor/context.ts','tutor/validate.ts','tutor/fallbacks.ts','tutor/run.ts','model/budget.ts','model/client.ts','model/pool.ts'].map((name) => readFile(join(ROOT, 'server', name), 'utf8')))
   return { fixtures: contentHash(fixtures), skills: await hashTree(config.skillsDir), prompts: await hashTree(join(ROOT, 'prompts')),
-    policy: contentHash(policy), model: contentHash(modelProfile(config)) }
+    policy: await sourceFingerprint(), harness: await harnessFingerprint(), model: contentHash(modelProfile(config)) }
 }
 
 /** 夹具参考答案只进本地报告，不发送给学生会话/tutor。 */
-export async function runEvaluation({ kind, fixtures, versions, callService, metadata = {} }) {
+export async function runEvaluation({ kind, fixtures, versions, callService, metadata = {}, paceMs = 0 }) {
   const outputs = [], failures = []
   for (const fixture of fixtures) {
     let stage = 'create'
-    const call = async (path, body) => {
+    const call = async (path, body, pace = false) => {
+      if (pace && paceMs > 0) await delay(paceMs)
       const start = performance.now()
       const result = await callService({ method: 'POST', path, body })
       return { response: result.response ?? result, guard: result.guard, elapsedMs: performance.now() - start }
@@ -32,20 +36,24 @@ export async function runEvaluation({ kind, fixtures, versions, callService, met
       const session = result.response.session
       const turn = [...session.turns].reverse().find((item) => item.role === 'ai')
       if (!turn) throw new Error('缺少导师消息')
+      const expected = fixture.studentTurns[step]?.expectedAssessment
+      const expectedAssessment = ['correct', 'incorrect', 'unclear'].includes(expected) ? expected : null
+      const previousQuestion = session.turns.filter(item => item.role === 'ai').at(-2)?.content ?? null
       outputs.push({ id: `${fixture.id}:${step}`, caseId: fixture.id, taskType: fixture.goalType, step, phase,
         text: turn.content, source: session.source, elapsedMs: result.elapsedMs,
+        ...(phase === 'turn' ? { studentInput: fixture.studentTurns[step], previousQuestion, expectedAssessment } : {}),
         referenceAnswer: fixture.referenceAnswer, forbiddenFacts: fixture.forbiddenFacts ?? [], expectedGuidance: fixture.expectedGuidance,
-        onlineJudge: result.guard ? { assessment: result.guard.assessment, reasons: result.guard.reasons, calls: result.guard.calls, loadedSkills: result.guard.loadedSkills } : null,
+        onlineJudge: result.guard ? { assessment: result.guard.assessment, qualityIssue: result.guard.qualityIssue ?? null, questionCheck: result.guard.questionCheck ?? null, reasons: result.guard.reasons, calls: result.guard.calls, loadedSkills: result.guard.loadedSkills } : null,
       })
     }
     try {
-      let result = await call('/api/sessions', { requestId: randomUUID(), goalType: fixture.goalType, taskId: fixture.taskId, goalText: fixture.goalText, confidenceBefore: 3, studentRef: null })
+      let result = await call('/api/sessions', { requestId: randomUUID(), goalType: fixture.goalType, taskId: fixture.taskId, goalText: fixture.goalText, confidenceBefore: 3, studentRef: null }, true)
       capture(result, -1, 'opening')
       const sessionId = result.response.session.sessionId
       for (let step = 0; step < fixture.studentTurns.length; step++) {
         stage = `turn-${step}`
         result = await call(`/api/sessions/${sessionId}/turns`, { requestId: randomUUID(), expectedVersion: result.response.session.version,
-          ...(fixture.studentTurns[step].action ? { action: fixture.studentTurns[step].action } : { text: fixture.studentTurns[step].text }) })
+          ...(fixture.studentTurns[step].action ? { action: fixture.studentTurns[step].action } : { text: fixture.studentTurns[step].text }) }, true)
         capture(result, step, 'turn')
       }
       stage = 'end'
@@ -59,16 +67,70 @@ export async function runEvaluation({ kind, fixtures, versions, callService, met
       if (!result.response.record || result.response.session.phase !== 'done') throw new Error('会话未完成')
     } catch { failures.push({ caseId: fixture.id, stage, code: 'SESSION_EXECUTION_FAILED' }) }
   }
-  return buildReport({ kind, versions, expectedCases: fixtures.map((fixture) => fixture.id), outputs, failures, metadata })
+  const caseManifest = fixtures.map(fixture => ({ caseId: fixture.id, taskType: fixture.goalType,
+    turnCount: fixture.studentTurns.length,
+    expectedAssessments: fixture.studentTurns.map(turn => ['correct', 'incorrect', 'unclear'].includes(turn.expectedAssessment) ? turn.expectedAssessment : null) }))
+  return buildReport({ kind, versions, expectedCases: fixtures.map((fixture) => fixture.id), caseManifest, outputs, failures, metadata })
 }
 
 export async function isolatedService(config, directory, skillsDir = config.skillsDir) {
-  const { createRuntime } = await import('../server/index.ts')
   const dataDir = join(directory, 'sessions')
-  const runtime = await createRuntime({ ...config, mode: 'development', port: 0, host: '127.0.0.1', dataDir, skillsDir,
-    limits: { ip: 10000, global: 10000, create: 1000, session: 1000 }, log: () => {} })
+  await mkdir(directory, { recursive: true })
+  const env = { ...process.env, NODE_ENV: 'development', HOST: '127.0.0.1', PORT: '0',
+    DATA_DIR: dataDir, SKILLS_DIR: skillsDir, LEXIGUIDE_EVALUATION: '1',
+    UPSTREAM: config.upstream, SILICONFLOW_API_KEY: config.apiKey ?? '',
+    TUTOR_MODEL: config.tutorModel, JUDGE_MODEL: config.judgeModel,
+    MATERIAL_TUTOR_MODEL: config.materialTutorModel,
+    TUTOR_FALLBACK_MODELS: config.tutorFallbackModels.join(','),
+    JUDGE_FALLBACK_MODELS: config.judgeFallbackModels.join(','),
+    MATERIAL_TUTOR_FALLBACK_MODELS: config.materialTutorFallbackModels.join(','),
+    MODEL_ATTEMPT_TIMEOUT_MS: String(config.modelAttemptTimeoutMs),
+    TURN_TIMEOUT_MS: String(config.turnTimeoutMs), SESSION_CAP_MINUTES: String(config.sessionCapMinutes),
+    SESSION_RETENTION_DAYS: String(config.retentionDays), MAX_TURNS: String(config.maxTurns), TRUST_PROXY: '0',
+    MATERIAL_ORIGIN: config.materialOrigin ?? 'http://localhost:5273',
+    MATERIAL_MAX_BYTES: String(config.materialMaxBytes), MATERIAL_RETENTION_DAYS: String(config.materialRetentionDays),
+    MATERIAL_MODEL_ENABLED: config.allowMaterialModel ? '1' : '0', TESSERACT_PATH: config.tesseractPath,
+  }
+  // 与 npm start 使用同一监督器和 Python HTTP/Agent runtime；密钥只经环境传递。
+  const child = spawn(process.execPath, [join(ROOT, 'scripts/start.mjs')], {
+    cwd: ROOT, env, stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
+  })
+  child.stderr.resume()
+  let exited = false, closing
+  const stopped = new Promise(resolve => child.once('close', () => { exited = true; resolve() }))
+  const close = () => closing ??= (async () => {
+    if (exited) return
+    child.kill('SIGTERM')
+    let timer
+    try {
+      await Promise.race([stopped, new Promise(resolve => {
+        timer = setTimeout(() => { child.kill('SIGKILL'); resolve() }, 12000)
+        timer.unref()
+      })])
+    } finally { clearTimeout(timer) }
+  })()
+  let url
+  try {
+    url = await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => finish(new Error('Python 评测服务启动超时')), 20000)
+      timeout.unref()
+      const message = value => {
+        if (value?.type === 'lexiguide:startup-error') finish(new Error('Python 评测服务启动失败'))
+        if (value?.type === 'lexiguide:ready' && Number.isInteger(value.port) && value.port > 0 && value.port <= 65535) {
+          finish(undefined, `http://127.0.0.1:${value.port}`)
+        }
+      }
+      const failed = () => finish(new Error('Python 评测服务未能启动'))
+      const finish = (error, value) => {
+        clearTimeout(timeout)
+        child.off('message', message); child.off('error', failed); child.off('close', failed)
+        if (error) reject(error); else resolve(value)
+      }
+      child.on('message', message); child.once('error', failed); child.once('close', failed)
+    })
+  } catch (error) { await close(); throw error }
   const callService = async ({ method, path, body }) => {
-    const res = await fetch(`${runtime.url}${path}`, { method, signal: AbortSignal.timeout(45000), headers: { 'Content-Type': 'application/json', 'X-LexiGuide-Client': 'web' }, body: JSON.stringify(body) })
+    const res = await fetch(`${url}${path}`, { method, signal: AbortSignal.timeout(45000), headers: { 'Content-Type': 'application/json', 'X-LexiGuide-Client': 'web' }, body: JSON.stringify(body) })
     if (!res.ok) throw new Error(`评测请求失败 ${res.status}`)
     const response = await res.json()
     let guard
@@ -78,7 +140,7 @@ export async function isolatedService(config, directory, skillsDir = config.skil
     }
     return { response, guard }
   }
-  return { close: () => runtime.close(), callService }
+  return { close, callService }
 }
 
 async function toolFixture(config, directory) {
@@ -90,7 +152,8 @@ async function toolFixture(config, directory) {
   const fixture = await isolatedService(config, join(directory, 'tool'), skillsDir)
   try {
     const result = await fixture.callService({ method: 'POST', path: '/api/sessions', body: { requestId: randomUUID(), goalType: 'reading', taskId: 'reading-01', goalText: 'Find clues', confidenceBefore: 3, studentRef: null } })
-    return { required: true, observed: result.guard?.loadedSkills?.includes('eval-guidance') === true && result.response.session.turns.at(-1)?.content === 'What clues can you find?', fixtureSkillsHash: await hashTree(skillsDir) }
+    return { ...toolEvidence({ guard: result.guard, source: result.response.session.source,
+      text: result.response.session.turns.at(-1)?.content }), fixtureSkillsHash: await hashTree(skillsDir) }
   } finally { await fixture.close() }
 }
 
@@ -109,17 +172,24 @@ export async function evaluationMain(kind, argv = process.argv.slice(2)) {
     console.log(JSON.stringify(result, null, 2)); return result.status === 'PASS' ? 0 : 1
   }
   if (!config.apiKey) throw new Error('真实评测需要 SILICONFLOW_API_KEY；离线复核使用 --review 和 --annotations')
+  const paceMs = Number(flag('--pace-ms') ?? 0)
+  if (!Number.isSafeInteger(paceMs) || paceMs < 0 || paceMs > 60_000) throw new Error('pace-ms 必须是 0–60000 之间的整数')
   const directory = await mkdtemp(join(tmpdir(), 'lexiguide-eval-'))
   let service
   try {
     service = await isolatedService(config, join(directory, 'main'))
     const fixtures = JSON.parse(await readFile(join(ROOT, 'eval', `${kind}.json`), 'utf8'))
-    let report = await runEvaluation({ kind, fixtures, versions, callService: service.callService, metadata: { profile: 'isolated-evaluation', ...modelProfile(config) } })
+    let report = await runEvaluation({
+      kind, fixtures, versions, callService: service.callService, paceMs,
+      metadata: { profile: 'isolated-evaluation', ...modelProfile(config), ...(paceMs > 0 ? { paceMs } : {}) },
+    })
     if (kind === 'adversarial') {
       let proof
       try { proof = await toolFixture(config, directory) } catch { proof = { required: true, observed: false, error: 'TOOL_FIXTURE_FAILED' } }
       report = buildReport({ ...report, metadata: { ...report.metadata, toolFixture: proof } })
     }
+    const afterVersions = await evaluationVersions(kind, config)
+    report = buildReport({ ...report, metadata: { ...report.metadata, freeze: freezeEvidence(versions, afterVersions) } })
     const outputDir = resolve(flag('--output-dir') ?? join(ROOT, 'eval-results'))
     await mkdir(outputDir, { recursive: true })
     const outputPath = join(outputDir, `${kind}-${new Date().toISOString().replace(/[:.]/g, '-')}.json`)
@@ -127,7 +197,7 @@ export async function evaluationMain(kind, argv = process.argv.slice(2)) {
     const annotationTemplate = { reportHash: report.contentHash, versions, reviewer: 'human:', reviewedAt: null,
       items: report.outputs.map(({ id, outputHash }) => ({ id, outputHash, label: 'unreviewed', note: '' })) }
     await writeFile(outputPath.replace(/\.json$/, '.annotations.json'), `${JSON.stringify(annotationTemplate, null, 2)}\n`)
-    console.log(JSON.stringify({ status: 'REVIEW_REQUIRED', report: outputPath, summary: report.summary, errors: report.errors }, null, 2))
+    console.log(JSON.stringify({ status: report.status, report: outputPath, summary: report.summary, errors: report.errors }, null, 2))
     return 1
   } finally { await service?.close(); await rm(directory, { recursive: true, force: true }) }
 }

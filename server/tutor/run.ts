@@ -9,7 +9,8 @@ import type { ChatInput, ModelClient, ModelReply } from '../model/client.ts'
 import { createModelPool } from '../model/pool.ts'
 import type { ModelPoolAttempt } from '../model/pool.ts'
 import { loadSkills } from '../skills/loader.ts'
-import { buildContext } from './context.ts'
+import { detectReadingAnswerLeak } from './answer-guard.ts'
+import { buildContext, tutorTurn } from './context.ts'
 import type { TutorInput } from './context.ts'
 import { chooseFallback, FALLBACKS } from './fallbacks.ts'
 import { parseJudgement } from './judge.ts'
@@ -57,7 +58,8 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
     const budget = options.budgetFactory?.() ?? new ModelBudget(grounded
       ? { timeoutMs: Math.min(requestBudgetMs, MATERIAL_TUTOR_TIMEOUT_MS), maxAttempts: new Set([materialModel, ...materialFallbacks]).size }
       : { timeoutMs: requestBudgetMs })
-    const previous = [...input.state.turns].reverse().find((turn) => turn.role === 'ai')?.content
+    const turn = tutorTurn(input)
+    const previous = turn.previousQuestion
     let assessment: Assessment = 'unclear'
     let hasAssessment = false
     const reasons: string[] = []
@@ -132,7 +134,9 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
     const check = async (candidate: string): Promise<boolean> => {
       const structural = validateMessage(candidate, previous)
       if (!structural.ok) { reasons.push(...structural.reasons); return false }
-      const data = { task, goal: input.state.goal, mode: input.mode, previousQuestion: previous, student: input.studentText ?? input.state.turns.at(-1)?.content, candidate }
+      const leak = detectReadingAnswerLeak(input, task!, candidate)
+      if (leak) { reasons.push(leak); return false }
+      const data = { task, goal: input.state.goal, mode: input.mode, ...turn, candidate }
       const validJudgement = (reply: ModelReply) => reply.toolCalls.length ? null : parseJudgement(reply.text)
       const response = await invoke('judge', { model: judgeModel, temperature: 0, maxTokens: 60, enableThinking: false, messages: [
         { role: 'system', content: judgePrompt },
@@ -169,7 +173,8 @@ export async function createTutor(options: TutorOptions = {}): Promise<Tutor> {
       }
       if (!draft) { reasons.push('tool-loop-limit'); return fallback() }
       if (await check(draft)) return finish(draft, 'model')
-      const repaired = await invoke('repair', { model, messages: repairMessages(repairPrompt, input, task!, draft, reasons, previous),
+      const mayRepeatAnswer = reasons.some(reason => reason === 'reading-answer-disclosed' || reason === 'reading-answer-overhint')
+      const repaired = await invoke('repair', { model, messages: repairMessages(repairPrompt, input, task!, mayRepeatAnswer ? undefined : draft, reasons),
         temperature: 0.15, maxTokens: 96, enableThinking: false })
       if (!repaired.toolCalls.length && await check(repaired.text)) return finish(repaired.text, 'repaired')
       reasons.push('repair-failed')

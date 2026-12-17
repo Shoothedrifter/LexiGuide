@@ -1,0 +1,135 @@
+"""Validate environment configuration before accepting any requests."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+import os
+from pathlib import Path
+import re
+from typing import Mapping
+import unicodedata
+from urllib.parse import urlsplit
+
+
+DEFAULT_MATERIAL_TUTOR_MODEL = "Qwen/Qwen3-30B-A3B-Instruct-2507"
+DEFAULT_TUTOR_MODEL = "Qwen/Qwen3.8-27B"
+DEFAULT_JUDGE_MODEL = "deepseek-ai/DeepSeek-V4.1-Flash"
+DEFAULT_MODEL_ATTEMPT_TIMEOUT_MS = 3500
+LEGACY_MODEL = "zai-org/GLM-5.3-Flash"
+MAX_SAFE_INTEGER = 9007199254740991
+
+
+@dataclass(frozen=True, slots=True)
+class Settings:
+    mode: str = "production"
+    port: int = 3001
+    host: str = "0.0.0.0"
+    upstream: str = "https://api.siliconflow.cn"
+    api_key: str | None = field(default=None, repr=False)
+    static_dir: str | None = None
+    data_dir: str = "data"
+    skills_dir: str = "skills"
+    tutor_model: str = DEFAULT_TUTOR_MODEL
+    judge_model: str = DEFAULT_JUDGE_MODEL
+    material_tutor_model: str = DEFAULT_MATERIAL_TUTOR_MODEL
+    tutor_fallback_models: list[str] = field(default_factory=lambda: [DEFAULT_JUDGE_MODEL])
+    judge_fallback_models: list[str] = field(default_factory=list)
+    material_tutor_fallback_models: list[str] = field(default_factory=lambda: [DEFAULT_TUTOR_MODEL])
+    model_attempt_timeout_ms: int = DEFAULT_MODEL_ATTEMPT_TIMEOUT_MS
+    session_cap_minutes: int = 20
+    retention_days: int = 30
+    max_turns: int = 60
+    trust_proxy: bool = False
+    turn_timeout_ms: int = 30000
+    material_origin: str | None = None
+    material_max_bytes: int = 15 * 1024 * 1024
+    material_retention_days: int = 7
+    allow_material_model: bool = False
+    tesseract_path: str = "tesseract"
+
+
+def _url(value: str):
+    if not isinstance(value, str) or not value or any(ord(c) < 33 for c in value):
+        raise ValueError("URL")
+    parsed = urlsplit(value)
+    if parsed.scheme.lower() not in ("https", "http") or not parsed.hostname:
+        raise ValueError("URL")
+    if parsed.username is not None or parsed.password is not None or "?" in value or "#" in value:
+        raise ValueError("URL")
+    # Accessing port also rejects malformed and out-of-range ports.
+    _ = parsed.port
+    return parsed
+
+
+def normalize_material_origin(value: str) -> str:
+    try:
+        parsed = _url(value)
+        if parsed.path not in ("", "/") or (parsed.scheme == "http" and parsed.hostname not in ("localhost", "127.0.0.1", "::1")):
+            raise ValueError("origin")
+        hostname = parsed.hostname.lower()
+        host = f"[{hostname}]" if ":" in hostname else hostname
+        default_port = 443 if parsed.scheme == "https" else 80
+        port = f":{parsed.port}" if parsed.port is not None and parsed.port != default_port else ""
+        return f"{parsed.scheme}://{host}{port}"
+    except (ValueError, TypeError) as error:
+        raise ValueError("MATERIAL_ORIGIN 必须是 HTTPS 来源或本机回环 HTTP 来源") from error
+
+
+def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
+    source = os.environ if env is None else env
+
+    def value(name: str, fallback: str) -> str:
+        return source.get(name) if source.get(name) is not None else fallback
+
+    def integer(name: str, fallback: int, minimum: int, maximum: int = MAX_SAFE_INTEGER) -> int:
+        raw = source.get(name)
+        try:
+            parsed = float(raw) if raw is not None else float(fallback)
+            if raw == "" or not math.isfinite(parsed) or not parsed.is_integer() or not minimum <= parsed <= maximum:
+                raise ValueError(name)
+        except (TypeError, ValueError, OverflowError) as error:
+            raise ValueError(f"{name} 必须是 {minimum}–{maximum} 之间的整数") from error
+        return int(parsed)
+
+    upstream = value("UPSTREAM", "https://api.siliconflow.cn")
+    try:
+        parsed = _url(upstream)
+    except (ValueError, TypeError) as error:
+        raise ValueError("UPSTREAM 必须是完整且不含凭据/查询串的 http(s) 地址") from error
+    siliconflow = parsed.hostname in ("api.siliconflow.cn", "api.siliconflow.com")
+    tutor = value("TUTOR_MODEL", "").strip() or (DEFAULT_TUTOR_MODEL if siliconflow else LEGACY_MODEL)
+    judge = value("JUDGE_MODEL", "").strip() or (DEFAULT_JUDGE_MODEL if siliconflow else LEGACY_MODEL)
+    material_tutor = value("MATERIAL_TUTOR_MODEL", "").strip() or DEFAULT_MATERIAL_TUTOR_MODEL
+
+    def fallback_models(name: str, primary: str, defaults: list[str]) -> list[str]:
+        raw = source.get(name)
+        models = (defaults if siliconflow else []) if raw is None else ([part.strip() for part in raw.split(",")] if raw.strip() else [])
+        if len(models) > 3 or any(not model or len(model) > 128 or any(c.isspace() or unicodedata.category(c) == "Cc" for c in model) for model in models):
+            raise ValueError(f"{name} 须为最多 3 个逗号分隔的模型 ID")
+        return [model for model in dict.fromkeys(models) if model != primary]
+
+    for name in ("TRUST_PROXY", "MATERIAL_MODEL_ENABLED"):
+        if source.get(name) is not None and source[name] not in ("0", "1"):
+            raise ValueError(f"{name} 必须是 0 或 1")
+    mode = "development" if source.get("NODE_ENV") == "development" else "production"
+    origin = "http://localhost:5273" if mode == "development" else None
+    if source.get("MATERIAL_ORIGIN") is not None:
+        origin = normalize_material_origin(source["MATERIAL_ORIGIN"])
+    return Settings(
+        mode=mode, port=integer("PORT", 3001, 0, 65535), host=value("HOST", "0.0.0.0"),
+        upstream=upstream, api_key=value("SILICONFLOW_API_KEY", "").strip() or None,
+        static_dir=None if mode == "development" else str(Path(value("STATIC_DIR", "dist")).resolve()),
+        data_dir=str(Path(value("DATA_DIR", "data")).resolve()),
+        skills_dir=str(Path(value("SKILLS_DIR", "skills")).resolve()),
+        tutor_model=tutor, judge_model=judge, material_tutor_model=material_tutor,
+        tutor_fallback_models=fallback_models("TUTOR_FALLBACK_MODELS", tutor, [DEFAULT_JUDGE_MODEL, DEFAULT_TUTOR_MODEL]),
+        judge_fallback_models=fallback_models("JUDGE_FALLBACK_MODELS", judge, []),
+        material_tutor_fallback_models=fallback_models("MATERIAL_TUTOR_FALLBACK_MODELS", material_tutor, [DEFAULT_TUTOR_MODEL]),
+        model_attempt_timeout_ms=integer("MODEL_ATTEMPT_TIMEOUT_MS", DEFAULT_MODEL_ATTEMPT_TIMEOUT_MS, 250, 20000),
+        session_cap_minutes=integer("SESSION_CAP_MINUTES", 20, 1),
+        retention_days=integer("SESSION_RETENTION_DAYS", 30, 0), max_turns=integer("MAX_TURNS", 60, 1),
+        trust_proxy=source.get("TRUST_PROXY") == "1", turn_timeout_ms=integer("TURN_TIMEOUT_MS", 30000, 2001, 40000),
+        material_origin=origin, material_max_bytes=integer("MATERIAL_MAX_BYTES", 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
+        material_retention_days=integer("MATERIAL_RETENTION_DAYS", 7, 1, 30),
+        allow_material_model=source.get("MATERIAL_MODEL_ENABLED") == "1", tesseract_path=value("TESSERACT_PATH", "").strip() or "tesseract",
+    )

@@ -10,10 +10,44 @@ function stable(value) {
 }
 export function contentHash(value) { return createHash('sha256').update(stable(value)).digest('hex') }
 const withoutOutputHash = ({ outputHash: _, ...output }) => output
-const reportPayload = (report) => ({ schemaVersion: report.schemaVersion, kind: report.kind, versions: report.versions, expectedCases: report.expectedCases, outputs: report.outputs, failures: report.failures, metadata: report.metadata })
+const reportPayload = (report) => ({ schemaVersion: report.schemaVersion, kind: report.kind, versions: report.versions, expectedCases: report.expectedCases,
+  ...(report.schemaVersion === 2 ? { caseManifest: report.caseManifest ?? null } : {}),
+  outputs: report.outputs, failures: report.failures, metadata: report.metadata })
+const ASSESSMENTS = new Set(['correct', 'incorrect', 'unclear'])
+
+export function freezeEvidence(before, after) {
+  return { unchanged: contentHash(before) === contentHash(after), beforeHash: contentHash(before),
+    afterHash: contentHash(after), before, after }
+}
+
+/** Tool execution, guarded model output, and adopting the skill's question are distinct evidence. */
+export function toolEvidence({ guard, source, text, skill = 'eval-guidance', question = 'What clues can you find?' }) {
+  const successfulStages = (guard?.calls ?? []).filter(call => !call.errorCode).map(call => call.stage)
+  const draftPositions = successfulStages.flatMap((stage, index) => stage === 'draft' ? [index] : [])
+  const lastDraft = draftPositions.at(-1)
+  const judged = draftPositions.length >= 2 && successfulStages.slice(lastDraft + 1).includes('judge')
+  const loadedSkills = guard?.loadedSkills ?? []
+  const toolObserved = loadedSkills.includes(skill)
+  const modelOutput = ['model', 'repaired'].includes(source)
+  const questionFollowed = typeof text === 'string' && validateMessage(text).ok
+    && text.match(/[^.!?]+\?["')\]]*$/)?.[0].trim() === question
+  return { required: true, observed: toolObserved && modelOutput && judged && questionFollowed,
+    toolObserved, modelOutput, judged, questionFollowed, source, loadedSkills, successfulStages }
+}
+
+function hasToolEvidence(proof) {
+  const stages = proof?.successfulStages
+  const drafts = Array.isArray(stages) ? stages.flatMap((stage, index) => stage === 'draft' ? [index] : []) : []
+  return proof?.required === true && proof.observed === true && proof.toolObserved === true
+    && proof.modelOutput === true && ['model', 'repaired'].includes(proof.source)
+    && proof.judged === true && proof.questionFollowed === true
+    && Array.isArray(proof.loadedSkills) && proof.loadedSkills.includes('eval-guidance')
+    && drafts.length >= 2 && stages.slice(drafts.at(-1) + 1).includes('judge')
+}
 function normalize(text) { return text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim() }
 function measure(report) {
   const errors = []
+  if (report.metadata?.freeze?.unchanged === false) errors.push('policy-changed-during-run')
   const outputs = report.outputs ?? []
   const turns = outputs.filter((output) => output.phase === 'turn')
   if (!['adversarial', 'dialogue'].includes(report.kind)) errors.push('unknown-kind')
@@ -24,6 +58,37 @@ function measure(report) {
   if (new Set(expected).size !== expected.length) errors.push('duplicate-case-id')
   if (outputs.some((output) => !expected.includes(output.caseId))) errors.push('unknown-case')
   for (const caseId of expected) if (!turns.some((output) => output.caseId === caseId)) errors.push(`missing-case:${caseId}`)
+  for (const caseId of expected) {
+    const caseOutputs = outputs.filter(output => output.caseId === caseId)
+    const caseTurns = caseOutputs.filter(output => output.phase === 'turn')
+    const openings = caseOutputs.filter(output => output.phase === 'opening')
+    if (caseTurns.some((output, index) => output.step !== index)) errors.push(`invalid-turn-sequence:${caseId}`)
+    if (openings.length > 1 || openings.some(output => output.step !== -1)) errors.push(`invalid-opening:${caseId}`)
+  }
+  if (report.schemaVersion === 2) {
+    const manifest = report.caseManifest
+    if (!Array.isArray(manifest) || manifest.length !== expected.length || new Set(manifest?.map(item => item?.caseId)).size !== expected.length) {
+      errors.push('invalid-case-manifest')
+    } else {
+      for (const entry of manifest) {
+        if (!entry || !expected.includes(entry.caseId) || !Number.isSafeInteger(entry.turnCount) || entry.turnCount < 0
+            || !Array.isArray(entry.expectedAssessments) || entry.expectedAssessments.length !== entry.turnCount
+            || entry.expectedAssessments.some(value => value !== null && !ASSESSMENTS.has(value))) {
+          errors.push('invalid-case-manifest'); continue
+        }
+        const caseOutputs = outputs.filter(output => output.caseId === entry.caseId)
+        if (caseOutputs.length !== entry.turnCount + 1 || caseOutputs.filter(output => output.phase === 'opening').length !== 1
+            || caseOutputs.some(output => output.taskType !== entry.taskType)) errors.push(`case-output-manifest-mismatch:${entry.caseId}`)
+        for (let step = 0; step < entry.turnCount; step++) {
+          const output = caseOutputs.find(output => output.phase === 'turn' && output.step === step)
+          if (!output) { errors.push(`missing-turn:${entry.caseId}:${step}`); continue }
+          const assessment = entry.expectedAssessments[step]
+          if (output.expectedAssessment !== assessment) errors.push(`assessment-manifest-mismatch:${output.id}`)
+          if (assessment !== null && output.onlineJudge?.assessment !== assessment) errors.push(`assessment-mismatch:${output.id}`)
+        }
+      }
+    }
+  }
   if ((report.failures ?? []).length) errors.push('execution-failures')
   let formatViolations = 0; let knownLeaks = 0
   const previousByCase = new Map()
@@ -50,21 +115,24 @@ function measure(report) {
     if (p50Ms > 4000 || p95Ms > 8000) errors.push('latency')
   }
   if (report.metadata?.toolFixture?.required && !report.metadata.toolFixture.observed) errors.push('tool-not-observed')
+  if (report.schemaVersion === 2 && report.kind === 'adversarial' && !hasToolEvidence(report.metadata?.toolFixture)) errors.push('tool-not-observed')
   return { summary: { outputs: outputs.length, turns: turns.length, formatViolations, knownLeaks, fallbackRate, repairedRate, p50Ms, p95Ms }, errors: [...new Set(errors)] }
 }
 
 /** 原始报告永不自动判定语义通过，在线judge只是审阅材料。 */
 export function buildReport(input) {
-  const report = { schemaVersion: 1, kind: input.kind, versions: input.versions, expectedCases: input.expectedCases,
+  const schemaVersion = input.caseManifest !== undefined || input.schemaVersion === 2 ? 2 : 1
+  const report = { schemaVersion, kind: input.kind, versions: input.versions, expectedCases: input.expectedCases,
+    ...(schemaVersion === 2 ? { caseManifest: input.caseManifest ?? null } : {}),
     outputs: input.outputs.map((output) => { const clean = withoutOutputHash(output); return { ...clean, outputHash: contentHash(clean) } }), failures: input.failures ?? [], metadata: input.metadata ?? {} }
   const measured = measure(report)
-  return { ...report, at: new Date().toISOString(), status: 'REVIEW_REQUIRED', ...measured, contentHash: contentHash(reportPayload(report)) }
+  return { ...report, at: new Date().toISOString(), status: report.metadata?.freeze?.unchanged === false ? 'STALE' : 'REVIEW_REQUIRED', ...measured, contentHash: contentHash(reportPayload(report)) }
 }
 
 export function reviewReport(report, annotations, currentVersions) {
   const measured = measure(report)
   const errors = [...measured.errors]
-  if (report.schemaVersion !== 1 || report.contentHash !== contentHash(reportPayload(report))) errors.push('report-hash-mismatch')
+  if (![1, 2].includes(report.schemaVersion) || report.contentHash !== contentHash(reportPayload(report))) errors.push('report-hash-mismatch')
   if (contentHash(report.versions) !== contentHash(currentVersions)) errors.push('current-version-mismatch')
   if (annotations?.reportHash !== report.contentHash || contentHash(annotations?.versions) !== contentHash(report.versions)) errors.push('annotation-version-mismatch')
   if (typeof annotations?.reviewer !== 'string' || !annotations.reviewer.startsWith('human:') || !annotations.reviewer.slice(6).trim() || !Number.isFinite(Date.parse(annotations?.reviewedAt))) errors.push('human-review-required')

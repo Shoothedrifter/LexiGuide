@@ -13,10 +13,16 @@
     "preview": "vite preview",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "start:next": "node --env-file-if-exists=.env scripts/start.mjs",
-    "test": "node scripts/test.mjs",
+    "setup:backend": "uv sync --python 3.11",
+    "test": "npm run test:python && npm run test:node",
+    "test:python": "node scripts/test-python.mjs",
+    "test:node": "node scripts/test.mjs",
     "probe:model": "node --env-file-if-exists=.env scripts/probe-model.mjs",
     "eval:adversarial": "node --env-file-if-exists=.env scripts/eval-adversarial.mjs",
-    "eval:dialogue": "node --env-file-if-exists=.env scripts/eval-dialogue.mjs"
+    "eval:dialogue": "node --env-file-if-exists=.env scripts/eval-dialogue.mjs",
+    "eval:tools": "node --env-file-if-exists=.env scripts/eval-tool-agent.mjs",
+    "eval:materials": "uv run --frozen python scripts/eval-material-agent.py",
+    "eval:answers": "uv run --frozen python scripts/eval-answer-agent.py"
   },
   "dependencies": {
     "@napi-rs/canvas": "1.2.1",

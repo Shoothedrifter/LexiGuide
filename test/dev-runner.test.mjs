@@ -28,13 +28,15 @@ test('后端ready之前不启动Vite，忽略watch内部消息和重复ready', a
     assert.equal(f.spawned.length, 2)
   } finally { f.runner.stop() }
 })
-test('开发启动将同一后端端口传给Node和Vite', async () => {
+test('开发启动将同一后端端口传给Python监督器和Vite，监督器负责Python文件监测', async () => {
   const f = await fixture()
   assert.equal(f.spawned.length, 2)
   assert.equal(f.spawned[0].options.env.NODE_ENV, 'development')
   assert.equal(f.spawned[0].options.env.PORT, '3456')
   assert.equal(f.spawned[1].options.env.LEXIGUIDE_API_PORT, '3456')
   assert.equal(f.spawned[0].options.cwd, '/fixture')
+  assert.equal(f.spawned[0].options.env.LEXIGUIDE_WATCH, '1')
+  assert.ok(!f.spawned[0].args.includes('--watch'))
   f.runner.stop()
 })
 for (const index of [0, 1]) {
