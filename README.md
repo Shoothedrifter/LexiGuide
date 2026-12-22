@@ -73,7 +73,7 @@ npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 - Node ≥ 22.18、Python ≥ 3.11，使用 uv 管理锁定依赖。开发与生产的 `/api` 都由 Python FastAPI 处理；Node 启动器负责就绪握手、前端和进程收尾。生产启动前检查 dist/index.html。
 - Agent 采用真实 LangGraph 状态图和 LangChain 模型 / 工具组件。选型、模块职责、迁移清单和当前单 worker 限制见 [Python Agent 架构说明](docs/PYTHON_AGENT_ARCHITECTURE.md)。`server/` 保留用于旧实现对照回归，不是默认业务入口；已有 TypeScript 评测报告不能替代新 Python 后端的真实模型质量复核。
 - 开发默认 API 端口 3001 被占用时会自动向后选择空闲端口，并同步更新 Vite 代理；实际地址以启动日志为准。shell 或 `.env` 显式配置 PORT 时优先使用该值，冲突就报错，不能悄悄覆盖；PORT=0 可选一个固定的临时端口。首次后端启动失败会退出整组开发进程，Vite 不会单独留下等待。前端固定 5273，重启前先 Ctrl-C 停掉旧的开发命令。
-- 密钥只从服务端环境变量或 `.env` 读取；未配置 `SILICONFLOW_API_KEY` 时服务显式以模板模式启动，语音依靠现有浏览器降级。`GET /api/health` 显示 model/template；该模式说明配置，不代表外部模型当前一定可用。
+- 密钥只从服务端环境变量或 `.env` 读取。`SILICONFLOW_API_KEY` 用于模型对话和语音。预览环境可单独配置 `SILICONFLOW_TTS_API_KEY` 启用角色朗读，同时使用模板对话。`GET /api/health` 的 `model` 或 `template` 表示对话模式。
 - 所有业务 API 携带 `X-LexiGuide-Client: web`；公开健康检查例外。`/api/llm` 已取消，`VITE_USE_REAL_LLM` 不再使用；更换服务端模型无需重建前端。
 - 内置任务共享 28 秒的默认模型预算和 6 次 HTTP 尝试上限。生成和重写为判定预留时间及调用次数。单个模型默认最多等 3.5 秒。限流、超时、网络错误、可恢复的上游错误和无效输出触发同一阶段的模型切换，轮到下一模型时无需等待原模型的 `Retry-After`。所有生成结果仍经过安全判定。认证、余额、无效请求和主动取消会终止切换。
 - 启用联网的材料陪练共享 6.5 秒预算，主模型和备选仅返回服务器候选问题的编号。当候选模型用尽或判定失败时，服务端使用本地问题。完整请求预留 2 秒提交，浏览器等 45 秒。

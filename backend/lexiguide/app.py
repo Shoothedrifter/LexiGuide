@@ -306,9 +306,10 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
     @app.post("/api/tts")
     @app.post("/api/asr")
     async def voice(request: Request):
-        if not settings.api_key:
-            raise ApiError(502, "UPSTREAM_ERROR", "语音服务未配置")
         asr = request.url.path == "/api/asr"
+        api_key = settings.api_key if asr else (settings.tts_api_key or settings.api_key)
+        if not api_key:
+            raise ApiError(502, "UPSTREAM_ERROR", "语音服务未配置")
         body = await read_body(request, 5 * 1024 * 1024 if asr else 64 * 1024)
         if not asr:
             try:
@@ -343,7 +344,7 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
                 async with asyncio.timeout(30):
                     async with httpx.AsyncClient(transport=voice_transport, timeout=30, trust_env=False) as client:
                         upstream = await client.post(target, content=body, headers={
-                            "authorization": f"Bearer {settings.api_key}",
+                            "authorization": f"Bearer {api_key}",
                             "content-type": request.headers.get("content-type", "application/octet-stream")})
                 headers = {k: v for k, v in upstream.headers.items()
                            if k.lower() in {"content-type", "content-disposition"}}

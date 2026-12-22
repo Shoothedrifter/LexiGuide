@@ -213,6 +213,24 @@ async def test_voice_forwards_only_required_headers_and_character_reference(tmp_
         assert body["references"][0]["audio"].startswith("data:audio/mpeg;base64,")
 
 
+async def test_tts_can_be_configured_in_template_mode_without_enabling_asr(tmp_path):
+    captured = []
+
+    def upstream(request):
+        captured.append(request)
+        return httpx.Response(200, content=b"audio", headers={"Content-Type": "audio/mpeg"})
+
+    async with running(tmp_path, env={"SILICONFLOW_TTS_API_KEY": "tts-only-key"},
+                       voice_transport=httpx.MockTransport(upstream)) as (_, client, _):
+        assert (await client.get("/api/health")).json()["mode"] == "template"
+        response = await client.post("/api/tts", json={"input": "Hello."})
+        assert response.status_code == 200 and response.content == b"audio"
+        assert (await client.post("/api/asr", content=b"audio")).status_code == 502
+        assert [(request.url.path, request.headers["authorization"]) for request in captured] == [
+            ("/v1/audio/speech", "Bearer tts-only-key"),
+        ]
+
+
 async def test_production_static_serving_handles_app_routes_and_rejects_symlink_escape(tmp_path):
     static = tmp_path / "dist"
     static.mkdir()

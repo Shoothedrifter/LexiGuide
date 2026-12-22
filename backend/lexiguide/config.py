@@ -26,6 +26,7 @@ class Settings:
     host: str = "0.0.0.0"
     upstream: str = "https://api.siliconflow.cn"
     api_key: str | None = field(default=None, repr=False)
+    tts_api_key: str | None = field(default=None, repr=False)
     static_dir: str | None = None
     data_dir: str = "data"
     skills_dir: str = "skills"
@@ -119,6 +120,7 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     return Settings(
         mode=mode, port=integer("PORT", 3001, 0, 65535), host=value("HOST", "0.0.0.0"),
         upstream=upstream, api_key=value("SILICONFLOW_API_KEY", "").strip() or None,
+        tts_api_key=value("SILICONFLOW_TTS_API_KEY", "").strip() or None,
         static_dir=None if mode == "development" else str(Path(value("STATIC_DIR", "dist")).resolve()),
         data_dir=str(Path(value("DATA_DIR", "data")).resolve()),
         skills_dir=str(Path(value("SKILLS_DIR", "skills")).resolve()),

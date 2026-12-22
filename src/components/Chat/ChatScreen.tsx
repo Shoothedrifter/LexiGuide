@@ -87,12 +87,12 @@ export function ChatScreen(props: Props) {
   const chatPlayback = taskPlayback ?? messagePlayback
   const taskActive = taskPlayback?.phase === 'loading' || taskPlayback?.phase === 'playing'
   const characterName = VOICE_OPTIONS.find((option) => option.key === voice)?.label
-  const playingGoogle = chatPlayback?.phase === 'playing' && chatPlayback.channel === 'google'
-  const characterPlaybackId = chatPlayback?.phase === 'playing' &&
+  const isReading = chatPlayback?.phase === 'playing'
+  const usingGoogleFallback = voice !== null && isReading && chatPlayback.channel === 'google'
+  const characterPlaybackId = isReading &&
     chatPlayback.channel === 'cosyvoice' && chatPlayback.voice === voice
     ? chatPlayback.requestId
     : null
-  const displayVoice = playingGoogle ? null : voice
 
   return (
     <main className="chat-screen" aria-label="Learning session">
@@ -112,10 +112,10 @@ export function ChatScreen(props: Props) {
 
       <div className="chat-workspace">
         <aside className="chat-character" aria-label="Learning companion">
-          <div className="chat-character-portrait" style={{ backgroundColor: displayVoice ? VOICE_CHARACTERS[displayVoice].backdrop : undefined }}>
-            {displayVoice ? (
+          <div className="chat-character-portrait" style={{ backgroundColor: voice ? VOICE_CHARACTERS[voice].backdrop : undefined }}>
+            {voice ? (
               <VoiceCharacter
-                voice={displayVoice}
+                voice={voice}
                 motionEnabled={characterMotionEnabled}
                 playbackId={characterPlaybackId}
               />
@@ -124,8 +124,10 @@ export function ChatScreen(props: Props) {
             )}
           </div>
           <div className="chat-character-info">
-            <h2 className="chat-character-name">{displayVoice ? characterName : onOpenMaterial ? 'Device voice' : 'Google voice'}</h2>
-            {chatPlayback?.phase === 'playing' && <span className="chat-character-state">Reading aloud</span>}
+            <h2 className="chat-character-name">{voice ? characterName : onOpenMaterial ? 'Device voice' : 'Google voice'}</h2>
+            <span className="chat-character-state" role="status">
+              {usingGoogleFallback ? 'Reading with Google voice' : isReading ? 'Reading aloud' : ''}
+            </span>
           </div>
         </aside>
 
