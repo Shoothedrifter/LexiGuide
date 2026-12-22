@@ -213,7 +213,7 @@ async def test_voice_forwards_only_required_headers_and_character_reference(tmp_
         assert body["references"][0]["audio"].startswith("data:audio/mpeg;base64,")
 
 
-async def test_production_static_serving_rejects_symlink_escape(tmp_path):
+async def test_production_static_serving_handles_app_routes_and_rejects_symlink_escape(tmp_path):
     static = tmp_path / "dist"
     static.mkdir()
     (static / "index.html").write_text("<html>LexiGuide</html>")
@@ -221,7 +221,11 @@ async def test_production_static_serving_rejects_symlink_escape(tmp_path):
     secret.write_text("private")
     (static / "escape.txt").symlink_to(secret)
     async with running(tmp_path / "private", env={"NODE_ENV": "production", "STATIC_DIR": str(static)}) as (app, client, tutor):
-        assert (await client.get("/")).status_code == 200
+        for path in ("/", "/materials", "/materials/"):
+            response = await client.get(path, params={"from": "demo"})
+            assert response.status_code == 200
+            assert response.text == "<html>LexiGuide</html>"
+        assert (await client.get("/materials/missing")).status_code == 404
         assert (await client.get("/escape.txt")).status_code == 404
 
 

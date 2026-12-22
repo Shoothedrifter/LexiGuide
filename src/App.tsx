@@ -23,13 +23,22 @@ import type { ReaderPosition } from './lib/material-reader'
 
 type Overlay = null | 'progress' | 'settings'
 const readerHash = '#materials'
+const readerPath = '/materials'
 const materialGoals = ['Find the main idea', 'Find a detail that supports my answer']
+
+function isReaderPath(pathname: string) {
+  return pathname === readerPath || pathname === `${readerPath}/`
+}
+
+function isReaderLocation() {
+  return isReaderPath(window.location.pathname) || window.location.hash === readerHash
+}
 
 export default function App() {
   const app = useApp()
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const [overlay, setOverlay] = useState<Overlay>(null)
-  const [readerOpen, setReaderOpen] = useState(() => window.location.hash === readerHash)
+  const [readerOpen, setReaderOpen] = useState(isReaderLocation)
   const [readerTarget, setReaderTarget] = useState<ReaderPosition>()
   const [materialsEnabled, setMaterialsEnabled] = useState(false)
   const [materialAnswerDraft, setMaterialAnswerDraft] = useState('')
@@ -57,7 +66,7 @@ export default function App() {
   useEffect(() => { setMaterialAnswerDraft('') }, [app.sessionId, activeChat])
 
   useEffect(() => {
-    const updateReader = () => setReaderOpen(window.location.hash === readerHash)
+    const updateReader = () => setReaderOpen(isReaderLocation())
     window.addEventListener('hashchange', updateReader)
     return () => window.removeEventListener('hashchange', updateReader)
   }, [])
@@ -130,27 +139,32 @@ export default function App() {
     window.location.hash = readerHash
   }, [])
   const closeReader = useCallback(() => {
-    window.history.replaceState(null, '', window.location.pathname + window.location.search)
+    const { pathname, search } = window.location
+    window.history.replaceState(window.history.state, '', (isReaderPath(pathname) ? '/' : pathname) + search)
     setReaderOpen(false)
     setReaderTarget(undefined)
   }, [])
 
   if (readerOpen) {
-    return <MaterialReader
-      onBack={closeReader}
-      playback={playback}
-      audioEnabled={settings.ttsEnabled}
-      pauseReading={stopSpeech}
-      initialPosition={readerTarget}
-      readOnly={Boolean(readerTarget) || materialMode}
-      returnToChat={activeChat && materialMode}
-      onStartGuide={!app.busy && !app.sessionId ? (selection) => {
-        if (app.startMaterialSession(selection)) closeReader()
-      } : undefined}
-      playSentence={({ id, text, lang }, onFinish) => speak({
-        target: { kind: 'material', id }, text, lang, localSpeechOnly: true, onFinish,
-      })}
-    />
+    return (
+      <div className="material-reader-shell">
+        <MaterialReader
+          onBack={closeReader}
+          playback={playback}
+          audioEnabled={settings.ttsEnabled}
+          pauseReading={stopSpeech}
+          initialPosition={readerTarget}
+          readOnly={Boolean(readerTarget) || materialMode}
+          returnToChat={activeChat && materialMode}
+          onStartGuide={!app.busy && !app.sessionId ? (selection) => {
+            if (app.startMaterialSession(selection)) closeReader()
+          } : undefined}
+          playSentence={({ id, text, lang }, onFinish) => speak({
+            target: { kind: 'material', id }, text, lang, localSpeechOnly: true, onFinish,
+          })}
+        />
+      </div>
+    )
   }
 
   /* 叠加屏：仪表盘 / 设置 */

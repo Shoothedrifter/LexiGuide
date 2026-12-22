@@ -364,7 +364,8 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
             raise ApiError(404, "NOT_FOUND", "接口不存在")
         if settings.static_dir and request.method in {"GET", "HEAD"}:
             root = Path(settings.static_dir).resolve()
-            target = (root / (path or "index.html")).resolve()
+            relative_path = "index.html" if path in {"", "materials", "materials/"} else path
+            target = (root / relative_path).resolve()
             if target.is_relative_to(root) and target.is_file():
                 return FileResponse(target)
         return Response(status_code=404)

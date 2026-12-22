@@ -61,7 +61,7 @@ async (page) => {
   await heading('Material reader').waitFor()
   await noteFocus('reader')
   assert(await axHas('button', /^Take a photo$/), 'The camera control must have an accessible role and name')
-  assert(await axHas('button', /^Choose PDF or image$/), 'The regular file picker must be accessible')
+  assert(await axHas('button', /^Browse files$/), 'The regular file picker must be accessible')
   const photoStart = await uploadFrom('Take a photo', 'worksheet.png', true)
   await heading('Passage 1 of 2').waitFor()
   await activate(button('Next passage'))
@@ -140,7 +140,7 @@ async (page) => {
 
   await activate(button('Use my schoolwork'))
   await activate(button('Upload another file'))
-  await uploadFrom('Choose PDF or image', 'defocused.png')
+  await uploadFrom('Browse files', 'defocused.png')
   await heading(/Passage 1 of/).waitFor()
   const warning = page.getByRole('status').filter({ hasText: 'Some words are unclear' })
   if (!await warning.isVisible()) await activate(button('Next passage'))
@@ -160,7 +160,7 @@ async (page) => {
   await page.setViewportSize({ width: 320, height: 760 })
   const narrow = await noHorizontalScroll('320 CSS pixel reader')
   await activate(button('Upload another file'))
-  await uploadFrom('Choose PDF or image', 'worksheet.png')
+  await uploadFrom('Browse files', 'worksheet.png')
   await heading('Passage 1 of 2').waitFor()
   await activate(button('Next passage'))
   await page.getByText('Do not skip question 2.', { exact: true }).waitFor()
@@ -168,7 +168,7 @@ async (page) => {
   await activate(button('Remove file'))
   await page.getByRole('status').filter({ hasText: 'File removed' }).waitFor()
   await page.reload()
-  await heading('Read your own schoolwork').waitFor()
+  await heading('Add your schoolwork').waitFor()
   assertions.push('blur has an original-image fallback and blocks play/tutor', 'clear replacement playable', 'deletion stays deleted after reload', 'Chromium accessibility tree')
   return { assertions, focusAt, mobile, text200, narrow, firstReadableFromUploadMs, firstAudibleFromReadActionMs }
 }

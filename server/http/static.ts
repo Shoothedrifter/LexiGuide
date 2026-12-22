@@ -9,7 +9,8 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, dir
   try {
     const root = await realpath(dir)
     const path = decodeURIComponent(pathname)
-    const target = await realpath(resolve(root, path === '/' ? './index.html' : `.${path}`))
+    const appEntry = path === '/' || path === '/materials' || path === '/materials/'
+    const target = await realpath(resolve(root, appEntry ? './index.html' : `.${path}`))
     const rel = relative(root, target)
     if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel) || !(await stat(target)).isFile()) return missing()
     res.setHeader('content-type', MIME[extname(target)] ?? 'application/octet-stream')

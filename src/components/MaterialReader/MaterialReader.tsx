@@ -344,7 +344,7 @@ export function MaterialReader({
     }
   }
 
-  const uploading = !position || showUpload
+  const showingUpload = !readOnly && (!position || showUpload)
   const activeSpeech = playback?.target.kind === 'material' && playback.target.id === sentenceId(sentenceIndex)
   const playingSentence = activeSpeech && playback.phase === 'playing'
   const audioUnavailable = activeSpeech && playback.phase === 'unavailable'
@@ -381,19 +381,29 @@ export function MaterialReader({
   }
 
   return (
-    <main className={`screen material-reader${!uploading && showPreview && hasPreview ? ' material-reader-comparing' : ''}`}>
+    <main className={`screen material-reader${showingUpload ? ' material-reader-uploading' : ''}${!showingUpload && showPreview && hasPreview ? ' material-reader-comparing' : ''}`}>
       <header className="material-reader-header">
-        <button className="material-reader-back" onClick={onBack}>{returnToChat ? 'Back to chat' : 'Back'}</button>
-        <h1 ref={heading} tabIndex={-1}>Material reader</h1>
-        {position && !showUpload && !readOnly && (
-          <button className="btn-secondary material-reader-upload-action" disabled={busy} onClick={() => {
+        <div className="lexi-brand">
+          <span className="lexi-mark" aria-hidden="true" />
+          LexiGuide
+        </div>
+        <button className="material-reader-back" onClick={onBack}>{returnToChat ? 'Back to chat' : 'Back to home'}</button>
+      </header>
+
+      <div className="material-reader-heading">
+        <div>
+          <h1 ref={heading} tabIndex={-1}>Material reader</h1>
+          {!showingUpload && <p className="material-reader-subtitle">Read at your own pace, one passage at a time.</p>}
+        </div>
+        {position && !showingUpload && !readOnly && (
+          <button className="btn-secondary" disabled={busy} onClick={() => {
             stopReading()
             setIssue(null)
             setNotice(null)
             setShowUpload(true)
           }}>Upload another file</button>
         )}
-      </header>
+      </div>
 
       {notice && <p className="material-reader-notice" role="status">{notice}</p>}
       {issue && <div className="material-reader-notice" role="alert">
@@ -406,63 +416,82 @@ export function MaterialReader({
         )}
       </div>}
 
-      {uploading && !readOnly ? (
-        <section className="card material-upload" aria-labelledby="material-upload-title">
-          <h2 id="material-upload-title" ref={uploadHeading} tabIndex={-1}>Read your own schoolwork</h2>
-          <p>Upload a PDF, JPG, or PNG. On a phone, you can take a photo of your work.</p>
-          <form className="form-stack" onSubmit={(event) => void upload(event)}>
-            <label className="material-file-label" htmlFor="material-file">
-              Choose PDF or image
-              <input
-                id="material-file"
-                ref={filePicker}
-                type="file"
-                accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
-                disabled={busy}
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0]
-                  setSelectedFile(file ? { file, requestId: crypto.randomUUID() } : null)
-                  setIssue(null)
-                }}
-              />
-            </label>
-            <div className="material-reader-controls">
-              <input
-                id="material-camera"
-                ref={cameraPicker}
-                type="file"
-                accept="image/jpeg,image/png"
-                capture="environment"
-                hidden
-                disabled={busy}
-                onChange={(event) => {
-                  const input = event.currentTarget
-                  const file = input.files?.[0]
-                  input.value = ''
-                  if (!file) return
-                  if (filePicker.current) filePicker.current.value = ''
-                  setSelectedFile({ file, requestId: crypto.randomUUID(), fromCamera: true })
-                  setIssue(null)
-                }}
-              />
-              <button className="btn-secondary" type="button" disabled={busy} onClick={() => cameraPicker.current?.click()}>
-                Take a photo
-              </button>
-              <button className="btn-primary" type="submit" disabled={!selectedFile || busy}>Upload file</button>
-              {busy && <button className="btn-secondary" type="button" onClick={() => request.current?.abort()}>Cancel upload</button>}
-              {position && !busy && (
-                <button className="btn-secondary" type="button" onClick={() => {
-                  setShowUpload(false)
-                  setSelectedFile(null)
-                  setIssue(null)
-                  heading.current?.focus()
-                }}>Return to reading</button>
-              )}
-            </div>
-            {selectedFile?.fromCamera && <p role="status">Photo selected. Choose Upload file to continue.</p>}
-            {busy && <p role="status">Uploading your file…</p>}
-          </form>
-        </section>
+      {showingUpload ? (
+        <div className="material-upload-layout">
+          <section className="card material-upload" aria-labelledby="material-upload-title">
+            <h2 id="material-upload-title" ref={uploadHeading} tabIndex={-1}>Add your schoolwork</h2>
+            <p>Choose a document or a photo to begin.</p>
+            <form className="form-stack" onSubmit={(event) => void upload(event)}>
+              <label className={`material-file-label${selectedFile ? ' material-file-selected' : ''}`} htmlFor="material-file" aria-disabled={busy}>
+                <span className="material-file-symbol" aria-hidden="true"><span /></span>
+                <span className="material-file-title">{selectedFile ? 'File selected' : 'Choose a file'}</span>
+                <span className="material-file-description" id="material-file-description">
+                  {selectedFile?.file.name ?? 'PDF, JPG or PNG'}
+                </span>
+                <span className="material-file-choose" id="material-file-choose">{selectedFile ? 'Change file' : 'Browse files'}</span>
+                <input
+                  id="material-file"
+                  ref={filePicker}
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,.pdf,.jpg,.jpeg,.png"
+                  aria-labelledby="material-file-choose"
+                  aria-describedby="material-file-description"
+                  disabled={busy}
+                  onChange={(event) => {
+                    const file = event.currentTarget.files?.[0]
+                    setSelectedFile(file ? { file, requestId: crypto.randomUUID() } : null)
+                    setIssue(null)
+                  }}
+                />
+              </label>
+              <div className="material-upload-controls">
+                <input
+                  id="material-camera"
+                  ref={cameraPicker}
+                  type="file"
+                  accept="image/jpeg,image/png"
+                  capture="environment"
+                  hidden
+                  disabled={busy}
+                  onChange={(event) => {
+                    const input = event.currentTarget
+                    const file = input.files?.[0]
+                    input.value = ''
+                    if (!file) return
+                    if (filePicker.current) filePicker.current.value = ''
+                    setSelectedFile({ file, requestId: crypto.randomUUID(), fromCamera: true })
+                    setIssue(null)
+                  }}
+                />
+                <button className="btn-secondary" type="button" disabled={busy} onClick={() => cameraPicker.current?.click()}>
+                  Take a photo
+                </button>
+                <button className="btn-primary" type="submit" disabled={!selectedFile || busy}>{busy ? 'Uploading…' : 'Upload file'}</button>
+                {busy && <button className="btn-secondary" type="button" onClick={() => request.current?.abort()}>Cancel upload</button>}
+                {position && !busy && (
+                  <button className="btn-secondary" type="button" onClick={() => {
+                    setShowUpload(false)
+                    setSelectedFile(null)
+                    setIssue(null)
+                    heading.current?.focus()
+                  }}>Return to reading</button>
+                )}
+              </div>
+              <p className="material-upload-hint">PDFs can contain up to 10 pages.</p>
+              {selectedFile?.fromCamera && <p role="status">Photo selected. Choose Upload file to continue.</p>}
+              {busy && <p role="status">Uploading your file…</p>}
+            </form>
+          </section>
+          <section className="material-upload-intro" aria-labelledby="material-intro-title">
+            <h2 id="material-intro-title">Make reading<br className="material-wide-break" /> feel easier.</h2>
+            <p>Bring your own schoolwork and read it at a pace that feels right for you.</p>
+            <ul className="material-benefits" role="list">
+              <li><span className="material-benefit-icon material-benefit-read" aria-hidden="true" />Read shorter passages</li>
+              <li><span className="material-benefit-icon material-benefit-listen" aria-hidden="true" />Listen sentence by sentence</li>
+              <li><span className="material-benefit-icon material-benefit-guide" aria-hidden="true" />Get guided reading support</li>
+            </ul>
+          </section>
+        </div>
       ) : (
         <>
           {(!activeMaterial || processing) && !issue && (

@@ -59,9 +59,12 @@ const postOptions = { method: 'POST', headers: clientHeaders(true), body: ttsBod
 
 test('新静态托管忽略查询串并返回首页及常见MIME', async t => {
   const { app } = await fixture(t, (_req, res) => res.end())
-  const page = await fetch(`${app.url}/?from=demo`)
-  assert.equal(page.status, 200)
-  assert.equal(await page.text(), '<h1>LexiGuide</h1>')
+  for (const path of ['/', '/materials', '/materials/']) {
+    const page = await fetch(`${app.url}${path}?from=demo`)
+    assert.equal(page.status, 200, path)
+    assert.equal(await page.text(), '<h1>LexiGuide</h1>', path)
+  }
+  assert.equal((await fetch(`${app.url}/materials/missing`)).status, 404)
   for (const [path, mime] of [['assets/app.js', 'text/javascript'], ['assets/app.css', 'text/css'], ['voice.mp3', 'audio/mpeg'], ['logo.svg', 'image/svg+xml'], ['settings.json', 'application/json']]) {
     const response = await fetch(`${app.url}/${path}?v=2`)
     assert.equal(response.status, 200)
