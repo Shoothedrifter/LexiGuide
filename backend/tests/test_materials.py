@@ -12,6 +12,8 @@ import pytest
 from fastapi import FastAPI
 from PIL import Image
 
+from lexiguide.config import get_settings
+from lexiguide.material_layout import MaterialLayoutAgent
 from lexiguide.materials import (
     DocumentParser, MaterialError, MaterialService, create_material_router,
     material_owner, parse_ocr_tsv, sign_owner,
@@ -213,6 +215,10 @@ def reading_pdf(count=2, graphics_only=False):
                         '\nBT /F1 12 Tf 72 592 Td (Two plants grew beside the window.) Tj ET')
         objects.extend([f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents {5+index*2} 0 R >>',
                         f'<< /Length {len(content)} >>\nstream\n{content}\nendstream'])
+    return _pdf_objects(objects)
+
+
+def _pdf_objects(objects):
     pdf = '%PDF-1.7\n'
     offsets = []
     for index, value in enumerate(objects, 1):
@@ -223,6 +229,106 @@ def reading_pdf(count=2, graphics_only=False):
     pdf += ''.join(f'{offset:010d} 00000 n \n' for offset in offsets)
     pdf += f'trailer\n<< /Size {len(objects)+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n'
     return pdf.encode()
+
+
+def fragmented_pdf():
+    # Some PDF exporters use fractional matrices and a large raw font size.
+    # "Observe" also spans two positioned text runs within one visual word.
+    content = r'''q
+1 0 0 -1 0 792 cm
+BT /F2 480 Tf .05 0 0 -.05 72 40 Tm (Field Journal) Tj ET
+BT /F2 240 Tf .05 0 0 -.05 72 84 Tm (OBSERVATIONS) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 72 102 Tm (Ob) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 88.2 102 Tm (serve plant growth without) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 72 116 Tm (moving the seedlings.) Tj ET
+BT /F2 240 Tf .05 0 0 -.05 72 146 Tm (NEXT STEPS) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 72 164 Tm (\225) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 86 164 Tm (Check three plants) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 86 177 Tm (before lunch.) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 72 192 Tm (\225) Tj ET
+BT /F1 240 Tf .05 0 0 -.05 86 192 Tm (Record the dates.) Tj ET
+Q'''
+    return _pdf_objects([
+        '<< /Type /Catalog /Pages 2 0 R /Lang (en-GB) >>',
+        '<< /Type /Pages /Count 1 /Kids [5 0 R] >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents 6 0 R >>',
+        f'<< /Length {len(content)} >>\nstream\n{content}\nendstream',
+    ])
+
+
+@pytest.mark.asyncio
+async def test_native_pdf_restores_scaled_font_layout_and_fragmented_words(tmp_path):
+    service = MaterialService(tmp_path, tesseract_path='/definitely/missing/tesseract')
+    await service.initialize()
+    try:
+        owner = str(uuid4())
+        material_id = (await service.upload(owner, str(uuid4()), fragmented_pdf()))['materialId']
+        state = await settled(service, owner, material_id)
+        assert state['status'] == 'ready', state
+        page = await service.page(owner, material_id, 1, 1)
+        assert all(segment['sourceMethod'] == 'pdf' for segment in page['segments'])
+        markdown = '\n\n'.join(segment['markdown'] for segment in page['segments'])
+        lines = markdown.splitlines()
+        assert '# Field Journal' in lines
+        assert '## OBSERVATIONS' in lines
+        assert '## NEXT STEPS' in lines
+        assert any(line.startswith('Observe plant growth without') for line in lines)
+        assert any(line.startswith('- Check three plants') for line in lines)
+        assert '- Record the dates.' in lines
+        order = ('Field Journal', 'OBSERVATIONS', 'Observe plant growth without', 'moving the seedlings.',
+                 'NEXT STEPS', 'Check three plants', 'before lunch.', 'Record the dates.')
+        assert sorted(order, key=markdown.index) == list(order)
+        assert 'Ob serve' not in markdown
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_native_pdf_reads_each_column_below_a_full_width_title(tmp_path):
+    title = 'A field guide for the school garden'
+    left = [
+        'The north garden starts beside the wall',
+        'The next garden bed holds three herbs',
+        'A row of green pots lines the pathway',
+        'The students measure the stems each day',
+        'Another set of seedlings grows indoors',
+        'The garden closes at the end of the day',
+    ]
+    right = [
+        'Bring a small notebook',
+        'Use a ruler with marks',
+        'Draw one leaf per page',
+        'Record dates in pencil',
+        'Ask the teacher first',
+        'Leave tools on the rack',
+    ]
+    stream = [f'BT /F1 24 Tf 125 750 Td ({title}) Tj ET']
+    for index, (left_line, right_line) in enumerate(zip(left, right, strict=True)):
+        stream.append(f'BT /F1 10 Tf 58 {700 - index * 24} Td ({left_line}) Tj ET')
+        stream.append(f'BT /F1 14 Tf 335 {694 - index * 24} Td ({right_line}) Tj ET')
+    content = '\n'.join(stream)
+    data = _pdf_objects([
+        '<< /Type /Catalog /Pages 2 0 R >>',
+        '<< /Type /Pages /Count 1 /Kids [4 0 R] >>',
+        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
+        '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>',
+        f'<< /Length {len(content)} >>\nstream\n{content}\nendstream',
+    ])
+    service = MaterialService(tmp_path)
+    await service.initialize()
+    try:
+        owner = str(uuid4())
+        material_id = (await service.upload(owner, str(uuid4()), data))['materialId']
+        assert (await settled(service, owner, material_id))['status'] == 'ready'
+        page = await service.page(owner, material_id, 1, 1)
+        markdown = '\n\n'.join(segment['markdown'] for segment in page['segments'])
+        expected_order = [title, *left, *right]
+        assert sorted(expected_order, key=markdown.index) == expected_order
+        assert [line for line in markdown.splitlines() if line.startswith('#')] == [f'# {title}']
+    finally:
+        await service.close()
 
 
 @pytest.mark.asyncio
@@ -244,6 +350,10 @@ async def test_real_multipage_pdf_paragraphs_previews_limits_and_passwords(tmp_p
                 'A school garden', 'The students checked the seedlings after lunch. They did not water the soil twice.',
                 'Two plants grew beside the window.']
             assert all(item['sourceMethod'] == 'pdf' and item['lang'] == 'en-GB' for item in page['segments'])
+            assert page['segments'][0]['markdown'] == '# A school garden'
+            assert page['segments'][1]['markdown'] == (
+                'The students checked the seedlings after lunch.  \nThey did not water the soil twice.')
+            assert all('_layoutText' not in item and '_layoutHeadings' not in item for item in page['segments'])
             with Image.open(io.BytesIO(await service.preview(owner, material_id, 1, number))) as preview:
                 assert max(preview.size) <= 1400
                 assert preview.getpixel((904, 145))[:3] != (255, 255, 255)
@@ -381,6 +491,38 @@ async def test_local_ocr_recognizes_real_printed_negation_and_preserves_original
         assert all(segment['sourceMethod'] == 'ocr' and segment['boxes'] for segment in page['segments'])
         text = ' '.join(segment['text'] for segment in page['segments'])
         assert 'did not water' in text and 'twice' in text, text
+        assert all(segment['markdown'] for segment in page['segments'])
         assert (await service.preview(owner, material_id, 1, 1)).startswith(b'\x89PNG')
+    finally:
+        await service.close()
+
+
+@pytest.mark.asyncio
+async def test_upload_uses_layout_agent_once_and_keeps_original_evidence(tmp_path):
+    class LayoutModel:
+        def __init__(self):
+            self.requests = []
+
+        async def chat(self, request):
+            self.requests.append(request)
+            return {'text': '{"blocks":[[1,1,1,"h1"],[1,2,3,"p"]]}'}
+
+    model = LayoutModel()
+    settings = get_settings({'SILICONFLOW_API_KEY': 'test-key', 'MATERIAL_LAYOUT_MODEL_ENABLED': '1'})
+    service = MaterialService(tmp_path, layout_agent=MaterialLayoutAgent(settings, model))
+    await service.initialize()
+    try:
+        owner = str(uuid4())
+        original = '植物观察\n记录了三片新叶，\n没有浇水。'
+        material_id = (await service.upload(owner, str(uuid4()), original.encode(), kind='text'))['materialId']
+        assert (await settled(service, owner, material_id))['status'] == 'ready'
+        segment, = (await service.page(owner, material_id, 1, 1))['segments']
+        assert segment['markdown'] == '# 植物观察\n\n记录了三片新叶，没有浇水。'
+        assert segment['text'] == original
+        assert len(model.requests) == 1
+        source = {'kind': 'material', 'materialId': material_id, 'revision': 1,
+                  'pageNumber': 1, 'segmentIds': [segment['segmentId']]}
+        evidence = await service.load_session_evidence(owner, source, False)
+        assert evidence['passages'][0]['text'] == original
     finally:
         await service.close()

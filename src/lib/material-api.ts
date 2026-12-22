@@ -56,6 +56,7 @@ function isNormalizedBox(value: unknown): boolean {
 function isSegment(value: unknown): value is MaterialSegment {
   return object(value) && typeof value.segmentId === 'string' && positiveInt(value.order)
     && typeof value.text === 'string' && typeof value.lang === 'string'
+    && (value.markdown === undefined || typeof value.markdown === 'string')
     && ['fixture', 'text', 'pdf', 'ocr'].includes(String(value.sourceMethod))
     && ['ready', 'needs_review'].includes(String(value.quality))
     && (value.boxes === undefined || Array.isArray(value.boxes) && value.boxes.every(isNormalizedBox))

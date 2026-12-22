@@ -46,7 +46,7 @@ React + TypeScript + Vite（界面、收音、按服务端快照恢复）
   │     └── DATA_DIR/sessions/*.json（状态与回执原子提交）
   ├── /api/tts → CosyVoice；失败走浏览器语音降级
   ├── /api/asr → Qwen / SenseVoice；失败走浏览器识别降级
-  ├── /api/materials* → Python PDF / 图片 / Tesseract OCR 与私有材料存储
+  ├── /api/materials* → Python PDF / 图片 / Tesseract OCR → 原文 Markdown 排版 Agent → 私有材料存储
   └── localStorage：档案/设置/已完成记录/反思；活动会话从服务端恢复
 ```
 
@@ -101,7 +101,8 @@ npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 | MATERIAL_ORIGIN | 开发默认 `http://localhost:5273`。生产启用材料 API 时填写页面的 HTTPS 来源 |
 | MATERIAL_MAX_BYTES / MATERIAL_RETENTION_DAYS | 15 MiB / 7 天 |
 | MATERIAL_MODEL_ENABLED | 默认 `0`，材料陪练在服务端用本地问题。设为 `1` 并提供模型密钥后，把已选片段和最近对话用于模型选择问题 |
-| MATERIAL_TUTOR_MODEL | `Qwen/Qwen3-30B-A3B-Instruct-2507`，只用于已启用联网选择的材料陪练 |
+| MATERIAL_LAYOUT_MODEL_ENABLED | 默认 `0`，服务器本地按版面排版。设为 `1` 并提供模型密钥后，可将提取出的页面文字交给配置的模型判断 Markdown 结构 |
+| MATERIAL_TUTOR_MODEL | 默认 `Qwen/Qwen3-30B-A3B-Instruct-2507`，供已启用的联网材料任务使用 |
 | MATERIAL_TUTOR_FALLBACK_MODELS | 硅基流动默认备选 `Qwen/Qwen3.8-27B`，同样只允许返回候选编号 |
 | TESSERACT_PATH | 默认 `tesseract`。可填写服务器本机的程序路径 |
 
@@ -115,7 +116,9 @@ npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 
 运行 `npm run dev`，打开 `http://localhost:5273`。从欢迎页点击 **Use my schoolwork**，上传 JPG、PNG 或 PDF（最多 10 页）。可对照原图或原页预览、逐段朗读或重听当前一句。原页在宽屏与正文并排，窄屏纵向排列。刷新后回到原页、原段和原句，由学生主动继续播放。中英混排按语种匹配设备上的本地朗读音色，逐句保持阅读位置。
 
-文字型 PDF 优先使用文字层。照片和扫描页在服务器上使用本地 Tesseract 5 与英文模型 `eng`，可用 `tesseract --list-langs` 确认安装。照片预览会校正 EXIF 方向并移除元数据，解码最多 1600 万像素。识别结果可在原图上定位，低置信度段落提示对照原文或重拍，并暂停该段朗读。OCR 服务不可用时，学生仍可查看原图或原页。
+文字型 PDF 优先使用文字层，按 PDFium 的字符坐标、实际字号和列间距恢复阅读顺序。照片和扫描页在服务器上使用本地 Tesseract 5，支持英文 `eng`、繁体中文 `chi_tra` 和简体中文 `chi_sim`，可用 `tesseract --list-langs` 确认安装。照片预览会校正 EXIF 方向并移除元数据，解码最多 1600 万像素。识别结果可在原图上定位，低置信度段落提示对照原文或重拍，并暂停该段朗读。OCR 服务不可用时，学生仍可查看原图或原页。
+
+排版 Agent 根据提取出的原文及行版面恢复标题、段落和列表。联网排版开启时，模型给出带原文行号的排版标注，由服务端验证并生成 Markdown。模型超时或标注无效时使用本地规则。文件和图片在服务器本地提取，只有提取出的文字可用于联网排版。新上传的页面段落提供 `markdown` 字段，朗读与陪练继续使用 `text`。
 
 选中一段清晰原文即可开始引导式阅读。OCR 段落需要先对照原图确认。设好目标和信心后，导师围绕该段提问，点击问题旁的页码和段落可回看出处，再返回同一会话。结束对话后可完成反思和信心后测。刷新重新取得已提交的会话状态，浏览器只保留材料与请求标识及仪表盘汇总所需字段。
 

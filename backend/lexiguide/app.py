@@ -169,11 +169,14 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
         await runtime_store.ensure_private([Path("public"), *([static] if static else [])])
         runtime_materials = materials
         if settings.material_origin:
+            from .material_layout import MaterialLayoutAgent
+
             validate_material_origin(settings.material_origin, settings.host, settings.mode == "production")
             key = initialize_material_storage(settings.data_dir, settings.static_dir)
             runtime_materials = runtime_materials or MaterialService(
                 settings.data_dir, max_bytes=settings.material_max_bytes,
-                retention_days=settings.material_retention_days, tesseract_path=settings.tesseract_path)
+                retention_days=settings.material_retention_days, tesseract_path=settings.tesseract_path,
+                layout_agent=MaterialLayoutAgent(settings))
             await runtime_materials.initialize()
             app.state.signing_key = key
         app.state.materials = runtime_materials
@@ -256,7 +259,9 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
     @app.get("/api/health")
     async def health():
         return {"ok": True, "mode": "model" if settings.api_key else "template",
-                **({"materials": True} if settings.material_origin else {})}
+                **({"materials": True} if settings.material_origin else {}),
+                **({"materialLayoutModel": True} if settings.material_origin and
+                   settings.allow_material_layout_model and settings.api_key else {})}
 
     @app.get("/api/sessions")
     async def recover(request: Request):

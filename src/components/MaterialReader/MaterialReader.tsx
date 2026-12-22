@@ -3,6 +3,7 @@ import type { MaterialSessionSource } from '../../../shared/contracts'
 import type { MaterialErrorCode, MaterialPage, MaterialSegment, MaterialStatusResponse } from '../../../shared/materials'
 import { MaterialRequestError, materialApi } from '../../lib/material-api'
 import { BrandLogo } from '../Brand/BrandLogo'
+import { MaterialMarkdown } from './MaterialMarkdown'
 import {
   clearReaderPosition, loadReaderPosition, saveReaderPosition,
   splitMaterialSpeech, splitSentences, type ReaderPosition,
@@ -19,6 +20,7 @@ interface Props {
   ) => void
   pauseReading: () => void
   audioEnabled: boolean
+  layoutModelEnabled?: boolean
   initialPosition?: ReaderPosition
   readOnly?: boolean
   returnToChat?: boolean
@@ -93,7 +95,7 @@ function queued(material: MaterialStatusResponse) {
 }
 
 export function MaterialReader({
-  onBack, playback, playSentence, pauseReading, audioEnabled, initialPosition, readOnly, returnToChat, onStartGuide,
+  onBack, playback, playSentence, pauseReading, audioEnabled, layoutModelEnabled, initialPosition, readOnly, returnToChat, onStartGuide,
 }: Props) {
   const [position, setPosition] = useState(() => initialPosition ?? restorePosition())
   const [material, setMaterial] = useState<MaterialStatusResponse | null>(null)
@@ -476,6 +478,9 @@ export function MaterialReader({
                 )}
               </div>
               <p className="material-upload-hint">PDFs can contain up to 10 pages.</p>
+              {layoutModelEnabled && <p className="material-upload-hint">
+                Formatting may send extracted text to an external AI provider. Files and images stay on the server.
+              </p>}
               {selectedFile?.fromCamera && <p role="status">Photo selected. Choose Upload file to continue.</p>}
               {busy && <p role="status">Uploading your file…</p>}
             </form>
@@ -536,13 +541,19 @@ export function MaterialReader({
                         </p>
                         {originalToggle}
                       </div>}
-                      <p className="material-passage-text" lang={segment.lang}>
+                      {segment.markdown?.trim() ? <MaterialMarkdown
+                        markdown={segment.markdown}
+                        lang={segment.lang}
+                        sentences={sentences}
+                        sentenceIndex={sentenceIndex}
+                        playing={playingSentence}
+                      /> : <p className="material-passage-text" lang={segment.lang}>
                         {sentences.map((sentence, index) => (
                           <span key={index} className={index === sentenceIndex ? (playingSentence ? 'material-sentence-playing' : 'material-sentence-current') : undefined}>
                             {sentence}{index < sentences.length - 1 ? ' ' : ''}
                           </span>
                         ))}
-                      </p>
+                      </p>}
                       <div className="material-audio">
                         <div className="material-reader-controls">
                           {reading

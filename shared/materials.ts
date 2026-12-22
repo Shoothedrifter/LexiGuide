@@ -9,6 +9,7 @@ export interface MaterialSegment {
   segmentId: string
   order: number
   text: string
+  markdown?: string
   lang: string
   sourceMethod: 'fixture' | 'text' | 'pdf' | 'ocr'
   quality: 'ready' | 'needs_review'

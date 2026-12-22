@@ -7,6 +7,7 @@ services:
       TRUST_PROXY: "1"
       MATERIAL_ORIGIN: https://${DEMO_HOST:?Set DEMO_HOST in .env.deploy}
       MATERIAL_MODEL_ENABLED: "0"
+      MATERIAL_LAYOUT_MODEL_ENABLED: ${MATERIAL_LAYOUT_MODEL_ENABLED:-0}
       SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY:-}
     volumes:
       - app-data:/app/data

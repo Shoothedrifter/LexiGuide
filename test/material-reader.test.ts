@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import { CLIENT_HEADER } from '../shared/client-headers.ts'
 import type { MaterialPage, MaterialStatusResponse } from '../shared/materials.ts'
 import { createMaterialApi, MaterialRequestError } from '../src/lib/material-api.ts'
+import { findMarkdownHighlight, parseMaterialMarkdown, splitMarkdownHighlight } from '../src/lib/material-markdown.ts'
 import { clearReaderPosition, loadReaderPosition, MATERIAL_SPEECH_LIMIT, READER_POSITION_KEY, saveReaderPosition, splitMaterialSpeech, splitSentences, splitSpeech } from '../src/lib/material-reader.ts'
 import type { ReaderStorage } from '../src/lib/material-reader.ts'
 
@@ -75,6 +76,44 @@ test('纯中文与日文汉字保持在同一种发音，空白内容无需语�
   assert.deepEqual(splitMaterialSpeech(' \n '), [])
 })
 
+test('材料 Markdown 保留标题、换行、编号和表格，源码中的特殊字符按原文展示', () => {
+  const { blocks } = parseMaterialMarkdown([
+    '# 课程 1', '', '第一行  ', 'C\\+\\+ ＆ <script>原文</script>', '',
+    '- 检查 \\*原文\\*  ', '  接上行', '- 继续', '', '4. 第四项', '6. 第六项', '',
+    '| 周次 | 重点 |', '| --- | --- |', '| 1 | A \\| B |',
+  ].join('\n'))
+  assert.deepEqual(blocks.map(block => block.type), ['heading', 'paragraph', 'list', 'list', 'list', 'table'])
+  const [title, paragraph, bullets, fourth, sixth, table] = blocks
+  assert.equal(title.type === 'heading' && title.content.text, '课程 1')
+  assert.deepEqual(paragraph.type === 'paragraph' && paragraph.lines.map(line => [line.text, line.hardBreak]), [
+    ['第一行', true], ['C++ ＆ <script>原文</script>', false],
+  ])
+  assert.deepEqual(bullets.type === 'list' && bullets.items.map(item => item.map(line => line.text)), [['检查 *原文*', '接上行'], ['继续']])
+  assert.equal(fourth.type === 'list' && fourth.start, 4)
+  assert.equal(sixth.type === 'list' && sixth.start, 6)
+  assert.deepEqual(table.type === 'table' && table.rows[0].map(cell => cell.text), ['1', 'A | B'])
+})
+
+test('Markdown 的朗读高亮跨越布局边界并定位重复句的当前一处', () => {
+  const { blocks, comparableText } = parseMaterialMarkdown('# 课程\n\n先读第一段。\n\n- 再读一次。\n- 再读一次。')
+  const sentences = splitSentences('课程 先读第一段。 • 再读一次。 • 再读一次。', 'zh-CN')
+  const first = findMarkdownHighlight(comparableText, sentences, 0)
+  assert.ok(first)
+  const title = blocks[0]
+  const list = blocks[2]
+  assert.equal(title.type === 'heading' && splitMarkdownHighlight(title.content, first)[1], '课程')
+  assert.equal(list.type, 'list')
+  const repeated = findMarkdownHighlight(comparableText, sentences, 2)
+  assert.ok(repeated)
+  assert.equal(splitMarkdownHighlight(list.items[0][0], repeated)[1], '')
+  assert.equal(splitMarkdownHighlight(list.items[1][0], repeated)[1], '再读一次。')
+
+  const numbered = parseMaterialMarkdown('4. 保留原编号。')
+  const numberedHighlight = findMarkdownHighlight(numbered.comparableText, ['4) 保留原编号。'], 0)
+  const numberedList = numbered.blocks[0]
+  assert.equal(numberedList.type === 'list' && splitMarkdownHighlight(numberedList.items[0][0], numberedHighlight)[1], '保留原编号。')
+})
+
 const pages = [
   { pageNumber: 1, status: 'ready', hasPreview: true },
   { pageNumber: 2, status: 'ready', hasPreview: true },
@@ -137,7 +176,7 @@ test('材料客户端接受 JPG 和 PNG，保留 OCR 的逐段可信度和原图
   const recognized: MaterialPage = {
     materialId, revision: 1, pageNumber: 1, status: 'needs_review', hasPreview: true,
     segments: [
-      { segmentId: 'p1-o1', order: 1, text: 'A clear sentence.', lang: 'en', sourceMethod: 'ocr', quality: 'ready' },
+      { segmentId: 'p1-o1', order: 1, text: 'A clear sentence.', markdown: '### A clear sentence.', lang: 'en', sourceMethod: 'ocr', quality: 'ready' },
       {
         segmentId: 'p1-o2', order: 2, text: 'An unclear sentence.', lang: 'en', sourceMethod: 'ocr',
         quality: 'needs_review', boxes: [{ x: 0.1, y: 0.2, width: 0.5, height: 0.1 }],

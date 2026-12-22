@@ -18,6 +18,7 @@ import multiprocessing
 import os
 import re
 import shutil
+from statistics import median_low
 import subprocess
 import time
 from datetime import datetime, timezone
@@ -32,6 +33,7 @@ from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
 from .errors import ApiError
+from .material_layout import MaterialLayoutAgent, join_source_fragments
 
 MaterialError = ApiError
 UUID = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$', re.I)
@@ -44,6 +46,8 @@ MAX_PAGES = 10
 MAX_CHARS = 24000
 MAX_WORDS = 6000
 MAX_PREVIEW_BYTES = 24 * 1024 * 1024
+DOCUMENT_TIMEOUT = 50
+LAYOUT_MODEL_BUDGET_MS = 10000
 OCR_HEADER = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext'
 CRITICAL_WORDS = re.compile(r"^(?:no|not|never|none|nothing|neither|nor|cannot|without|mustn't|zero|one|two|three|four|five|six|seven|eight|nine|ten|once|twice|kg|mg|g|km|cm|mm|m|ml|cl|l|s|sec|min|hr|hours?|seconds?|minutes?|degrees?|°[cf]|%)$", re.I)
 
@@ -194,12 +198,14 @@ def _record_status(record: dict) -> dict:
 class MaterialService:
     def __init__(self, data_dir: str | Path, max_bytes: int = 15 * 1024 * 1024,
                  retention_days: float = 7, parser=None, tesseract_path: str = 'tesseract',
-                 now: Callable[[], float] | None = None, log: Callable | None = None):
+                 now: Callable[[], float] | None = None, log: Callable | None = None,
+                 layout_agent: MaterialLayoutAgent | None = None):
         self.directory = Path(data_dir).resolve() / 'materials'
         self.incoming = self.directory / '.incoming'
         self.max_bytes = max_bytes
         self.retention_days = retention_days
         self.parser = parser or DocumentParser(tesseract_path)
+        self.layout_agent = layout_agent or MaterialLayoutAgent()
         self.now = now or (lambda: time.time() * 1000)
         self.log = log or (lambda event: None)
         self.records: dict[str, dict] = {}
@@ -482,11 +488,35 @@ class MaterialService:
             if not record or record['status'] != 'queued' or self._expired(record):
                 return
             self._update({**record, 'status': 'processing'})
+        published = len(record['pages'])
+        deadline = time.monotonic() + DOCUMENT_TIMEOUT
+        model_budget_ms = LAYOUT_MODEL_BUDGET_MS
         completed, error_code = False, 'PARSE_FAILED'
         try:
             async def on_page(page, page_count):
+                nonlocal published, model_budget_ms
+                number = page.get('pageNumber')
+                if type(number) is int and number <= published:
+                    await self._publish(material_id, page, page_count)
+                    return
+                segments = page['segments']
+                if segments:
+                    started = time.monotonic()
+                    # Keep time for publishing and the next extraction message.
+                    remaining_ms = int((deadline - started - 2) * 1000)
+                    markdown = await self.layout_agent.format_page(
+                        [segment.get('_layoutText', segment['text']) for segment in segments],
+                        hints=[segment.get('_layoutHeadings', {}) for segment in segments],
+                        timeout_ms=max(0, min(model_budget_ms, remaining_ms)))
+                    model_budget_ms -= int((time.monotonic() - started) * 1000)
+                    formatted = [{**{key: value for key, value in segment.items()
+                                     if key not in {'_layoutText', '_layoutHeadings'}},
+                                  'markdown': body}
+                                 for segment, body in zip(segments, markdown, strict=True)]
+                    page = {**page, 'segments': formatted}
                 await self._publish(material_id, page, page_count)
-            async with asyncio.timeout(50):
+                published += 1
+            async with asyncio.timeout(DOCUMENT_TIMEOUT):
                 result = await self.parser(self._path(material_id) / 'source', record['kind'], on_page)
                 _result_status(result['pages'])
                 for page in result['pages']:
@@ -518,14 +548,25 @@ class MaterialService:
             pass
 
 
+def _heading_hints(lines: list[tuple[str, float]], body_height: float) -> dict[int, str]:
+    if body_height <= 0:
+        return {}
+    return {index: 'h1' if height >= body_height * 1.55 else 'h2'
+            for index, (text, height) in enumerate(lines, 1)
+            if height >= body_height * 1.27 and 1 <= len(text) <= 100}
+
+
 def parse_ocr_tsv(tsv: str, page_number: int, width: int, height: int) -> dict:
     rows = tsv.splitlines()
     if not rows or rows[0].rstrip() != OCR_HEADER or type(width) is not int or type(height) is not int or min(width, height) <= 0:
         raise MaterialParseError('OCR_FAILED')
     paragraphs: dict[str, list[dict]] = {}
+    measured_line_heights = {}
     word_count = character_count = 0
     incomplete = False
     for fields in csv.reader(rows[1:], delimiter='\t', quoting=csv.QUOTE_NONE):
+        if len(fields) >= 10 and fields[0] == '4' and fields[9].isascii() and fields[9].isdecimal() and len(fields[9]) <= 6:
+            measured_line_heights[tuple(fields[1:5])] = min(int(fields[9]) / height, 1)
         if not fields or fields[0] != '5' or len(fields) < 12:
             continue
         text = re.sub(r'\s+', ' ', ' '.join(fields[11:])).strip()
@@ -546,44 +587,61 @@ def parse_ocr_tsv(tsv: str, page_number: int, width: int, height: int) -> dict:
             x, y, right, bottom = max(left, 0), max(top, 0), min(left + box_width, width), min(top + box_height, height)
             if right > x and bottom > y:
                 box = {'x': x / width, 'y': y / height, 'width': (right - x) / width, 'height': (bottom - y) / height}
-        paragraphs.setdefault(':'.join(fields[1:4]), []).append({'text': text, 'confidence': confidence, 'line': fields[4], 'box': box})
+        paragraphs.setdefault(tuple(fields[1:4]), []).append({
+            'text': text, 'confidence': confidence, 'line': fields[4], 'box': box})
     passages = []
-    for words in paragraphs.values():
+    for paragraph, words in paragraphs.items():
         current, length = [], 0
         for word in words:
             if length >= 1200 and word['line'] != current[-1]['line']:
-                passages.append(current)
+                passages.append((paragraph, current))
                 current, length = [], 0
             current.append(word)
             length += len(word['text']) + 1
         if current:
-            passages.append(current)
+            passages.append((paragraph, current))
     segments = []
-    for order, words in enumerate(passages, 1):
+    layouts = []
+    for order, (paragraph, words) in enumerate(passages, 1):
         boxes = {}
+        lines = {}
+        line_heights = {}
         review = incomplete or sum(word['confidence'] for word in words) / len(words) < 85
         for word in words:
+            lines.setdefault(word['line'], []).append(word['text'])
             normalized = word['text'].replace('’', "'")
             normalized = re.sub(r'^[^\w%°]+|[^\w%°]+$', '', normalized)
             critical = any(character.isdecimal() for character in normalized) or bool(CRITICAL_WORDS.fullmatch(normalized)) or normalized.lower().endswith("n't")
             review = review or not word['box'] or word['confidence'] < (90 if critical else 70)
             if word['box']:
                 box = word['box']
+                line_heights.setdefault(word['line'], []).append(box['height'])
                 previous = boxes.get(word['line'])
                 if previous:
                     x, y = min(box['x'], previous['x']), min(box['y'], previous['y'])
                     box = {'x': x, 'y': y, 'width': max(box['x'] + box['width'], previous['x'] + previous['width']) - x,
                            'height': max(box['y'] + box['height'], previous['y'] + previous['height']) - y}
                 boxes[word['line']] = box
+        layout_lines = [(join_source_fragments(tokens),
+                         measured_line_heights.get((*paragraph, line)) or
+                         (median_low(line_heights[line]) if line in line_heights else 0))
+                        for line, tokens in lines.items()]
+        layouts.append(layout_lines)
         segments.append({'segmentId': f'p{page_number}-s{order}', 'order': order,
                          'text': ' '.join(word['text'] for word in words), 'lang': 'en', 'sourceMethod': 'ocr',
-                         'quality': 'needs_review' if review else 'ready', 'boxes': list(boxes.values())})
+                         'quality': 'needs_review' if review else 'ready', 'boxes': list(boxes.values()),
+                         '_layoutText': '\n'.join(text for text, _ in layout_lines)})
+    heights = [height for lines in layouts for _, height in lines if height > 0]
+    body_height = median_low(heights) if heights else 0
+    for segment, lines in zip(segments, layouts, strict=True):
+        segment['_layoutHeadings'] = _heading_hints(lines, body_height)
     return {'segments': segments, 'status': 'ready' if segments and all(segment['quality'] == 'ready' for segment in segments) else 'needs_review'}
 
 
 def _run_tesseract(preview: bytes, mode: int, executable: str, timeout: float) -> str:
     try:
-        process = subprocess.Popen([executable, 'stdin', 'stdout', '--oem', '1', '--psm', str(mode), '-l', 'eng', 'tsv'],
+        process = subprocess.Popen([executable, 'stdin', 'stdout', '--oem', '1', '--psm', str(mode),
+                                    '-l', 'eng+chi_tra+chi_sim', 'tsv'],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                    env={**{key: os.environ[key] for key in ('PATH', 'TESSDATA_PREFIX', 'SystemRoot') if key in os.environ}, 'OMP_THREAD_LIMIT': '1'})
         try:
@@ -651,55 +709,11 @@ def _extract_image(path: str, kind: str, executable: str) -> dict:
     return _recognize(preview, 1, executable)
 
 
-def _pdf_segments(page, page_number: int, language: str) -> tuple[list[dict], bool]:
-    """利用文字坐标恢复行与段落；复杂布局保持审阅标记。"""
-    lines = []
-    uncertain = False
-    char_count = item_count = 0
-    def visitor(text, cm, tm, font, font_size):
-        nonlocal char_count, item_count, uncertain
-        if not text.strip():
-            return
-        char_count += len(text)
-        item_count += 1
-        if char_count > MAX_CHARS or item_count > MAX_WORDS:
-            uncertain = True
-            return
-        if '\ufffd' in text or abs(tm[1]) > max(abs(tm[0]), .01) * .2:
-            uncertain = True
-        # PDF graphics transforms precede the text matrix.
-        x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
-        y = tm[4] * cm[1] + tm[5] * cm[3] + cm[5]
-        height = max(float(font_size), 1)
-        pieces = text.strip().splitlines()
-        for offset, value in enumerate(pieces):
-            lines.append({'text': value.strip(), 'x': x, 'y': y - offset * height * 1.2, 'height': height})
-    page.extract_text(visitor_text=visitor)
-    paragraphs, text, previous = [], '', None
-    for line in lines:
-        if previous:
-            height = max(previous['height'], line['height'])
-            gap = previous['y'] - line['y']
-            if gap < -height * .6 or abs(gap) < height * .4 and abs(line['x'] - previous['x']) > height * 4:
-                uncertain = True
-            if gap > height * 1.6 or abs(line['x'] - previous['x']) > height * 2.7 or len(text) >= 1200:
-                if text:
-                    paragraphs.append(text)
-                text = ''
-        separator = '' if not text or len(text) >= 2 and text[-1] == '-' and text[-2].isalpha() and line['text'][:1].isalpha() else ' '
-        text += separator + line['text']
-        previous = line
-    if text:
-        paragraphs.append(text)
-    segments = [{'segmentId': f'p{page_number}-s{index}', 'order': index, 'text': paragraph,
-                 'lang': language, 'sourceMethod': 'pdf', 'quality': 'needs_review' if uncertain else 'ready'}
-                for index, paragraph in enumerate(paragraphs, 1)]
-    return segments, uncertain
-
-
 def _extract_pdf(path: str, executable: str, publish):
     from pypdf import PdfReader
     import pypdfium2 as pdfium
+    from .material_pdf import pdf_segments
+
     try:
         reader = PdfReader(path, strict=True)
         if reader.is_encrypted:
@@ -713,14 +727,14 @@ def _extract_pdf(path: str, executable: str, publish):
         total_bytes = 0
         with pdfium.PdfDocument(path) as document:
             for index, page in enumerate(reader.pages):
-                segments, uncertain = _pdf_segments(page, index + 1, language)
-                text = ' '.join(segment['text'] for segment in segments)
-                useful = sum(character.isalnum() for character in text)
-                use_ocr = not useful or text.count('\ufffd') * 3 > useful
-                if 0 < useful <= 32:
-                    use_ocr = use_ocr or bool(page.images)
                 pdf_page = document[index]
                 try:
+                    segments, uncertain = pdf_segments(pdf_page, index + 1, language, max_chars=MAX_CHARS)
+                    text = ' '.join(segment['text'] for segment in segments)
+                    useful = sum(character.isalnum() for character in text)
+                    use_ocr = not useful or text.count('\ufffd') * 3 > useful
+                    if 0 < useful <= 32:
+                        use_ocr = use_ocr or bool(page.images)
                     width, height = pdf_page.get_size()
                     if not all(math.isfinite(value) and value > 0 for value in (width, height)):
                         raise MaterialParseError('PDF_INVALID')
@@ -789,7 +803,7 @@ class DocumentParser:
         sending.close()
         pages = []
         try:
-            async with asyncio.timeout(50):
+            async with asyncio.timeout(DOCUMENT_TIMEOUT):
                 while True:
                     try:
                         message = await asyncio.to_thread(receiving.recv)

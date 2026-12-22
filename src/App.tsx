@@ -41,7 +41,7 @@ export default function App() {
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [readerOpen, setReaderOpen] = useState(isReaderLocation)
   const [readerTarget, setReaderTarget] = useState<ReaderPosition>()
-  const [materialsEnabled, setMaterialsEnabled] = useState(false)
+  const [materialFeatures, setMaterialFeatures] = useState({ available: false, externalLayout: false })
   const [materialAnswerDraft, setMaterialAnswerDraft] = useState('')
   /** 历史会话存在与否（控制 My Progress 可用） */
   const [hasHistory, setHasHistory] = useState(false)
@@ -76,7 +76,14 @@ export default function App() {
     const controller = new AbortController()
     void fetch('/api/health', { signal: controller.signal, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
-      .then(health => { if (!controller.signal.aborted) setMaterialsEnabled(health?.materials === true) })
+      .then(health => {
+        if (!controller.signal.aborted) {
+          setMaterialFeatures({
+            available: health?.materials === true,
+            externalLayout: health?.materialLayoutModel === true,
+          })
+        }
+      })
       .catch(() => {})
     return () => controller.abort()
   }, [])
@@ -150,6 +157,7 @@ export default function App() {
     return (
       <div className="material-reader-shell">
         <MaterialReader
+          layoutModelEnabled={materialFeatures.externalLayout}
           onBack={closeReader}
           playback={playback}
           audioEnabled={settings.ttsEnabled}
@@ -202,7 +210,7 @@ export default function App() {
           busy={app.busy}
           hasData={hasHistory}
           onStart={app.startSession}
-          onMaterials={materialsEnabled ? openReader : undefined}
+          onMaterials={materialFeatures.available ? openReader : undefined}
           onProgress={goDashboard}
           onSettings={goSettings}
           onEnsureStudent={app.ensureStudent}

@@ -45,6 +45,7 @@ class Settings:
     material_max_bytes: int = 15 * 1024 * 1024
     material_retention_days: int = 7
     allow_material_model: bool = False
+    allow_material_layout_model: bool = False
     tesseract_path: str = "tesseract"
 
 
@@ -108,7 +109,7 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
             raise ValueError(f"{name} 须为最多 3 个逗号分隔的模型 ID")
         return [model for model in dict.fromkeys(models) if model != primary]
 
-    for name in ("TRUST_PROXY", "MATERIAL_MODEL_ENABLED"):
+    for name in ("TRUST_PROXY", "MATERIAL_MODEL_ENABLED", "MATERIAL_LAYOUT_MODEL_ENABLED"):
         if source.get(name) is not None and source[name] not in ("0", "1"):
             raise ValueError(f"{name} 必须是 0 或 1")
     mode = "development" if source.get("NODE_ENV") == "development" else "production"
@@ -131,5 +132,7 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
         trust_proxy=source.get("TRUST_PROXY") == "1", turn_timeout_ms=integer("TURN_TIMEOUT_MS", 30000, 2001, 40000),
         material_origin=origin, material_max_bytes=integer("MATERIAL_MAX_BYTES", 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
         material_retention_days=integer("MATERIAL_RETENTION_DAYS", 7, 1, 30),
-        allow_material_model=source.get("MATERIAL_MODEL_ENABLED") == "1", tesseract_path=value("TESSERACT_PATH", "").strip() or "tesseract",
+        allow_material_model=source.get("MATERIAL_MODEL_ENABLED") == "1",
+        allow_material_layout_model=source.get("MATERIAL_LAYOUT_MODEL_ENABLED") == "1",
+        tesseract_path=value("TESSERACT_PATH", "").strip() or "tesseract",
     )
