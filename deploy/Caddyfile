@@ -1,0 +1,20 @@
+{
+	default_sni {$DEMO_HOST}
+}
+
+{$DEMO_HOST} {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+		}
+	}
+
+	basic_auth {
+		team {$DEMO_PASSWORD_HASH}
+	}
+
+	reverse_proxy app:3001 {
+		header_up -Authorization
+	}
+}

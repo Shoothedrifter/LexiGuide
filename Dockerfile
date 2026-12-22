@@ -1,0 +1,30 @@
+FROM node:22-bookworm-slim AS frontend
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY index.html vite.config.ts tsconfig*.json ./
+COPY src ./src
+COPY shared ./shared
+COPY server ./server
+COPY test ./test
+RUN npm run build
+
+FROM python:3.11-slim-bookworm
+WORKDIR /app
+ENV UV_PYTHON_DOWNLOADS=never \
+    PYTHONPATH=/app/backend \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng \
+    && rm -rf /var/lib/apt/lists/* \
+    && install -d -m 0700 -o 10001 -g 10001 /app/data
+COPY pyproject.toml uv.lock ./
+RUN pip install --no-cache-dir uv==0.11.12 \
+    && uv sync --locked --no-dev --no-install-project
+COPY backend/lexiguide ./backend/lexiguide
+COPY skills ./skills
+COPY prompts ./prompts
+COPY --from=frontend /app/dist ./dist
+USER 10001:10001
+CMD ["/app/.venv/bin/python", "-m", "lexiguide"]

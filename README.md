@@ -52,6 +52,8 @@ React + TypeScript + Vite（界面、收音、按服务端快照恢复）
 
 ## ▶️ 运行
 
+香港黑客松演示环境的部署步骤见 [香港服务器部署](docs/HONG_KONG_DEPLOYMENT.md)。
+
 ```bash
 npm install
 uv sync --frozen --python 3.11 # 安装 Python 后端；需要 uv
