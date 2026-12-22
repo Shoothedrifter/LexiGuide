@@ -11,6 +11,7 @@ import { loadSettings, loadSessions, saveSettings, type Settings } from './lib/s
 import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
+import { BrandedPage } from './components/Brand/BrandLogo'
 import { WelcomeScreen } from './components/GoalSetter/WelcomeScreen'
 import { GoalTypeScreen, GoalDetailScreen } from './components/GoalSetter/GoalScreens'
 import { ConfidenceScreen } from './components/Reflection/ConfidenceScreen'
@@ -170,21 +171,25 @@ export default function App() {
   /* 叠加屏：仪表盘 / 设置 */
   if (overlay === 'progress' && app.student) {
     return (
-      <DashboardScreen
-        studentId={app.student.studentId}
-        onBack={() => setOverlay(null)}
-      />
+      <BrandedPage>
+        <DashboardScreen
+          studentId={app.student.studentId}
+          onBack={() => setOverlay(null)}
+        />
+      </BrandedPage>
     )
   }
   if (overlay === 'settings') {
     return (
-      <SettingsScreen
-        settings={settings}
-        onChange={handleSettingsChange}
-        onBack={() => setOverlay(null)}
-        onPreview={previewVoice}
-        playback={playback}
-      />
+      <BrandedPage>
+        <SettingsScreen
+          settings={settings}
+          onChange={handleSettingsChange}
+          onBack={() => setOverlay(null)}
+          onPreview={previewVoice}
+          playback={playback}
+        />
+      </BrandedPage>
     )
   }
 
@@ -304,13 +309,16 @@ export default function App() {
       return null
   }
   })()
-  const showPageStatus = app.screen !== 'chat' || (!app.task && !app.learningSource)
-  return <>
-    {showPageStatus && app.error && <div className="screen" role="alert" style={{ paddingBottom: 0 }}>
-      <p>{app.error}</p>
-      <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
-    </div>}
-    {showPageStatus && app.working && <p role="status" style={{ textAlign: 'center' }}>Loading session…</p>}
-    {content}
-  </>
+  if (app.screen === 'chat' && content) return content
+
+  return (
+    <BrandedPage>
+      {app.error && <div className="screen" role="alert" style={{ paddingBottom: 0 }}>
+        <p>{app.error}</p>
+        <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
+      </div>}
+      {app.working && <p role="status" style={{ textAlign: 'center' }}>Loading session…</p>}
+      {content}
+    </BrandedPage>
+  )
 }

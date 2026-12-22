@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="LexiGuide icon">
+  <rect width="64" height="64" rx="17" fill="#3A332F"/>
+  <path d="M13 16C20.5 16 27 19.2 31 24.2V48.4C26.2 43.8 20.4 41.4 13 41.2C11.9 41.2 11 40.3 11 39.2V18C11 16.9 11.9 16 13 16Z" fill="#FFFDFA"/>
+  <path d="M34 24.2C38.8 19.1 45 16 51 16C52.1 16 53 16.9 53 18V39.2C53 40.3 52.1 41.2 51 41.2C44 41.6 38.4 43.8 34 48.4Z" fill="#E6E1DC"/>
+  <path d="M39.5 34.8L46.4 27.9M41.7 27.9H46.4V32.6" fill="none" stroke="#3A332F" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

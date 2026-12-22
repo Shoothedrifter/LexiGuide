@@ -115,30 +115,8 @@
   border-bottom: 1px solid var(--muted);
 }
 
-.material-reader-header .lexi-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 1.2rem;
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1;
-}
-
-.material-reader-header .lexi-mark {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--primary);
-  color: var(--surface-solid);
-}
-
-.material-reader-header .lexi-mark::before {
-  content: 'L';
-  font-size: 1.4rem;
+.material-reader-header .brand-logo {
+  inline-size: min(10rem, 38%);
 }
 
 .material-reader-heading {

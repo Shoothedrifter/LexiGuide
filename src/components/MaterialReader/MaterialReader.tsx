@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import type { MaterialSessionSource } from '../../../shared/contracts'
 import type { MaterialErrorCode, MaterialPage, MaterialSegment, MaterialStatusResponse } from '../../../shared/materials'
 import { MaterialRequestError, materialApi } from '../../lib/material-api'
+import { BrandLogo } from '../Brand/BrandLogo'
 import {
   clearReaderPosition, loadReaderPosition, saveReaderPosition,
   splitMaterialSpeech, splitSentences, type ReaderPosition,
@@ -383,10 +384,7 @@ export function MaterialReader({
   return (
     <main className={`screen material-reader${showingUpload ? ' material-reader-uploading' : ''}${!showingUpload && showPreview && hasPreview ? ' material-reader-comparing' : ''}`}>
       <header className="material-reader-header">
-        <div className="lexi-brand">
-          <span className="lexi-mark" aria-hidden="true" />
-          LexiGuide
-        </div>
+        <BrandLogo />
         <button className="material-reader-back" onClick={onBack}>{returnToChat ? 'Back to chat' : 'Back to home'}</button>
       </header>
 

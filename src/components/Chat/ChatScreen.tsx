@@ -4,6 +4,7 @@ import type { MaterialCitation } from '../../../shared/contracts'
 import type { PlaybackState } from '../../hooks/useTTS'
 import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
 import { VOICE_CHARACTERS } from '../../lib/voice-characters'
+import { BrandLogo } from '../Brand/BrandLogo'
 import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
 import { ChatAudioControl } from './ChatAudioControl'
 import { MessageBubble } from './MessageBubble'
@@ -98,6 +99,7 @@ export function ChatScreen(props: Props) {
       <header className="chat-topbar">
         <div className="chat-session">
           <div className="chat-session-title">
+            <BrandLogo compactOnMobile />
             <h1 ref={onHeadingMount} tabIndex={onHeadingMount ? -1 : undefined}>{taskTitle}</h1>
             <span className="badge chat-level">{DIFFICULTY_LABEL[difficulty]}</span>
           </div>
