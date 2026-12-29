@@ -8,6 +8,10 @@
 2. [Python Agent 架构与迁移说明](PYTHON_AGENT_ARCHITECTURE.md)：FastAPI、LangGraph、模块职责和执行约束。
 3. [教学质量修复与完整端到端评测](TEACHING_QUALITY_E2E_EVALUATION.md)：最终版本的五组真实模型评测、剩余性能问题及证据边界。
 
+## 产品迭代
+
+[Wade V5 功能优先级、系统缺口与 16 份执行计划](wade-v5/README.md)以 2026-12-29 的工程基线为准，覆盖比赛、学校试点和后续功能。
+
 ## 架构与功能设计
 
 | 文档 | 内容 |
