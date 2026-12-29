@@ -56,7 +56,7 @@ Node 仅承担前端工具链、兼容 `npm` 的启动管理和回归 / 评测�
 
 阅读护栏保留现有未提交修复的规则，包括：尚未回答的问题、结尾感受、同义词与否定表达、搬家动作与目的地，以及学生已经自己回答后可使用的信息。检测到草稿泄露答案时，修复上下文中剔除该草稿。
 
-教学质量独立于答题正确性与泄漏判定。judge 严格返回 `student_answer`、`leaks_answer`、`quality_issue`、`question_check`，质量问题同样进入一次修复。问题证据包含索取信息及旧问题/学生事实索引；服务端校验索引边界并拒绝任何已问或已答证据，不依赖模型的 none 标签。生成、判定、修复共享学生自述、近期问题与按原始行边界编号的 `sourceLines`；错误原文定位及没有匹配成员的事实筛选使用 `ungrounded-source` 分类。`quality_guard.py` 和 `question_memory.py` 在发布前检查个人暗示、已答信息、重复问法及自带答案，非材料兜底只选择通过这些护栏的未用学习方法。完整验证与证据版本见 [教学质量评测记录](TEACHING_QUALITY_E2E_EVALUATION.md)。
+教学质量独立于答题正确性与泄漏判定。judge 严格返回 `student_answer`、`leaks_answer`、`quality_issue`、`question_check`，质量问题同样进入一次修复。问题证据包含索取信息及旧问题/学生事实索引；服务端校验索引边界并拒绝任何已问或已答证据，不依赖模型的 none 标签。生成、判定、修复共享学生自述、近期问题与按原始行边界编号的 `sourceLines`；错误原文定位及没有匹配成员的事实筛选使用 `ungrounded-source` 分类。`quality_guard.py` 和 `question_memory.py` 在发布前检查个人暗示、已答信息、重复问法及自带答案，非材料兜底只选择通过这些护栏的未用学习方法。完整验证与证据版本见 [教学质量评测记录](../evaluations/TEACHING_QUALITY_E2E_EVALUATION.md)。
 
 模型候选仍受阶段配置、六次 HTTP 尝试和整轮时限约束。当前轮已暂时失败的模型排到该阶段健康候选之后，保留全部原候选；下一轮恢复配置顺序，不跨学生共享学习状态。
 

@@ -1,6 +1,6 @@
 # 12 · 校本作业照片、PDF 与隐私改造
 
-**能力已实现，真实上传前优先补隐私。照片先放行，PDF 第二批。** 当前会直接发送选中的文件，支持 JPG/PNG、文字型与扫描 PDF、低置信复核、逐句重听和定位出处。Python 处理结束清理源文件，但页面预览图可被持久化作原页对照。原文件删除与可辨认图像删除是两个验收项。[上传 UI](../../src/components/MaterialReader/MaterialReader.tsx) · [处理与清理](../../backend/lexiguide/materials.py) · [历史合成样本验证](../MATERIAL_DEMO_VALIDATION.md)
+**能力已实现，真实上传前优先补隐私。照片先放行，PDF 第二批。** 当前会直接发送选中的文件，支持 JPG/PNG、文字型与扫描 PDF、低置信复核、逐句重听和定位出处。Python 处理结束清理源文件，但页面预览图可被持久化作原页对照。原文件删除与可辨认图像删除是两个验收项。[上传 UI](../../src/components/MaterialReader/MaterialReader.tsx) · [处理与清理](../../backend/lexiguide/materials.py) · [历史合成样本验证](../evaluations/MATERIAL_DEMO_VALIDATION.md)
 
 1. 演示只许使用已知合成作业。真人入口未达条件时关闭相应上传路径，包括直达材料页和 API。保留在合成环境中回归已有 OCR 和出处链。
 2. 照片先在设备端预览、裁切并遮盖姓名、班级、分数，实时更新「可发送版本」。要求核对，疑似身份区未处理时禁止提交。最终重新生成扁平化去元数据的图，真正发送的是该图。复核取消时不传文件。自动识别和勾选声明都不能单独证明隐私字段已遮挡。

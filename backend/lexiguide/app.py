@@ -18,6 +18,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from .config import get_settings
 from .catalog import TASKS
 from .errors import ApiError
+from .evidence_reading import ReadingStore, reading_router
 from .service import SessionService
 
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
@@ -167,6 +168,8 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
             raise RuntimeError("静态入口不可用，请先运行 npm run build")
         await runtime_store.initialize()
         await runtime_store.ensure_private([Path("public"), *([static] if static else [])])
+        app.state.reading = ReadingStore(settings.data_dir, settings.retention_days)
+        app.state.reading.initialize()
         runtime_materials = materials
         if settings.material_origin:
             from .material_layout import MaterialLayoutAgent
@@ -196,6 +199,7 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
                         await runtime_store.cleanup_unavailable_materials(runtime_materials.session_available)
                     ticks += 1
                     if ticks % (24 * 60) == 0:
+                        app.state.reading.cleanup()
                         await runtime_store.cleanup()
                 except Exception:
                     log({"event": "cleanup_failed"})
@@ -356,6 +360,7 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
         return await cancellable(request, forward())
 
     # The router resolves service/key at request time, after lifespan initialization.
+    app.include_router(reading_router(read_json, limiter))
     from .materials import create_material_router
     if settings.material_origin:
         app.include_router(create_material_router(

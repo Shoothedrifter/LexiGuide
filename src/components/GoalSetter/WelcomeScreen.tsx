@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { TASKS, type TaskType } from '../../../shared/tasks'
 import { loadSessions, type Student } from '../../lib/store'
 import { BrandLogo } from '../Brand/BrandLogo'
+import { lastCityCompletion } from '../EvidenceReading/reading-api'
 import './student-home.css'
 
 interface Props {
@@ -43,9 +44,12 @@ export function WelcomeScreen({ student, busy, onStart, onMaterials, onProgress,
   const completedToday = new Set((student ? loadSessions(student.studentId) : [])
     .filter(session => session.completed && new Date(session.date).toDateString() === today.toDateString())
     .map(session => session.goalType))
+  const lastReading = lastCityCompletion()
+  if (lastReading && new Date(lastReading).toDateString() === today.toDateString()) completedToday.add('reading')
   const completedCount = activities.filter(({ type }) => completedToday.has(type)).length
 
   function start(activity: TaskType | 'all') {
+    if (activity === 'reading') { window.location.hash = 'read-city'; return }
     if (student) onStart(activity === 'all' ? undefined : activity)
     else setPendingActivity(activity)
   }
@@ -54,7 +58,8 @@ export function WelcomeScreen({ student, busy, onStart, onMaterials, onProgress,
     <div className="student-home" id="student-home">
       <header className="student-bar">
         <BrandLogo />
-        <button type="button" onClick={onSettings} disabled={busy}>Settings</button>
+        <div className="home-tools"><a href="#city-report">Teacher report</a>
+          <button type="button" onClick={onSettings} disabled={busy}>Settings</button></div>
       </header>
       <div className="student-layout">
         <nav className="student-nav" aria-label="Student navigation">

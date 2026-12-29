@@ -3,7 +3,7 @@
  * 会话流：welcome → goal-type → goal-detail → confidence → chat → reflection → done → welcome
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { useApp, type ChatMessage } from './hooks/useApp'
 import { useTTS } from './hooks/useTTS'
 import { useSTT } from './hooks/useSTT'
@@ -12,6 +12,7 @@ import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
 import { BrandedPage } from './components/Brand/BrandLogo'
+import { EvidenceWorkspace } from './components/EvidenceReading/EvidenceWorkspace'
 import { WelcomeScreen } from './components/GoalSetter/WelcomeScreen'
 import { GoalTypeScreen, GoalDetailScreen } from './components/GoalSetter/GoalScreens'
 import { ConfidenceScreen } from './components/Reflection/ConfidenceScreen'
@@ -35,7 +36,17 @@ function isReaderLocation() {
   return isReaderPath(window.location.pathname) || window.location.hash === readerHash
 }
 
+function subscribeToRoute(update: () => void) {
+  window.addEventListener('hashchange', update)
+  return () => window.removeEventListener('hashchange', update)
+}
 export default function App() {
+  const hash = useSyncExternalStore(subscribeToRoute, () => window.location.hash)
+  if (hash === '#read-city' || /^#city-report(?:\/[^/]*)?$/.test(hash)) return <EvidenceWorkspace route={hash} />
+  return <LearningApp />
+}
+
+function LearningApp() {
   const app = useApp()
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const goalEntry = useRef<'welcome' | 'goal-type'>('goal-type')
@@ -222,7 +233,7 @@ export default function App() {
   const content = (() => {
   switch (app.screen) {
     case 'goal-type':
-      return <GoalTypeScreen onChoose={app.chooseGoalType} onBack={() => app.setScreen('welcome')} />
+      return <GoalTypeScreen onChoose={type => { if (type === 'reading') window.location.hash = 'read-city'; else app.chooseGoalType(type) }} onBack={() => app.setScreen('welcome')} />
 
     case 'goal-detail':
       return app.task || app.materialDraft ? (
