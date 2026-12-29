@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useApp, type ChatMessage } from './hooks/useApp'
 import { useTTS } from './hooks/useTTS'
 import { useSTT } from './hooks/useSTT'
-import { loadSettings, loadSessions, saveSettings, type Settings } from './lib/store'
+import { loadSettings, saveSettings, type Settings } from './lib/store'
 import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
@@ -38,21 +38,12 @@ function isReaderLocation() {
 export default function App() {
   const app = useApp()
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
+  const goalEntry = useRef<'welcome' | 'goal-type'>('goal-type')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const [readerOpen, setReaderOpen] = useState(isReaderLocation)
   const [readerTarget, setReaderTarget] = useState<ReaderPosition>()
   const [materialFeatures, setMaterialFeatures] = useState({ available: false, externalLayout: false })
   const [materialAnswerDraft, setMaterialAnswerDraft] = useState('')
-  /** 历史会话存在与否（控制 My Progress 可用） */
-  const [hasHistory, setHasHistory] = useState(false)
-
-  // 学生档案加载后检查历史（含首帧）
-  useEffect(() => {
-    if (app.student) {
-      setHasHistory(loadSessions(app.student.studentId).length > 0)
-    }
-  }, [app.student, app.screen, app.busy])
-
   const { playback, speak, speakAuto, stop: stopSpeech } = useTTS({
     rate: settings.ttsSpeed,
     enabled: settings.ttsEnabled,
@@ -201,22 +192,35 @@ export default function App() {
     )
   }
 
+  const status = (
+    <>
+      {app.error && <div className="card" role="alert">
+        <p>{app.error}</p>
+        <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
+      </div>}
+      {app.working && <p role="status">Loading session…</p>}
+    </>
+  )
+  if (app.screen === 'welcome') {
+    return (
+      <WelcomeScreen
+        student={app.student}
+        busy={app.busy}
+        onStart={type => {
+          goalEntry.current = type ? 'welcome' : 'goal-type'
+          app.startSession(type)
+        }}
+        onMaterials={materialFeatures.available ? openReader : undefined}
+        onProgress={goDashboard}
+        onSettings={goSettings}
+        onEnsureStudent={app.ensureStudent}
+        status={status}
+      />
+    )
+  }
+
   const content = (() => {
   switch (app.screen) {
-    case 'welcome':
-      return (
-        <WelcomeScreen
-          studentName={app.student?.name ?? null}
-          busy={app.busy}
-          hasData={hasHistory}
-          onStart={app.startSession}
-          onMaterials={materialFeatures.available ? openReader : undefined}
-          onProgress={goDashboard}
-          onSettings={goSettings}
-          onEnsureStudent={app.ensureStudent}
-        />
-      )
-
     case 'goal-type':
       return <GoalTypeScreen onChoose={app.chooseGoalType} onBack={() => app.setScreen('welcome')} />
 
@@ -230,7 +234,7 @@ export default function App() {
           onHeadingMount={app.materialDraft ? focusMaterialStep : undefined}
           onConfirm={app.confirmGoal}
           onBack={() => {
-            if (!app.materialDraft) app.setScreen('goal-type')
+            if (!app.materialDraft) app.setScreen(goalEntry.current)
             else if (app.cancelMaterialSession()) openReader()
           }}
         />
@@ -321,11 +325,7 @@ export default function App() {
 
   return (
     <BrandedPage>
-      {app.error && <div className="screen" role="alert" style={{ paddingBottom: 0 }}>
-        <p>{app.error}</p>
-        <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
-      </div>}
-      {app.working && <p role="status" style={{ textAlign: 'center' }}>Loading session…</p>}
+      {status}
       {content}
     </BrandedPage>
   )

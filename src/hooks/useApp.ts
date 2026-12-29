@@ -199,19 +199,27 @@ export function useApp() {
     return profile
   }, [])
 
-  const startSession = useCallback(() => {
+  const chooseGoalType = useCallback((type: TaskType) => {
+    setGoalType(type)
+    setTask(TASKS[type][0])
+    setScreen('goal-detail')
+  }, [])
+  const startSession = useCallback((type?: TaskType) => {
     if (busyRef.current || pendingRef.current || current.current) return
     epoch.current += 1
     setSnapshot(null)
     setAutoReadTurn(null)
-    setGoalType(null)
     setGoalText('')
-    setTask(null)
     setMaterialDraft(null)
     setTimeCapReached(false)
     setError(null)
-    setScreen('goal-type')
-  }, [])
+    if (type) chooseGoalType(type)
+    else {
+      setGoalType(null)
+      setTask(null)
+      setScreen('goal-type')
+    }
+  }, [chooseGoalType])
   const startMaterialSession = useCallback((draft: MaterialDraft) => {
     if (busyRef.current || pendingRef.current || current.current) return false
     epoch.current += 1
@@ -234,7 +242,6 @@ export function useApp() {
     setError(null)
     return true
   }, [])
-  const chooseGoalType = useCallback((type: TaskType) => { setGoalType(type); setTask(TASKS[type][0]); setScreen('goal-detail') }, [])
   const confirmGoal = useCallback((text: string) => { setGoalText(text); setScreen('confidence') }, [])
   const beginChat = useCallback((confidenceBefore: number) => {
     if (materialDraft) {
