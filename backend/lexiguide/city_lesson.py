@@ -65,3 +65,27 @@ QUESTIONS = [
                   '另一個故事中，「Sam 最後平靜下來」交代了結尾的心情。這篇故事用了哪些字？')],
     },
 ]
+
+# All four questions practise locating explicit evidence. The check has its own
+# passage and sentence IDs so a practice answer cannot be reused accidentally.
+SKILL = "explicit-evidence"
+CHECK_TITLE = "On the Ferry"
+CHECK_INDEX = len(QUESTIONS)
+CHECK_SENTENCES = [
+    {"id": "f1", "paragraph": 1, "text": "Mina sat by the window on the ferry."},
+    {"id": "f2", "paragraph": 1, "text": "Her school bag lay on the seat beside her."},
+    {"id": "f3", "paragraph": 2, "text": "A woman carrying a baby stepped aboard."},
+    {"id": "f4", "paragraph": 2, "text": "Mina lifted her bag onto her knees so the woman could sit down."},
+]
+CHECK_QUESTION = {
+    "id": "seat", "ask": words("Which sentence shows Mina making room for another passenger?",
+                                "哪一句顯示 Mina 為另一位乘客騰出座位？"),
+    "evidence": {"f4"},
+    "reasons": ["she moves her bag to free the seat", "moving the bag leaves a seat for the woman",
+                "mina moves her bag so the woman can sit down", "她移開書包讓那位女士坐下"],
+    "hints": [words("Look for something Mina does.", "留意 Mina 的動作。"),
+              words("Reread paragraph 2.", "重讀第二段。"),
+              words("Compare the two actions in paragraph 2. Who makes space?", "比較第二段的兩個動作。是誰騰出空間？"),
+              words('In another story, Jo takes a coat off a chair for a visitor. Which action here has a similar purpose?',
+                    '另一個故事中，Jo 拿走椅背上的外套讓訪客坐下。這裏哪個動作的用意相似？')],
+}

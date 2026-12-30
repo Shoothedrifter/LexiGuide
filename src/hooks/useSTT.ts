@@ -8,7 +8,7 @@
  * 录音期间仅状态标记（⏹️），无动画。
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { transcribe, VoiceRecorder } from '../lib/asr'
 
 export function useSTT(onFinal: (text: string) => void, enabled = true, language: 'auto' | 'en' = 'auto') {
@@ -24,6 +24,9 @@ export function useSTT(onFinal: (text: string) => void, enabled = true, language
   }, [language])
 
   const recorderRef = useRef<VoiceRecorder | null>(null)
+  const generation = useRef(0)
+  const recognition = useRef<SpeechRecognitionLike | null>(null)
+  const starting = useRef(false)
 
   /* ---------- 浏览器 SpeechRecognition（降级通道） ---------- */
 
@@ -63,20 +66,26 @@ export function useSTT(onFinal: (text: string) => void, enabled = true, language
     const Ctor = getRecognitionCtor()
     if (!Ctor) return
     const rec = new Ctor()
+    recognition.current = rec
     rec.lang = 'en-US'
     rec.continuous = false
     rec.interimResults = false
     rec.onresult = (e) => {
       const res = e.results[e.results.length - 1]
       const alt = res?.[0]
-      if (alt?.transcript) finalCb.current(alt.transcript.trim())
+      if (recognition.current === rec && alt?.transcript) finalCb.current(alt.transcript.trim())
     }
-    rec.onend = () => setListening(false)
-    rec.onerror = () => setListening(false)
+    rec.onend = rec.onerror = () => {
+      if (recognition.current === rec) {
+        recognition.current = null
+        setListening(false)
+      }
+    }
     setListening(true)
     try {
       rec.start()
     } catch {
+      recognition.current = null
       setListening(false)
     }
   }, [])
@@ -84,54 +93,65 @@ export function useSTT(onFinal: (text: string) => void, enabled = true, language
   /* ---------- 录音 + ASR（主通道） ---------- */
 
   const toggle = useCallback(() => {
-    if (listening) return // 录音中再次点击 → 由 stopRecording 处理
+    if (listening || starting.current || processing) return
     if (!enabled) return
 
     if (recorderSupported) {
       const rec = new VoiceRecorder()
+      const attempt = generation.current
+      starting.current = true
       rec.start()
         .then(() => {
+          if (attempt !== generation.current) { rec.abort(); return }
           recorderRef.current = rec
           setListening(true)
         })
         .catch(() => {
           // 麦克风权限失败等 → 降级浏览器识别
-          startBrowserSTT()
+          rec.abort()
+          if (attempt === generation.current) startBrowserSTT()
         })
+        .finally(() => { if (attempt === generation.current) starting.current = false })
     } else if (browserSTTSupported) {
       startBrowserSTT()
     }
-  }, [listening, enabled, recorderSupported, browserSTTSupported, startBrowserSTT])
+  }, [listening, processing, enabled, recorderSupported, browserSTTSupported, startBrowserSTT])
 
   /** 停止录音 → ASR 识别 → 回调文本；识别失败降级浏览器识别重说一次 */
   const stopRecording = useCallback(async () => {
     const rec = recorderRef.current
-    if (!rec) return
+    if (!rec) { recognition.current?.stop(); return }
+    const attempt = generation.current
     recorderRef.current = null
     setListening(false)
     setProcessing(true)
     try {
       const blob = await rec.stop()
-      if (blob) {
+      if (blob && attempt === generation.current) {
         const text = await transcribe(blob, langRef.current)
-        finalCb.current(text)
+        if (attempt === generation.current) finalCb.current(text)
       }
     } catch {
       // ASR 失败：提示用户用浏览器识别通道重说
-      startBrowserSTT()
+      if (attempt === generation.current) startBrowserSTT()
     } finally {
-      setProcessing(false)
+      if (attempt === generation.current) setProcessing(false)
     }
   }, [startBrowserSTT])
 
   const stop = useCallback(() => {
+    generation.current++
+    starting.current = false
+    const rec = recognition.current
+    recognition.current = null
+    rec?.abort()
     recorderRef.current?.abort()
     recorderRef.current = null
     setListening(false)
     setProcessing(false)
   }, [])
 
-  useEffect(() => () => stop(), [stop])
+  useLayoutEffect(() => enabled ? stop : undefined, [enabled, stop])
 
   return {
     supported: enabled && (recorderSupported || browserSTTSupported),

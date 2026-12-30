@@ -10,9 +10,11 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request
 
-from .city_lesson import PACK_ID, QUESTIONS, SENTENCES, SENTENCE_IDS, TITLE
+from .city_lesson import (CHECK_INDEX, CHECK_QUESTION, CHECK_SENTENCES, CHECK_TITLE,
+                          PACK_ID, QUESTIONS, SENTENCES, TITLE, words)
 from .contracts import is_integer, is_uuid, iso_time
 from .errors import ApiError
+from .reading_help import DECISIONS, LEVEL_CHANGES, check_result, help_state, transition
 
 
 def invalid(message="This action is not available here."):
@@ -25,15 +27,18 @@ def normalize_reason(text):
 
 
 def question_state(events):
-    index = sum(event["action"] == "next" for event in events)
+    practice_index = sum(e["action"] == "next" and e["question"] < CHECK_INDEX for e in events)
+    probe = check_result(events)
+    checking = probe["status"] != "not-started" and not probe["finished"]
+    if not checking and practice_index == len(QUESTIONS):
+        return practice_index, "done", [], [], 0
+    index = CHECK_INDEX if checking else practice_index
     rows = [event for event in events if event["question"] == index]
     picks = [row for row in rows if row["action"] == "pick"]
     reasons = [row for row in rows if row["action"] == "reason"]
     hints = sum(row["action"] == "hint" for row in rows)
     stage = "evidence"
-    if index == len(QUESTIONS):
-        stage = "done"
-    elif any(row["outcome"] in ("accepted", "review", "skipped") for row in rows):
+    if any(row["outcome"] in ("accepted", "review", "skipped") for row in rows):
         stage = "resolved"
     elif any(row["outcome"] == "matched" for row in picks):
         stage = "reason"
@@ -42,18 +47,46 @@ def question_state(events):
 
 def assess(action, value, events):
     index, stage, picks, reasons, hints = question_state(events)
+    help = help_state(events, index, stage)
+    level = help["level"]
+    if action == "start-check" and stage in ("evidence", "done") and check_result(events)["status"] == "not-started":
+        return f"{level}>1"
     if stage == "done":
         invalid()
-    question = QUESTIONS[index]
-    if action == "hint" and stage == "evidence" and hints < len(question["hints"]):
+    checking = index == CHECK_INDEX
+    question = CHECK_QUESTION if checking else QUESTIONS[index]
+    sentences = CHECK_SENTENCES if checking else SENTENCES
+    if action == "skip-check" and checking and stage != "resolved":
+        return "left-check"
+    if action in DECISIONS:
+        if action == "use-help" and checking and help["independent"] and stage != "resolved":
+            return "1>3"
+        if help["independent"]:
+            invalid()
+        if action == "undo" and help["undo"] is not None:
+            return f"{level}>{help['undo']}"
+        if action in ("accept", "keep") and help["suggestion"]:
+            return f"{level}>{help['suggestion']['target']}"
+        if action in ("more", "less"):
+            target = level + (1 if action == "more" else -1)
+            if 1 <= target <= 4:
+                return f"{level}>{target}"
+        invalid()
+    if action == "listen" and help["listen"]:
+        return "listened"
+    if action == "translate" and help["chinese"]:
+        return "translated"
+    if action == "frame" and help["frame"] and stage == "reason":
+        return "frame-shown"
+    if action == "hint" and stage == "evidence" and hints < help["hintLimit"]:
         return str(hints + 1)
-    if action == "pick" and stage == "evidence" and value in SENTENCE_IDS:
+    if action == "pick" and stage == "evidence" and any(s["id"] == value for s in sentences):
         return "matched" if value in question["evidence"] else "retry"
     if action == "reason" and stage == "reason" and value.strip():
         if normalize_reason(value) in question["reasons"]:
             return "accepted"
         return "review" if reasons else "revise"
-    if action == "skip" and stage == "evidence" and len(picks) >= 2:
+    if action == "skip" and not help["independent"] and stage == "evidence" and len(picks) >= 2:
         return "skipped"
     if action == "next" and stage == "resolved":
         return "next"
@@ -62,15 +95,71 @@ def assess(action, value, events):
 
 def snapshot(events, report):
     index, stage, picks, reasons, hints = question_state(events)
-    question = QUESTIONS[index] if stage != "done" else None
-    return {"pack": PACK_ID, "title": TITLE, "sentences": SENTENCES,
+    probe = check_result(events)
+    checking = index == CHECK_INDEX and stage != "done"
+    question = None
+    if stage != "done":
+        question = CHECK_QUESTION if checking else QUESTIONS[index]
+    policy = help_state(events, index, stage)
+    rows = [e for e in events if e["question"] == index] if question else []
+    # Content can be shown again at a permitted level, but never leaks via the
+    # exam snapshot, even if the learner used it before changing level.
+    translated = policy["chinese"] and (policy["level"] == 4 or any(e["action"] == "translate" for e in rows))
+    ask = {"en": question["ask"]["en"]} if question else None
+    if ask and translated:
+        ask["zh"] = question["ask"]["zh"]
+    frame = None
+    if stage == "reason" and policy["frame"] and any(e["action"] == "frame" for e in rows):
+        frame = words('The words “…” show … because …', '「……」顯示……，因為……')
+    feedback = next((e["outcome"] for e in reversed(rows) if e["action"] in ("reason", "pick", "skip")), None)
+    completed_at = next((e["at"] for e in events if e["question"] == CHECK_INDEX - 1 and e["action"] == "next"), None)
+    return {"pack": PACK_ID, "title": CHECK_TITLE if checking else TITLE,
+            "sentences": CHECK_SENTENCES if checking else SENTENCES, "help": policy,
+            "check": probe, "checking": checking, "frame": frame,
             "version": len(events), "report": report, "stage": stage, "index": index, "total": len(QUESTIONS),
-            "completedAt": events[-1]["at"] if stage == "done" else None,
-            "question": question["ask"] if question else None,
-            "hints": question["hints"][:hints] if question else [], "hintLimit": 4,
+            "completedAt": completed_at, "question": ask,
+            "offeredHint": question["hints"][0] if question and policy["level"] == 4 and not hints and stage == "evidence" else None,
+            "hints": question["hints"][:min(hints, policy["hintLimit"])] if question else [], "hintLimit": policy["hintLimit"],
             "picks": [{"id": e["value"], "matched": e["outcome"] == "matched"} for e in picks],
-            "reason": reasons[-1]["value"] if reasons else "",
-            "outcome": next((e["outcome"] for e in reversed(events) if e["question"] == index), None)}
+            "reason": reasons[-1]["value"] if reasons else "", "outcome": feedback}
+
+
+def report_events(events):
+    """Attach automatic previews and support suggestions to the action that triggered them."""
+    projected = []
+    previewed = set()
+    past_preview = set()
+    retries = [0] * CHECK_INDEX
+    practice_level = 3
+    for i, e in enumerate(events):
+        row = {key: e[key] for key in ("seq", "question", "action", "value", "outcome", "at")}
+        q = e["question"]
+        target = None
+        if e["action"] in LEVEL_CHANGES:
+            level = transition(e)[1]
+            if q < CHECK_INDEX:
+                practice_level = level
+            if level == 4:
+                target = q
+        elif e["action"] == "next" and q < CHECK_INDEX - 1 and practice_level == 4:
+            target = q + 1
+        if e["action"] == "hint" or e["outcome"] in ("matched", "skipped"):
+            past_preview.add(q)
+        if target is not None and target not in past_preview and target not in previewed:
+            row["offeredOn"] = target
+            previewed.add(target)
+        if q < CHECK_INDEX:
+            if e["outcome"] == "retry":
+                retries[q] += 1
+            if (e["outcome"] == "retry" and retries[q] == 2
+                    or e["action"] == "hint" and e["outcome"] == "3"
+                    or e["outcome"] == "accepted"):
+                stage = "resolved" if e["outcome"] == "accepted" else "evidence"
+                suggestion = help_state(events[:i + 1], q, stage)["suggestion"]
+                if suggestion and suggestion != help_state(events[:i], q, stage)["suggestion"]:
+                    row["suggestion"] = suggestion
+        projected.append(row)
+    return projected
 
 
 class ReadingStore:
@@ -119,8 +208,8 @@ class ReadingStore:
     def submit(self, attempt, command):
         request, version, action, value = (command.get(k) for k in ("requestId", "version", "action", "value"))
         if (not is_uuid(request) or not is_integer(version, 0) or not isinstance(action, str)
-            or action not in ("hint", "pick", "reason", "next", "skip")
-            or not isinstance(value, str) or len(value) > 500 or (action in ("hint", "next", "skip") and value)):
+            or action not in (DECISIONS | {"hint", "pick", "reason", "next", "skip", "start-check", "skip-check", "translate", "frame", "listen"})
+            or not isinstance(value, str) or len(value) > 500 or (action not in ("pick", "reason") and value)):
             invalid("Invalid reading submission.")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -136,7 +225,7 @@ class ReadingStore:
             if version != len(events):
                 raise ApiError(409, "VERSION_CONFLICT", "Reading changed in another window.", len(events))
             outcome = assess(action, value, events)
-            index = question_state(events)[0]
+            index = CHECK_INDEX if action == "start-check" else question_state(events)[0]
             now = iso_time(datetime.now(timezone.utc))
             db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?,?)",
                        (attempt, version + 1, request, index, action, value, outcome, now))
@@ -152,10 +241,12 @@ class ReadingStore:
             if not session:
                 raise ApiError(404, "NOT_FOUND", "Report link unavailable.")
             events = self.events(db, session["id"])
-        return {"title": TITLE, "version": len(events), "sentences": SENTENCES,
-                "questions": [q["ask"] for q in QUESTIONS],
-                "events": [{key: e[key] for key in ("seq", "question", "action", "value", "outcome", "at")}
-                           for e in events]}
+        probe = check_result(events)
+        started = probe["status"] != "not-started"
+        return {"title": TITLE, "checkTitle": CHECK_TITLE, "version": len(events), "check": probe, "practiceTotal": len(QUESTIONS),
+                "sentences": SENTENCES + (CHECK_SENTENCES if started else []),
+                "questions": [q["ask"] for q in QUESTIONS] + ([CHECK_QUESTION["ask"]] if started else []),
+                "events": report_events(events)}
 
 
 def reading_router(read_json, limiter):

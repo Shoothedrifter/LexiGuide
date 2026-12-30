@@ -1,5 +1,22 @@
 import { useEffect, useState } from 'react'
-import { currentAttempt, ReadingError, request, type Lang, type Reading, type ReadingEvent, type Report } from './reading-api'
+import { currentAttempt, levelName, ReadingError, request, type CheckResult, type Lang, type Level, type Reading, type ReadingEvent, type Report } from './reading-api'
+
+function CheckSummary({ check, title, lang }: { check: CheckResult; title: string; lang: Lang }) {
+  const t = (en: string, zh: string) => lang === 'en' ? en : zh
+  const status = {
+    'not-started': t('Not started.', '尚未開始。'),
+    'in-progress': t('Opened. Waiting for a first choice.', '已開啟，等候首次選句。'),
+    skipped: t('Left before choosing evidence or requesting help. Excluded from the score.', '選句或求助前已離開，本題列為缺測。'),
+    correct: t('The first independent choice matched the evidence.', '首次獨立選句正確。'),
+    incorrect: t('The first independent choice missed the evidence.', '首次獨立選句未能找出證據。'),
+    assisted: check.transfer === 'before-pick' ? t('Switched to guided practice before the first choice.', '首次選句前已轉用引導練習。')
+      : t('Switched to guided practice after the first choice.', '首次選句後轉用引導練習。'),
+  }[check.status]
+  return <section className="check-summary"><h2>{t('Independent check','獨立練習')} · {title}</h2>
+    <p>{status}</p>
+    {check.denominator > 0 && <p><strong>{check.numerator} / {check.denominator}</strong> · {t('First choice correct without assistance', '全程無輔助並首次選對')}</p>}
+  </section>
+}
 
 export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
   const [report, setReport] = useState<Report | null>(null)
@@ -36,8 +53,11 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
   }, [token, retry])
   const events = report?.events ?? []
   const picks = events.filter(e => e.action === 'pick')
-  const firstPicks = picks.filter((e, i) => picks.findIndex(p => p.question === e.question) === i)
-  const independent = firstPicks.filter(p => p.outcome === 'matched' && !events.some(e => e.question === p.question && e.action === 'hint' && e.seq < p.seq))
+  const practice = events.filter(e => report && e.question < report.practiceTotal)
+  const practicePicks = practice.filter(e => e.action === 'pick')
+  const firstPicks = practicePicks.filter((e, i) => practicePicks.findIndex(p => p.question === e.question) === i)
+  const unhinted = firstPicks.filter(p => p.outcome === 'matched' && !practice.some(e =>
+    e.seq < p.seq && (e.offeredOn === p.question || (e.question === p.question && e.action === 'hint'))))
   const referred = events.find(e => e.outcome === 'review' || e.outcome === 'skipped')
   const wrong = picks.find(e => e.outcome === 'retry')
   const hint = events.find(e => e.action === 'hint')
@@ -45,10 +65,23 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
   const nextStep = referred ? t('Read the flagged response together. Ask which words support the learner’s thinking.','一起重看待覆核的作答，請學生指出支持想法的詞。')
     : wrong ? t('Compare the first choice with the question. Ask which words make one sentence a closer match.','把首次選句與問題比較，請學生指出哪個詞令證據更貼切。')
     : hint ? t('Ask which clue helped, then try a similar question with one fewer hint.','問哪個線索有幫助，再用少一個提示試一道相近的題目。')
-    : firstPicks.length ? t('Invite the learner to explain another choice in their own words.','請學生用自己的話解釋另一個選擇。')
+    : picks.length || events.some(e => e.action === 'use-help') ? t('Invite the learner to explain another choice in their own words.','請學生用自己的話解釋另一個選擇。')
     : t('Start the story in the student view. The first action will appear here.','在學生頁開始閱讀，第一次作答會出現在這裏。')
 
   function entry(e: ReadingEvent) {
+    if (['accept', 'keep', 'undo', 'more', 'less'].includes(e.action)) {
+      const [from, to] = e.outcome.split('>').map(n => levelName[Number(n) as Level][lang])
+      if (e.action === 'keep') return t('Kept ', '保持') + from + t(' when offered ', '，曾獲建議轉用') + to
+      const label = e.action === 'accept' ? t('Accepted suggestion', '接受建議')
+        : e.action === 'undo' ? t('Restored previous level', '恢復之前的級別') : t('Changed support', '主動調整支援')
+      return label + ' · ' + from + ' → ' + to
+    }
+    if (e.action === 'start-check') return t('Started the independent check','開始獨立練習')
+    if (e.action === 'skip-check') return t('Left the check','離開獨立練習')
+    if (e.action === 'use-help') return t('Switched to guided practice','轉用引導練習')
+    if (e.action === 'listen') return t('Requested read-aloud','要求朗讀')
+    if (e.action === 'translate') return t('Opened the Chinese question','開啟中文題目')
+    if (e.action === 'frame') return t('Opened a sentence frame','開啟句式支架')
     if (e.action === 'hint') return t('Requested hint ', '索取提示 ') + e.outcome
     if (e.action === 'pick') return e.outcome === 'matched' ? t('Found supporting evidence','找到支持答案的證據') : t('Tried a sentence','嘗試選句')
     if (e.action === 'reason') {
@@ -57,7 +90,8 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
       return t('Tried an explanation','嘗試解釋')
     }
     if (e.action === 'skip') return t('Asked for teacher follow-up','請老師跟進')
-    return e.question + 1 === report?.questions.length ? t('Finished the reading','完成閱讀') : t('Moved to the next question','進入下一題')
+    if (e.question === report?.practiceTotal) return t('Finished the check','完成獨立練習')
+    return e.question + 1 === report?.practiceTotal ? t('Finished the reading','完成閱讀') : t('Moved to the next question','進入下一題')
   }
 
   return <main className="lesson-wrap">
@@ -67,21 +101,26 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
     {report && <>
       <section className="teach-next"><h2>{t('What to teach next','下一步教甚麼')}</h2><p>{nextStep}</p>
         {example && <a href={'#event-' + example.seq} onClick={e => { e.preventDefault(); document.getElementById('event-' + example.seq)?.focus() }}>
-          {t('See the observation for question ','查看作答記錄，問題 ')}{example.question + 1} ↓</a>}</section>
+          {example.question === report.practiceTotal ? t('See the independent check','查看獨立練習記錄') : t('See the observation for question ','查看作答記錄，問題 ') + (example.question + 1)} ↓</a>}</section>
       <div className="report-stats">
-        <div><strong>{independent.length} / {firstPicks.length}</strong><span>{t('First pick correct without a hint','未取提示而首次選對')}</span></div>
-        <div><strong>{events.filter(e => e.action === 'hint').length}</strong><span>{t('Hints requested','已取提示')}</span></div>
-        <div><strong>{picks.length - firstPicks.length}</strong><span>{t('Evidence retries','重新選句次數')}</span></div>
+        <div><strong>{unhinted.length} / {firstPicks.length}</strong><span>{t('Practice first picks correct without a hint','練習中未見提示而首次選對')}</span></div>
+        <div><strong>{practice.filter(e => e.action === 'hint').length}</strong><span>{t('Practice hints requested','練習中已取提示')}</span></div>
+        <div><strong>{practicePicks.length - firstPicks.length}</strong><span>{t('Practice evidence retries','練習中重新選句次數')}</span></div>
       </div>
+      <CheckSummary check={report.check} title={report.checkTitle} lang={lang}/>
       <section className="report-log"><h2>{t('Reading process','閱讀過程')}</h2>
         {events.length === 0 && <p>{t('Waiting for the first sentence choice or hint.','等候學生選句或索取提示。')}</p>}
         {report.questions.map((question, index) => {
           const rows = events.filter(e => e.question === index)
           if (!rows.length) return null
-          return <section key={index} className="report-question"><h3>{t('Question','問題')} {index + 1} · {question[lang]}</h3><ol>
+          return <section key={index} className="report-question"><h3>{index === report.practiceTotal ? report.checkTitle : t('Question','問題') + ' ' + (index + 1)} · {question[lang]}</h3><ol>
             {rows.map(e => <li key={e.seq} id={'event-' + e.seq} tabIndex={-1}>
               <time dateTime={e.at}>{new Date(e.at).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'zh-HK', {hour:'2-digit', minute:'2-digit', second:'2-digit'})}</time>
               <div><strong>{entry(e)}</strong>
+                {e.suggestion && <p>{t('Suggested ', '建議轉用') + levelName[e.suggestion.target][lang]} · {e.suggestion.reason === 'two-successes'
+                  ? t('Two first-choice successes with explanations','連續兩題首次選對並完成解釋')
+                  : t('Repeated attempts or hint requests','多次嘗試或求助')}</p>}
+                {e.offeredOn !== undefined && <p>{t('Hint 1 offered automatically','已自動提供提示 1')} · {e.offeredOn === report.practiceTotal ? report.checkTitle : t('Question ', '問題 ') + (e.offeredOn + 1)}</p>}
                 {e.action === 'pick' && <p lang="en">{report.sentences.find(s => s.id === e.value)?.text}</p>}
                 {e.action === 'reason' && <p>{e.value}</p>}</div>
             </li>)}</ol></section>

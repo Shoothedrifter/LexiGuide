@@ -19,7 +19,8 @@ def test_original_text_and_private_question_pack(tmp_path):
     attempt = str(uuid4())
     first = store.open(attempt)
     assert first["stage"] == "evidence" and first["hints"] == [] and first["version"] == 0
-    assert set(first["question"]) == {"en", "zh"}
+    assert set(first["question"]) == {"en"}
+    assert first["help"]["level"] == 3 and first["check"]["status"] == "not-started"
     assert all(set(s) == {"id", "paragraph", "text"} for s in first["sentences"])
     assert first == store.open(attempt)
     assert store.report(first["report"])["events"] == []
@@ -85,3 +86,143 @@ def test_four_hints_and_completion(tmp_path):
     assert result["stage"] == "done" and result["question"] is None
     with pytest.raises(ApiError):
         act("next")
+
+
+@pytest.fixture
+def lesson(tmp_path):
+    store = ReadingStore(tmp_path, 30)
+    store.initialize()
+    attempt = str(uuid4())
+    token = store.open(attempt)["report"]
+
+    def resume():
+        return store.open(attempt)
+
+    def act(action, value=""):
+        return store.submit(attempt, command(resume()["version"], action, value))
+
+    return act, resume, lambda: store.report(token)
+
+
+@pytest.mark.parametrize("decision", ["keep", "accept"])
+def test_two_successes_offer_one_reversible_step(lesson, decision):
+    act, resume, report = lesson
+    act("hint")
+    act("pick", "p3s2")
+    first = act("reason", "He finds it hard to make friends.")
+    assert first["help"]["suggestion"] is None
+    act("next")
+    act("pick", "p4s1")
+    second = act("reason", "他每天都去公園")
+    assert second["help"]["level"] == 3
+    suggestion = {"target": 2, "reason": "two-successes"}
+    assert second["help"]["suggestion"] == report()["events"][-1]["suggestion"] == suggestion
+    act(decision)
+    help = resume()["help"]
+    assert help["suggestion"] is None
+    assert help["level"] == (2 if decision == "accept" else 3)
+    if decision == "accept":
+        assert help["undo"] == 3
+        assert act("undo")["help"]["level"] == 3
+        assert resume()["help"]["suggestion"] is None
+
+
+def test_reviewed_explanation_does_not_trigger_a_reduction(lesson):
+    act, _, _ = lesson
+    act("pick", "p3s2")
+    act("reason", "my first draft")
+    act("reason", "my revision")
+    act("next")
+    act("pick", "p4s1")
+    assert act("reason", "他每天都去公園")["help"]["suggestion"] is None
+
+
+def test_support_limits_and_full_preview(lesson):
+    act, resume, report = lesson
+    assert act("less")["hintLimit"] == 2
+    act("hint")
+    act("hint")
+    with pytest.raises(ApiError):
+        act("hint")
+    act("pick", "p1s1")
+    assert act("pick", "p1s2")["help"]["suggestion"] == {"target": 3, "reason": "more-support"}
+    assert act("accept")["help"]["level"] == 3
+    assert act("hint")["help"]["suggestion"]["target"] == 4
+    assert act("keep")["help"]["level"] == 3
+    assert act("hint")["help"]["suggestion"] is None
+    act("pick", "p3s2")
+    assert act("frame")["frame"]["en"]
+    act("reason", "He finds it hard to make friends.")
+    act("next")
+    full = act("more")
+    assert full["offeredHint"] and "zh" in full["question"] and not full["hints"]
+    assert report()["events"][-1]["offeredOn"] == 1
+    assert resume() == full
+    act("pick", "p4s1")
+    act("reason", "他每天都去公園")
+    assert act("next")["offeredHint"]
+    assert report()["events"][-1]["offeredOn"] == 2
+    assert len(act("hint")["hints"]) == 1
+
+
+def test_mode_change_removes_previously_visible_content(lesson):
+    act, _, _ = lesson
+    assert act("translate")["question"]["zh"]
+    act("hint")
+    act("pick", "p3s2")
+    assert act("frame")["frame"]
+    assert act("less")["frame"] is None
+    exam = act("less")
+    assert exam["hints"] == [] and exam["question"].keys() == {"en"}
+    assert exam["help"]["listen"] is False and exam["frame"] is None
+    for action in ("hint", "frame", "translate", "listen"):
+        with pytest.raises(ApiError):
+            act(action)
+
+
+@pytest.mark.parametrize("actions,status,numerator,denominator,transfer", [
+    ([("skip-check", "")], "skipped", 0, 0, None),
+    ([("use-help", ""), ("hint", ""), ("skip-check", "")], "assisted", 0, 1, "before-pick"),
+    ([("pick", "f1"), ("use-help", ""), ("skip-check", "")], "assisted", 0, 1, "after-pick"),
+    ([("pick", "f4"), ("use-help", ""), ("skip-check", "")], "assisted", 0, 1, "after-pick"),
+    ([("pick", "f4"), ("reason", "She moves her bag to free the seat."), ("next", "")], "correct", 1, 1, None),
+    ([("pick", "f1"), ("pick", "f4"), ("reason", "She moves her bag to free the seat."), ("next", "")], "incorrect", 0, 1, None),
+])
+def test_independent_scoring_and_return(lesson, actions, status, numerator, denominator, transfer):
+    act, resume, report = lesson
+    act("pick", "p1s1")
+    previous = act("more")
+    check = act("start-check")
+    assert check == resume() and check["checking"] and check["title"] == "On the Ferry"
+    assert check["help"]["independent"] and check["hintLimit"] == 0
+    assert set(check["question"]) == {"en"} and check["offeredHint"] is None
+    assert (check["check"]["status"], check["check"]["denominator"]) == ("in-progress", 0)
+    for restricted in ("hint", "translate", "listen", "frame", "more", "undo", "accept"):
+        with pytest.raises(ApiError):
+            act(restricted)
+    with pytest.raises(ApiError):
+        act("pick", "p3s2")
+    assert resume() == check
+    for action, value in actions:
+        view = act(action, value)
+    assert view["check"] == report()["check"] == {
+        "finished": True, "status": status, "numerator": numerator, "denominator": denominator, "transfer": transfer,
+    }
+    assert view["checking"] is False
+    for key in ("stage", "help", "question", "index", "offeredHint", "picks", "completedAt"):
+        assert view[key] == previous[key]
+    assert len(report()["questions"]) == report()["practiceTotal"] + 1
+    with pytest.raises(ApiError):
+        act("start-check")
+
+
+def test_independent_check_after_completion_preserves_completion(lesson):
+    act, _, _ = lesson
+    for pick, explanation in [("p3s2", "他覺得很難交朋友"), ("p4s1", "他每天都去公園"), ("p4s2", "他現在不再害怕")]:
+        act("pick", pick)
+        act("reason", explanation)
+        done = act("next")
+    assert done["stage"] == "done" and done["completedAt"]
+    act("start-check")
+    previous = act("skip-check")
+    assert previous["stage"] == "done" and previous["completedAt"] == done["completedAt"]

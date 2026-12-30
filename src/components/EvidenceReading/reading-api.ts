@@ -4,7 +4,29 @@ import { loadStudent } from '../../lib/store'
 export type Lang = 'en' | 'zh'
 export type Copy = Record<Lang, string>
 export type Sentence = { id: string; paragraph: number; text: string }
-export type Action = 'pick' | 'hint' | 'reason' | 'skip' | 'next'
+export type Level = 1 | 2 | 3 | 4
+export type Action = 'pick' | 'hint' | 'reason' | 'skip' | 'next' | 'more' | 'less' | 'accept' | 'keep' | 'undo'
+  | 'use-help' | 'start-check' | 'skip-check' | 'translate' | 'frame' | 'listen'
+export const levelName: Record<Level, Copy> = {
+  1: { en: 'Exam-ready', zh: '獨立' }, 2: { en: 'Light', zh: '輕量' },
+  3: { en: 'Guided', zh: '引導' }, 4: { en: 'Full', zh: '完整' },
+}
+export interface CheckResult {
+  status: 'not-started' | 'in-progress' | 'correct' | 'incorrect' | 'assisted' | 'skipped'
+  finished: boolean
+  denominator: number
+  numerator: number
+  transfer: 'before-pick' | 'after-pick' | null
+}
+export interface Help {
+  level: Level
+  undo: Level | null
+  suggestion: { target: Level; reason: 'more-support' | 'two-successes' } | null
+  listen: boolean
+  chinese: boolean
+  frame: boolean
+  independent: boolean
+}
 export type Command = { requestId: string; version: number; action: Action; value: string }
 export interface Reading {
   title: string
@@ -15,7 +37,12 @@ export interface Reading {
   stage: 'evidence' | 'reason' | 'resolved' | 'done'
   index: number
   total: number
-  question: Copy | null
+  help: Help
+  checking: boolean
+  check: CheckResult
+  frame: Copy | null
+  offeredHint: Copy | null
+  question: { en: string; zh?: string } | null
   hints: Copy[]
   hintLimit: number
   picks: { id: string; matched: boolean }[]
@@ -23,6 +50,8 @@ export interface Reading {
   outcome: string | null
 }
 export interface ReadingEvent {
+  suggestion?: NonNullable<Help['suggestion']>
+  offeredOn?: number
   seq: number
   question: number
   action: Action
@@ -32,9 +61,12 @@ export interface ReadingEvent {
 }
 export interface Report {
   title: string
+  checkTitle: string
   version: number
   sentences: Sentence[]
   questions: Copy[]
+  check: CheckResult
+  practiceTotal: number
   events: ReadingEvent[]
 }
 

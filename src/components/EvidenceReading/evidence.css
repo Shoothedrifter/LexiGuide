@@ -48,6 +48,8 @@
 .report-question li { display: flex; gap: 1rem; border-block-start: 1px solid var(--line); padding-block: .7rem; }
 .report-question time { font-size: .82rem; color: #53675a; }
 .report-question p { white-space: pre-wrap; }
+.check-summary { margin-block: 1.2rem; padding: 1rem; background: #e8f0e6; border-radius: .85rem; }
+.check-summary p { margin-top: .4rem; }
 @media (max-width: 800px) {
   .lesson-columns { display: flex; flex-direction: column; align-items: stretch; }
   .question-card { position: static; }
@@ -60,3 +62,8 @@
 }
 
 .question-card h2:focus, .lesson-finish h1:focus { outline: 0; }
+
+.reading-help { border-block: 1px solid var(--line); padding-block: .65rem; margin-block: .8rem; }
+.reading-help summary { display: list-item; cursor: pointer; color: var(--forest); padding-block: .45rem; min-height: 44px; }
+.help-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .4rem; }
+.help-offer { background: #e8f0e6; padding: .8rem; margin-top: .6rem; border-radius: .5rem; }
