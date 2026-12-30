@@ -193,7 +193,7 @@ export function useApp() {
   }), [run, accept])
 
   const ensureStudent = useCallback((name: string, grade: string) => {
-    const profile = saveStudent(name, grade)
+    const profile = saveStudent(name, grade, studentRef.current)
     studentRef.current = profile
     setStudent(profile)
     return profile

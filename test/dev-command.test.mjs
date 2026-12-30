@@ -30,7 +30,7 @@ function signalOwnedGroup(child, signal) {
 
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'lexiguide-dev-command-'))
-  await Promise.all(['scripts', 'backend', 'skills', 'prompts'].map(name => cp(join(root, name), join(dir, name), { recursive: true })))
+  await Promise.all(['scripts', 'backend', 'shared', 'skills', 'prompts'].map(name => cp(join(root, name), join(dir, name), { recursive: true })))
   await writeFile(join(dir, 'package.json'), '{"type":"module"}')
   const viteMarker = join(dir, 'vite-started.json')
   await mkdir(join(dir, 'node_modules', 'vite', 'bin'), { recursive: true })

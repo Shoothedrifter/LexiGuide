@@ -9,12 +9,13 @@ const tabs = [
 ] as const
 export type StudentTab = typeof tabs[number][0]
 
-export function PageLink({ href, children, onClick, ...props }: ComponentProps<'a'> & { href: string }) {
+export function PageLink({ href, children, onClick, returnTo, ...props }: ComponentProps<'a'> & { href: string; returnTo?: boolean }) {
   return <a {...props} href={href} onClick={event => {
     onClick?.(event)
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || props.target === '_blank') return
     event.preventDefault()
-    navigate(href)
+    if (returnTo && history.state?.studentFrom === href) history.back()
+    else navigate(href)
   }}>{children}</a>
 }
 

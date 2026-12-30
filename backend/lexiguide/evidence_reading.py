@@ -10,8 +10,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request
 
-from .city_lesson import (CHECK_INDEX, CHECK_QUESTION, CHECK_SENTENCES, CHECK_TITLE,
-                          PACK_ID, QUESTIONS, SENTENCES, TITLE, words)
+from .city_lesson import CHECK_QUESTION, CHECK_SENTENCES, CHECK_TITLE, words
+from .reading_lessons import CITY, LESSONS
 from .contracts import is_integer, is_uuid, iso_time
 from .errors import ApiError
 from .reading_help import DECISIONS, LEVEL_CHANGES, check_result, help_state, transition
@@ -26,13 +26,14 @@ def normalize_reason(text):
     return " ".join(re.sub(r"[^\w\s]", " ", normalized).split())
 
 
-def question_state(events):
-    practice_index = sum(e["action"] == "next" and e["question"] < CHECK_INDEX for e in events)
-    probe = check_result(events)
+def question_state(events, lesson=CITY):
+    total = len(lesson.questions)
+    practice_index = sum(e["action"] == "next" and e["question"] < total for e in events)
+    probe = check_result(events, total)
     checking = probe["status"] != "not-started" and not probe["finished"]
-    if not checking and practice_index == len(QUESTIONS):
+    if not checking and practice_index == total:
         return practice_index, "done", [], [], 0
-    index = CHECK_INDEX if checking else practice_index
+    index = total if checking else practice_index
     rows = [event for event in events if event["question"] == index]
     picks = [row for row in rows if row["action"] == "pick"]
     reasons = [row for row in rows if row["action"] == "reason"]
@@ -45,17 +46,18 @@ def question_state(events):
     return index, stage, picks, reasons, hints
 
 
-def assess(action, value, events):
-    index, stage, picks, reasons, hints = question_state(events)
-    help = help_state(events, index, stage)
+def assess(action, value, events, lesson=CITY):
+    total = len(lesson.questions)
+    index, stage, picks, reasons, hints = question_state(events, lesson)
+    help = help_state(events, index, stage, total)
     level = help["level"]
-    if action == "start-check" and stage in ("evidence", "done") and check_result(events)["status"] == "not-started":
+    if action == "start-check" and lesson.has_check and stage in ("evidence", "done") and check_result(events, total)["status"] == "not-started":
         return f"{level}>1"
     if stage == "done":
         invalid()
-    checking = index == CHECK_INDEX
-    question = CHECK_QUESTION if checking else QUESTIONS[index]
-    sentences = CHECK_SENTENCES if checking else SENTENCES
+    checking = index == total
+    question = CHECK_QUESTION if checking else lesson.questions[index]
+    sentences = CHECK_SENTENCES if checking else lesson.sentences
     if action == "skip-check" and checking and stage != "resolved":
         return "left-check"
     if action in DECISIONS:
@@ -72,6 +74,8 @@ def assess(action, value, events):
             if 1 <= target <= 4:
                 return f"{level}>{target}"
         invalid()
+    if action == "gloss" and not checking and level >= 3 and value in lesson.glosses:
+        return "word-opened"
     if action == "listen" and help["listen"]:
         return "listened"
     if action == "translate" and help["chinese"]:
@@ -93,14 +97,28 @@ def assess(action, value, events):
     invalid()
 
 
-def snapshot(events, report):
-    index, stage, picks, reasons, hints = question_state(events)
-    probe = check_result(events)
-    checking = index == CHECK_INDEX and stage != "done"
+def reviewed_questions(events, lesson=CITY):
+    completed = [e["question"] for e in events if e["action"] == "next" and e["question"] < len(lesson.questions)]
+    answers = []
+    for number in completed:
+        rows = [e for e in events if e["question"] == number]
+        pick = next((e["value"] for e in reversed(rows) if e["action"] == "pick"), None)
+        reason = next((e["value"] for e in reversed(rows) if e["action"] == "reason"), "")
+        answers.append({"number": number + 1, "question": lesson.questions[number]["ask"]["en"],
+                        "sentence": next((s["text"] for s in lesson.sentences if s["id"] == pick), ""),
+                        "reason": reason, "hints": sum(e["action"] == "hint" for e in rows)})
+    return answers
+
+
+def snapshot(events, report, lesson=CITY):
+    total = len(lesson.questions)
+    index, stage, picks, reasons, hints = question_state(events, lesson)
+    probe = check_result(events, total)
+    checking = index == total and stage != "done"
     question = None
     if stage != "done":
-        question = CHECK_QUESTION if checking else QUESTIONS[index]
-    policy = help_state(events, index, stage)
+        question = CHECK_QUESTION if checking else lesson.questions[index]
+    policy = help_state(events, index, stage, total)
     rows = [e for e in events if e["question"] == index] if question else []
     # Content can be shown again at a permitted level, but never leaks via the
     # exam snapshot, even if the learner used it before changing level.
@@ -112,24 +130,26 @@ def snapshot(events, report):
     if stage == "reason" and policy["frame"] and any(e["action"] == "frame" for e in rows):
         frame = words('The words “…” show … because …', '「……」顯示……，因為……')
     feedback = next((e["outcome"] for e in reversed(rows) if e["action"] in ("reason", "pick", "skip")), None)
-    completed_at = next((e["at"] for e in events if e["question"] == CHECK_INDEX - 1 and e["action"] == "next"), None)
-    return {"pack": PACK_ID, "title": CHECK_TITLE if checking else TITLE,
-            "sentences": CHECK_SENTENCES if checking else SENTENCES, "help": policy,
-            "check": probe, "checking": checking, "frame": frame,
-            "version": len(events), "report": report, "stage": stage, "index": index, "total": len(QUESTIONS),
+    completed_at = next((e["at"] for e in events if e["question"] == total - 1 and e["action"] == "next"), None)
+    return {"pack": lesson.pack, "title": CHECK_TITLE if checking else lesson.title,
+            "sentences": CHECK_SENTENCES if checking else lesson.sentences, "help": policy,
+            "checkAvailable": lesson.has_check, "check": probe, "checking": checking, "frame": frame,
+            "version": len(events), "report": report, "stage": stage, "index": index, "total": total,
             "completedAt": completed_at, "question": ask,
+            "reviewed": reviewed_questions(events, lesson) if not checking and policy["level"] != 1 else [],
             "offeredHint": question["hints"][0] if question and policy["level"] == 4 and not hints and stage == "evidence" else None,
             "hints": question["hints"][:min(hints, policy["hintLimit"])] if question else [], "hintLimit": policy["hintLimit"],
             "picks": [{"id": e["value"], "matched": e["outcome"] == "matched"} for e in picks],
             "reason": reasons[-1]["value"] if reasons else "", "outcome": feedback}
 
 
-def report_events(events):
+def report_events(events, lesson=CITY):
     """Attach automatic previews and support suggestions to the action that triggered them."""
+    total = len(lesson.questions)
     projected = []
     previewed = set()
     past_preview = set()
-    retries = [0] * CHECK_INDEX
+    retries = [0] * total
     practice_level = 3
     for i, e in enumerate(events):
         row = {key: e[key] for key in ("seq", "question", "action", "value", "outcome", "at")}
@@ -137,26 +157,26 @@ def report_events(events):
         target = None
         if e["action"] in LEVEL_CHANGES:
             level = transition(e)[1]
-            if q < CHECK_INDEX:
+            if q < total:
                 practice_level = level
             if level == 4:
                 target = q
-        elif e["action"] == "next" and q < CHECK_INDEX - 1 and practice_level == 4:
+        elif e["action"] == "next" and q < total - 1 and practice_level == 4:
             target = q + 1
         if e["action"] == "hint" or e["outcome"] in ("matched", "skipped"):
             past_preview.add(q)
         if target is not None and target not in past_preview and target not in previewed:
             row["offeredOn"] = target
             previewed.add(target)
-        if q < CHECK_INDEX:
+        if q < total:
             if e["outcome"] == "retry":
                 retries[q] += 1
             if (e["outcome"] == "retry" and retries[q] == 2
                     or e["action"] == "hint" and e["outcome"] == "3"
                     or e["outcome"] == "accepted"):
                 stage = "resolved" if e["outcome"] == "accepted" else "evidence"
-                suggestion = help_state(events[:i + 1], q, stage)["suggestion"]
-                if suggestion and suggestion != help_state(events[:i], q, stage)["suggestion"]:
+                suggestion = help_state(events[:i + 1], q, stage, total)["suggestion"]
+                if suggestion and suggestion != help_state(events[:i], q, stage, total)["suggestion"]:
                     row["suggestion"] = suggestion
         projected.append(row)
     return projected
@@ -198,55 +218,61 @@ class ReadingStore:
     def events(db, attempt):
         return db.execute("SELECT * FROM events WHERE attempt=? ORDER BY seq", (attempt,)).fetchall()
 
-    def open(self, attempt):
+    def open(self, attempt, pack=None):
+        if pack is not None and (not isinstance(pack, str) or pack not in LESSONS):
+            invalid("Unknown reading pack.")
         with closing(self.connect()) as db, db:
             db.execute("INSERT INTO attempts VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
-                       (attempt, str(uuid4()), PACK_ID, iso_time(datetime.now(timezone.utc))))
-            report = db.execute("SELECT report FROM attempts WHERE id=?", (attempt,)).fetchone()[0]
-            return snapshot(self.events(db, attempt), report)
+                       (attempt, str(uuid4()), pack or CITY.pack, iso_time(datetime.now(timezone.utc))))
+            row = db.execute("SELECT report, pack FROM attempts WHERE id=?", (attempt,)).fetchone()
+            if pack is not None and pack != row["pack"]:
+                raise ApiError(409, "PACK_CONFLICT", "This attempt belongs to a different story.")
+            return snapshot(self.events(db, attempt), row["report"], LESSONS[row["pack"]])
 
     def submit(self, attempt, command):
         request, version, action, value = (command.get(k) for k in ("requestId", "version", "action", "value"))
         if (not is_uuid(request) or not is_integer(version, 0) or not isinstance(action, str)
-            or action not in (DECISIONS | {"hint", "pick", "reason", "next", "skip", "start-check", "skip-check", "translate", "frame", "listen"})
-            or not isinstance(value, str) or len(value) > 500 or (action not in ("pick", "reason") and value)):
+            or action not in (DECISIONS | {"hint", "pick", "reason", "next", "skip", "start-check", "skip-check", "translate", "frame", "listen", "gloss"})
+            or not isinstance(value, str) or len(value) > 500 or (action not in ("pick", "reason", "gloss") and value)):
             invalid("Invalid reading submission.")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            session = db.execute("SELECT report FROM attempts WHERE id=?", (attempt,)).fetchone()
+            session = db.execute("SELECT report, pack FROM attempts WHERE id=?", (attempt,)).fetchone()
             if not session:
                 raise ApiError(404, "NOT_FOUND", "Reading session has expired.")
+            lesson = LESSONS[session["pack"]]
             events = self.events(db, attempt)
             prior = next((e for e in events if e["request"] == request), None)
             if prior:
                 if (prior["action"], prior["value"], prior["seq"] - 1) != (action, value, version):
                     raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Request already used.")
-                return snapshot(events, session["report"])
+                return snapshot(events, session["report"], lesson)
             if version != len(events):
                 raise ApiError(409, "VERSION_CONFLICT", "Reading changed in another window.", len(events))
-            outcome = assess(action, value, events)
-            index = CHECK_INDEX if action == "start-check" else question_state(events)[0]
+            outcome = assess(action, value, events, lesson)
+            index = len(lesson.questions) if action == "start-check" else question_state(events, lesson)[0]
             now = iso_time(datetime.now(timezone.utc))
             db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?,?)",
                        (attempt, version + 1, request, index, action, value, outcome, now))
             db.execute("UPDATE attempts SET updated=? WHERE id=?", (now, attempt))
-            result = snapshot(self.events(db, attempt), session["report"])
+            result = snapshot(self.events(db, attempt), session["report"], lesson)
         self.changed.set()
         self.changed = asyncio.Event()
         return result
 
     def report(self, token):
         with closing(self.connect()) as db:
-            session = db.execute("SELECT id FROM attempts WHERE report=?", (token,)).fetchone()
+            session = db.execute("SELECT id, pack FROM attempts WHERE report=?", (token,)).fetchone()
             if not session:
                 raise ApiError(404, "NOT_FOUND", "Report link unavailable.")
             events = self.events(db, session["id"])
-        probe = check_result(events)
+        lesson = LESSONS[session["pack"]]
+        probe = check_result(events, len(lesson.questions))
         started = probe["status"] != "not-started"
-        return {"title": TITLE, "checkTitle": CHECK_TITLE, "version": len(events), "check": probe, "practiceTotal": len(QUESTIONS),
-                "sentences": SENTENCES + (CHECK_SENTENCES if started else []),
-                "questions": [q["ask"] for q in QUESTIONS] + ([CHECK_QUESTION["ask"]] if started else []),
-                "events": report_events(events)}
+        return {"pack": lesson.pack, "title": lesson.title, "checkTitle": CHECK_TITLE if lesson.has_check else None, "version": len(events), "check": probe, "practiceTotal": len(lesson.questions),
+                "sentences": lesson.sentences + (CHECK_SENTENCES if started else []),
+                "questions": [q["ask"] for q in lesson.questions] + ([CHECK_QUESTION["ask"]] if started else []),
+                "events": report_events(events, lesson)}
 
 
 def reading_router(read_json, limiter):
@@ -258,7 +284,7 @@ def reading_router(read_json, limiter):
         if not is_uuid(data.get("attempt")):
             invalid()
         limiter.take("create", request.state.ip)
-        return request.app.state.reading.open(data["attempt"])
+        return request.app.state.reading.open(data["attempt"], data.get("pack"))
 
     @router.post("/{attempt}/actions")
     async def act(attempt: str, request: Request):

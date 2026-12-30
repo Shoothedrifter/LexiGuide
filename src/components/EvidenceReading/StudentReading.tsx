@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
-import { currentAttempt, markGuestReading, rememberCityCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
+import { Fragment, useEffect, useRef, useState } from 'react'
+import { currentAttempt, markPersonalReading, rememberCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
 import { backTo, navigate } from '../../lib/student-navigation'
+import { StoryWord } from './StoryWord'
+import type { ReadingLesson } from '../../lib/reading-lessons'
 import { PageLink } from '../Student/StudentNav'
 import { ReadingHelp } from './ReadingHelp'
 import { useTTS } from '../../hooks/useTTS'
@@ -11,10 +13,11 @@ function choiceKey(attempt: string, index: number) {
   return 'lexiguide.city.choice.' + attempt + '.' + index
 }
 
-export function StudentReading({ lang }: { lang: Lang }) {
+export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string } }) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
-  const [attempt, setAttempt] = useState(currentAttempt)
+  const [attempt, setAttempt] = useState(() => assignment?.attempt ?? currentAttempt(lesson))
   const [reading, setReading] = useState<Reading | null>(null)
+  const [focusParagraph, setFocusParagraph] = useState(0)
   const [selected, setSelected] = useState('')
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(true)
@@ -40,9 +43,9 @@ export function StudentReading({ lang }: { lang: Lang }) {
   useEffect(() => {
     const controller = new AbortController()
     setBusy(true)
-    request<Reading>('open', { attempt }, controller.signal).then(snapshot => {
+    request<Reading>('open', { attempt, pack: lesson.pack }, controller.signal).then(snapshot => {
       if (controller.signal.aborted) return
-      markGuestReading(attempt)
+      if (!assignment) markPersonalReading(lesson, attempt)
       setReading(snapshot)
       setDraft(sessionStorage.getItem('lexiguide.city.draft.' + attempt + '.' + snapshot.index) ?? snapshot.reason)
       setSelected(snapshot.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, snapshot.index)) ?? '' : '')
@@ -50,7 +53,7 @@ export function StudentReading({ lang }: { lang: Lang }) {
     }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
       .finally(() => { if (!controller.signal.aborted) setBusy(false) })
     return () => controller.abort()
-  }, [attempt, reload])
+  }, [attempt, reload, lesson, assignment?.attempt])
   useEffect(() => {
     if (!reading) return
     const position = restorePosition.current
@@ -61,17 +64,17 @@ export function StudentReading({ lang }: { lang: Lang }) {
     restorePosition.current = null
   }, [attempt, reading?.index, reading?.stage])
   useEffect(() => {
-    if (reading) rememberReadingPosition(attempt, reading)
+    if (reading && !assignment) rememberReadingPosition(attempt, reading)
     if (announceRetry.current && reading?.outcome === 'retry') retryNotice.current?.focus()
     announceRetry.current = false
-    if (reading?.completedAt) rememberCityCompletion(attempt, reading.completedAt)
+    if (reading?.completedAt && !assignment) rememberCompletion(lesson, attempt, reading.completedAt)
   }, [attempt, reading])
   useEffect(() => {
     if (reading?.stage === 'reason') sessionStorage.setItem(draftKey, draft)
   }, [draftKey, draft, reading?.stage])
 
   async function submit(action: Action, value = '') {
-    if (!reading || locked.current) return
+    if (!reading || locked.current) return false
     locked.current = true
     setBusy(true)
     stop()
@@ -81,7 +84,7 @@ export function StudentReading({ lang }: { lang: Lang }) {
     try {
       const updated = await request<Reading>(encodeURIComponent(attempt) + '/actions', command)
       pending.current = null
-      if (!mounted.current) return
+      if (!mounted.current) return false
       announceRetry.current = command.action === 'pick' && updated.outcome === 'retry'
       setReading(updated)
       const questionChanged = reading.index !== updated.index || reading.checking !== updated.checking
@@ -90,6 +93,7 @@ export function StudentReading({ lang }: { lang: Lang }) {
         setSelected('')
       }
       if (questionChanged) {
+        setFocusParagraph(0)
         setSelected(updated.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, updated.index)) ?? '' : '')
       }
       if (questionChanged || (reading.stage === 'reason' && updated.stage !== 'reason')) {
@@ -100,6 +104,7 @@ export function StudentReading({ lang }: { lang: Lang }) {
         speak({ target: {kind: 'task', id: attempt + '.' + updated.index}, localSpeechOnly: true,
           text: updated.sentences.map(s => s.text).join(' '), lang: 'en' })
       }
+      return true
     } catch (e) {
       if (e instanceof ReadingError && [400, 404, 409].includes(e.status)) {
         pending.current = null
@@ -107,6 +112,7 @@ export function StudentReading({ lang }: { lang: Lang }) {
       } else {
         setError(e instanceof Error ? e.message : 'Connection lost.')
       }
+      return false
     } finally {
       locked.current = false
       setBusy(false)
@@ -117,21 +123,27 @@ export function StudentReading({ lang }: { lang: Lang }) {
   const blocked = busy || Boolean(pending.current)
   const issue = error && <div role="alert" className="reading-issue">{error} <button onClick={retry} disabled={busy}>{t('Try again','重試')}</button></div>
   if (!reading) return <main className="lesson-wrap">{issue || <p role="status">{t('Opening the story…','正在開啟故事…')}</p>}</main>
-  const startCheck = reading.check.status === 'not-started' && (reading.stage === 'evidence' || reading.stage === 'done') &&
+  const startCheck = reading.checkAvailable && reading.check.status === 'not-started' && (reading.stage === 'evidence' || reading.stage === 'done') &&
     <button type="button" disabled={blocked} onClick={() => void submit('start-check')}>{t('Try an independent question','試一道獨立題')}</button>
   const teacherLink = '#city-report/' + reading.report
+  const review = !!reading.reviewed?.length && <details className="reading-review"><summary>{t('Review previous answers', '回看已完成的題目')}</summary>
+    {reading.reviewed.map(q => <section key={q.number}><h3>{q.number}. {q.question}</h3>
+      {q.sentence && <blockquote>{q.sentence}</blockquote>}{q.reason && <p>{q.reason}</p>}<p>{t('Hints used', '使用提示')} · {q.hints}</p></section>)}
+  </details>
   if (reading.stage === 'done') return <main className="lesson-wrap">
     {issue}
     <section className="lesson-finish">
       <p>{t('Reading complete','閱讀完成')}</p>
       <h1 tabIndex={-1} ref={heading}>{reading.title}</h1>
       <p>{t('Your evidence, hints and explanations are in the report.','你所選的證據、提示和解釋已記錄在報告內。')}</p>
-      <div className="lesson-actions"><PageLink className="lesson-cta" href="#read">{t('Back to Read','返回閱讀書架')}</PageLink>
+      {review}
+      <div className="lesson-actions">{assignment ? <PageLink href={assignment.back}>Back to classwork</PageLink> : <><PageLink className="lesson-cta" href="#read">{t('Back to Read','返回閱讀書架')}</PageLink>
+        <PageLink href={'#words/' + lesson.wordPack}>{t('Story words','故事詞包')}</PageLink>
         <PageLink href="#me/progress">{t('My Progress','我的學習進度')}</PageLink>
         <PageLink href="#student-home">{t('Done for today','結束今天的練習')}</PageLink>
-        <a href={teacherLink}>{t('View the report','查看報告')}</a>
+        </>}<a href={teacherLink}>{t('View the report','查看報告')}</a>
         {startCheck}
-        <button disabled={blocked} onClick={() => { setReading(null); setAttempt(currentAttempt(true)) }}>{t('Start a new reading','重新閱讀')}</button></div>
+        {!assignment && <button disabled={blocked} onClick={() => { setReading(null); setAttempt(currentAttempt(lesson, true)) }}>{t('Start a new reading','重新閱讀')}</button>}</div>
     </section></main>
 
   const picking = reading.stage === 'evidence'
@@ -141,11 +153,11 @@ export function StudentReading({ lang }: { lang: Lang }) {
   const chosenText = reading.sentences.find(s => s.id === lastPick?.id)?.text
   return <main className="lesson-wrap">
     <div className="reading-navigation">
-      <button className="lesson-link" onClick={() => backTo('#read')}>{t('← Back', '← 返回')}</button>
-      <button ref={settingsButton} disabled={selectingHelp} onClick={() => {
+      <button className="lesson-link" onClick={() => assignment ? navigate(assignment.back) : backTo('#read')}>{t('← Back', '← 返回')}</button>
+      {!assignment && <button ref={settingsButton} disabled={selectingHelp} onClick={() => {
         history.replaceState({ ...history.state, readingPosition: { attempt, index: reading.index, stage: reading.stage, y: window.scrollY } }, '')
         navigate('#me/settings')
-      }}>{t('Settings','設定')}</button>
+      }}>{t('Settings','設定')}</button>}
     </div>
     <div className="lesson-heading">
       <div><p className="lesson-kicker">{t('English reading','英語閱讀')}</p><h1>{reading.title}</h1></div>
@@ -199,19 +211,25 @@ export function StudentReading({ lang }: { lang: Lang }) {
             <button disabled={blocked} onClick={() => void submit('listen')}>{t('Listen to the story','聆聽故事')}</button>}
           {playback?.phase === 'unavailable' && <span role="status">{t('Audio unavailable on this device.','此裝置暫時無法朗讀。')}</span>}
         </div>}
-        <fieldset disabled={!picking || blocked}><legend className="visually-hidden">{t('Choose your evidence','選取證據')}</legend>
-          {paragraphs.map(p => <div className="story-paragraph" key={p}><h3>{t('Paragraph','段落')} {p}</h3>
+        <label>{t('Focus on a paragraph', '選擇聚焦段落')} <select value={focusParagraph} onChange={e => setFocusParagraph(Number(e.target.value))}>
+          <option value={0}>{t('All paragraphs', '全部段落')}</option>{paragraphs.map(p => <option key={p} value={p}>{p}</option>)}</select></label>
+        <fieldset><legend className="visually-hidden">{t('Choose your evidence','選取證據')}</legend>
+          {paragraphs.map(p => <div className="story-paragraph" key={p} data-focused={focusParagraph === p}><h3>{t('Paragraph','段落')} {p}</h3>
             {reading.sentences.filter(s => s.paragraph === p).map(s =>
-              <label className="story-sentence" data-selected={(selected || (!picking ? lastPick?.id : '')) === s.id} key={s.id}>
-                <input type="radio" name="evidence" value={s.id} checked={(picking ? selected : lastPick?.id) === s.id} onChange={() => {
+              <Fragment key={s.id}><label className="story-sentence" data-selected={(selected || (!picking ? lastPick?.id : '')) === s.id}>
+                <input disabled={!picking || blocked} type="radio" name="evidence" value={s.id} checked={(picking ? selected : lastPick?.id) === s.id} onChange={() => {
                   sessionStorage.setItem(choiceKey(attempt, reading.index), s.id)
                   setSelected(s.id)
                 }} />
-                <span lang="en">{s.text}</span></label>)}</div>)}
+                <span lang="en">{s.text}</span></label>
+              {!assignment && !reading.checking && reading.help.level >= 3 && lesson.glosses[s.id] &&
+                <StoryWord lesson={lesson} disabled={selectingHelp} onLookup={() => submit('gloss', s.id)} word={lesson.glosses[s.id]} sentence={s.text} chinese={reading.help.chinese} />}
+              </Fragment>)}</div>)}
         </fieldset>
         {picking && <button className="lesson-cta" disabled={blocked || !selected} onClick={() => void submit('pick', selected)}>{t('Submit selected sentence','提交所選句子')}</button>}
       </section>
     </div>
+    {review}
     {startCheck && <div className="lesson-actions">{startCheck}</div>}
   </main>
 }

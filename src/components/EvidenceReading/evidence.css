@@ -70,3 +70,8 @@
 
 .reading-navigation { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
 .lesson-actions > a { display: inline-flex; align-items: center; min-height: 44px; }
+
+.preview-story { margin-top: 1rem; background: var(--paper); }
+.preview-story p { margin: .75rem 0; }
+.preview-story label, .preview-story textarea { display: block; width: 100%; }
+.story-paragraph[data-focused='true'] { outline: 2px solid var(--forest); border-radius: .45rem; padding: .45rem; }

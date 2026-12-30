@@ -1,0 +1,18 @@
+{
+  "pack": "seed-shelf.v1",
+  "title": "The Seed Shelf",
+  "sentences": [
+    { "id": "seed1", "paragraph": 1, "text": "Bea and Tom put a seed shelf outside their classroom." },
+    { "id": "seed2", "paragraph": 1, "text": "They filled small paper envelopes with seeds from the school garden." },
+    { "id": "seed3", "paragraph": 2, "text": "One envelope held beans and another held peas, but they looked alike." },
+    { "id": "seed4", "paragraph": 2, "text": "Tom drew a different plant on each label so visitors could tell the seeds apart." },
+    { "id": "seed5", "paragraph": 3, "text": "By lunchtime, all the bean seeds were gone." },
+    { "id": "seed6", "paragraph": 3, "text": "Bea left a notebook for people to write their names if they wanted beans." },
+    { "id": "seed7", "paragraph": 3, "text": "On Friday, she packed a bean envelope for each person on the list." }
+  ],
+  "glosses": {
+    "seed1": { "term": "shelf", "meaning": "A flat board for holding things.", "chinese": "架子" },
+    "seed4": { "term": "label", "meaning": "A small sign that tells you what something is.", "chinese": "標籤" },
+    "seed6": { "term": "notebook", "meaning": "A small book with pages for writing.", "chinese": "筆記簿" }
+  }
+}

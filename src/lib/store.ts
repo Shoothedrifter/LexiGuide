@@ -129,14 +129,17 @@ export function loadStudent(): Student | null {
   return read<Student | null>(K.student, null)
 }
 
-export function saveStudent(name: string, grade: string): Student {
+export function saveStudent(name: string, grade: string, previous?: Student | null): Student {
+  if (previous !== undefined && (loadStudent()?.studentId ?? null) !== (previous?.studentId ?? null)) {
+    throw new Error('The profile changed in another tab. Reload before saving.')
+  }
   const s: Student = {
-    studentId: uid('stu'),
+    studentId: previous?.studentId ?? uid('stu'),
     name,
     grade,
-    createdAt: new Date().toISOString(),
+    createdAt: previous?.createdAt ?? new Date().toISOString(),
   }
-  write(K.student, s)
+  localStorage.setItem(K.student, JSON.stringify(s))
   return s
 }
 

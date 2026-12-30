@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { currentAttempt, levelName, ReadingError, request, type CheckResult, type Lang, type Level, type Reading, type ReadingEvent, type Report } from './reading-api'
+import { readingLessons } from '../../lib/reading-lessons'
+import { currentAttempt, recentLesson, levelName, ReadingError, request, type CheckResult, type Lang, type Level, type Reading, type ReadingEvent, type Report } from './reading-api'
 
 function CheckSummary({ check, title, lang }: { check: CheckResult; title: string; lang: Lang }) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
@@ -33,7 +34,8 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
     async function watch() {
       try {
         if (!key) {
-          const session = await request<Reading>('open', { attempt: currentAttempt() }, controller.signal)
+          const lesson = recentLesson()
+          const session = await request<Reading>('open', { attempt: currentAttempt(lesson), pack: lesson.pack }, controller.signal)
           key = session.report
           if (!controller.signal.aborted) window.history.replaceState(null, '', '#city-report/' + key)
         }
@@ -79,6 +81,10 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
     if (e.action === 'start-check') return t('Started the independent check','開始獨立練習')
     if (e.action === 'skip-check') return t('Left the check','離開獨立練習')
     if (e.action === 'use-help') return t('Switched to guided practice','轉用引導練習')
+    if (e.action === 'gloss') {
+      const term = readingLessons.find(lesson => lesson.pack === report?.pack)?.glosses[e.value]?.term
+      return term ? t('Looked up', '查詞') + ' · ' + term : t('Looked up a word', '查看詞義')
+    }
     if (e.action === 'listen') return t('Requested read-aloud','要求朗讀')
     if (e.action === 'translate') return t('Opened the Chinese question','開啟中文題目')
     if (e.action === 'frame') return t('Opened a sentence frame','開啟句式支架')
@@ -95,7 +101,7 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
   }
 
   return <main className="lesson-wrap">
-    <div className="lesson-heading"><div><p className="lesson-kicker">{t('Teacher report · Demo learner','教師報告 · 示範學生')}</p><h1>A New City</h1></div>
+    <div className="lesson-heading"><div><p className="lesson-kicker">{t('Teacher report · Demo learner','教師報告 · 示範學生')}</p><h1>{report?.title ?? t('Reading report', '閱讀報告')}</h1></div>
       <span role="status" className="report-status">{error ? t('Updates paused','更新暫停') : report ? t('● Live report','● 即時報告') : t('Connecting…','連線中…')}</span></div>
     {error && <div role="alert" className="reading-issue">{error} <button onClick={() => setRetry(v => v + 1)}>{t('Reconnect','重新連線')}</button></div>}
     {report && <>
@@ -107,7 +113,7 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
         <div><strong>{practice.filter(e => e.action === 'hint').length}</strong><span>{t('Practice hints requested','練習中已取提示')}</span></div>
         <div><strong>{practicePicks.length - firstPicks.length}</strong><span>{t('Practice evidence retries','練習中重新選句次數')}</span></div>
       </div>
-      <CheckSummary check={report.check} title={report.checkTitle} lang={lang}/>
+      {report.checkTitle && <CheckSummary check={report.check} title={report.checkTitle} lang={lang}/>}
       <section className="report-log"><h2>{t('Reading process','閱讀過程')}</h2>
         {events.length === 0 && <p>{t('Waiting for the first sentence choice or hint.','等候學生選句或索取提示。')}</p>}
         {report.questions.map((question, index) => {
@@ -121,7 +127,7 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
                   ? t('Two first-choice successes with explanations','連續兩題首次選對並完成解釋')
                   : t('Repeated attempts or hint requests','多次嘗試或求助')}</p>}
                 {e.offeredOn !== undefined && <p>{t('Hint 1 offered automatically','已自動提供提示 1')} · {e.offeredOn === report.practiceTotal ? report.checkTitle : t('Question ', '問題 ') + (e.offeredOn + 1)}</p>}
-                {e.action === 'pick' && <p lang="en">{report.sentences.find(s => s.id === e.value)?.text}</p>}
+                {(e.action === 'pick' || e.action === 'gloss') && <p lang="en">{report.sentences.find(s => s.id === e.value)?.text}</p>}
                 {e.action === 'reason' && <p>{e.value}</p>}</div>
             </li>)}</ol></section>
         })}

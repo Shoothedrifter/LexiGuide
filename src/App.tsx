@@ -12,7 +12,12 @@ import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
 import { StudentHeader, PageLink, type StudentTab } from './components/Student/StudentNav'
-import { CityCard, StudentPages } from './components/Student/StudentPages'
+import { personalTasks } from './lib/writing-tasks'
+import { WritingStudio, personalWritingKey } from './components/Writing/WritingStudio'
+import { DemoClassroom } from './components/Classroom/DemoClassroom'
+import { WordPacks } from './components/Words/WordPacks'
+import { readingLessons } from './lib/reading-lessons'
+import { ReadingShelf, StudentPages } from './components/Student/StudentPages'
 import { ActivitySetup, goalDraftKey, type ActivityTab } from './components/Student/ActivitySetup'
 import { activityRoute, backTo, navigate, subscribeRoute } from './lib/student-navigation'
 import { EvidenceWorkspace } from './components/EvidenceReading/EvidenceWorkspace'
@@ -40,6 +45,7 @@ function isReaderLocation() {
 
 export default function App() {
   const hash = useSyncExternalStore(subscribeRoute, () => window.location.hash)
+  if (hash === '#demo' || hash.startsWith('#demo/')) return <DemoClassroom route={hash} />
   if (/^#city-report(?:\/[^/]*)?$/.test(hash)) return <EvidenceWorkspace route={hash} />
   return <LearningApp route={hash} />
 }
@@ -162,7 +168,7 @@ function LearningApp({ route }: { route: string }) {
   const resumeLink = app.sessionId || app.materialDraft || app.hasPending
     ? <PageLink href="#session">Continue {app.task?.title ?? 'learning session'}</PageLink> : null
   const header = (tab: StudentTab) => <StudentHeader active={tab}>
-    {tab === 'Home' && <><a href="#city-report">Teacher report</a><PageLink href="#me/settings">Settings</PageLink></>}
+    {tab === 'Home' && <><PageLink href="#demo">Demo classroom</PageLink><a href="#city-report">Teacher report</a><PageLink href="#me/settings">Settings</PageLink></>}
   </StudentHeader>
 
   if (readerOpen) {
@@ -189,18 +195,28 @@ function LearningApp({ route }: { route: string }) {
     )
   }
 
-  if (route === '#read-city') return <EvidenceWorkspace route={route} />
+  const lesson = readingLessons.find(item => route === item.reader || route === item.preview)
+  if (lesson) return <EvidenceWorkspace route={route} lesson={lesson} />
   if (route === '#me/settings') return <>{header('Me')}
     <SettingsScreen settings={settings} onChange={handleSettingsChange} onPreview={previewVoice}
       playback={playback} onBack={() => backTo('#me')}/>
   </>
   if (route === '#me/progress') return <>{header('Me')}
-    <DashboardScreen studentId={app.student?.studentId ?? 'demo'} onBack={() => backTo('#me')} readingProgress={<CityCard progress />} />
+    <DashboardScreen studentId={app.student?.studentId ?? 'demo'} onBack={() => backTo('#me')} readingProgress={<ReadingShelf progress />} />
   </>
   const pages = { '#read': 'Read', '#write': 'Write', '#words': 'Words', '#me': 'Me' } as const
   if (Object.hasOwn(pages, route)) {
     const page = pages[route as keyof typeof pages]
     return <>{header(page)}<StudentPages page={page} student={app.student} activeType={app.sessionId ? app.goalType : null} /></>
+  }
+  const writing = /^#write\/task\/([^/]+)\/(understand|plan|write|improve|feedback)$/.exec(route)
+  if (writing && Object.hasOwn(personalTasks, writing[1])) {
+    const taskId = writing[1] as keyof typeof personalTasks
+    return <>{header('Write')}<WritingStudio key={taskId} {...personalTasks[taskId]} recordKey={personalWritingKey(taskId)}
+      base={'#write/task/' + taskId} back="#write" step={writing[2]} /></>
+  }
+  if (route.startsWith('#words/') && !['#words/goal', '#words/confidence'].includes(route)) {
+    return <>{header('Words')}<WordPacks key={route} route={route} /></>
   }
   if (route === '#activities') return <>{header('Home')}
     <GoalTypeScreen onChoose={type => navigate(activityRoute[type])}

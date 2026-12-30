@@ -74,6 +74,11 @@ async currentPage => {
       await button('Submit selected sentence').click()
       await why.fill(reason)
       if (id === 'p4s1') {
+        const beforeReview = actions
+        await page.getByText('Review previous answers', { exact: true }).click()
+        await page.locator('.reading-review').getByText('He finds it hard to make friends.', { exact: true }).waitFor()
+        await page.getByText('Review previous answers', { exact: true }).click()
+        if (actions !== beforeReview) throw Error('Reading the previous answer submitted an event')
         await tab('Home').click()
         await button('Continue question 2').click()
         await button('Settings').click()

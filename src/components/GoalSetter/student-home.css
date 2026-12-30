@@ -119,3 +119,20 @@ body[data-bg='green'] .student-home { --paper: var(--bg-green-base); }
   .portal-header nav { order: 2; width: 100%; justify-content: space-between; }
   .portal-header nav a { padding-inline: .35rem; }
 }
+
+.portal-card + .portal-card { margin-top: 1rem; }
+.word-packs form, .word-packs label, .word-packs ul, .word-packs li { display: grid; gap: .5rem; }
+.word-packs { display: grid; gap: 1rem; }
+.word-packs ul { padding: 0; list-style: none; }
+.word-packs li { border-bottom: 1px solid var(--line); padding-block: .75rem; }
+.word-packs button { justify-self: start; border: 1px solid #81938c; }
+.story-gloss dialog { max-width: min(26rem, 90vw); border: 1px solid #81938c; border-radius: .75rem; }
+.writing-studio .portal-card { display: grid; gap: .85rem; }
+.writing-studio label { display: block; }
+.writing-studio textarea, .writing-studio input:not([type='checkbox']) { width: 100%; }
+.writing-studio button { justify-self: start; border: 1px solid #81938c; }
+.draft-text { white-space: pre-wrap; }
+.demo-bar { padding: .7rem 1rem; border-bottom: 1px solid var(--line); }
+.classroom-form { display: grid; gap: .8rem; }
+.classroom-form label { display: grid; gap: .3rem; }
+.classroom-form button, .demo-bar button { border: 1px solid #81938c; justify-self: start; }

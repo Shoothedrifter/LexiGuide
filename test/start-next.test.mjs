@@ -12,7 +12,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 
 test('真实Python无密钥持久化，修改.py后保持端口与会话，再优雅关闭全部进程', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'lexiguide-runtime-'))
-  await Promise.all(['scripts', 'backend', 'skills', 'prompts'].map(name => cp(join(root, name), join(dir, name), { recursive: true })))
+  await Promise.all(['scripts', 'backend', 'shared', 'skills', 'prompts'].map(name => cp(join(root, name), join(dir, name), { recursive: true })))
   const env = { ...process.env, NODE_ENV: 'development', HOST: '127.0.0.1', PORT: '0',
     SILICONFLOW_API_KEY: '', DATA_DIR: join(dir, 'data'), SKILLS_DIR: join(dir, 'skills'),
     MATERIAL_MODEL_ENABLED: '0', MATERIAL_ORIGIN: 'http://localhost:5273',

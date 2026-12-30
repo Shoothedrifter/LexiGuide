@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { TASKS, type TaskType } from '../../../shared/tasks'
-import { guestReadingInTab, keepGuestReading } from '../EvidenceReading/reading-api'
+import { ProfileForm } from './ProfileForm'
 import { GoalDetailScreen } from '../GoalSetter/GoalScreens'
 import { ConfidenceScreen } from '../Reflection/ConfidenceScreen'
 import { backTo, navigate } from '../../lib/student-navigation'
@@ -22,10 +22,6 @@ interface Props {
 }
 
 export function ActivitySetup({ tab, confidence, student, busy, ensureStudent, onBegin }: Props) {
-  const [name, setName] = useState('')
-  const [grade, setGrade] = useState('Form 3')
-  const [keepReading, setKeepReading] = useState(true)
-  const guestAttempt = student ? null : guestReadingInTab()
   const type = activitiesByTab[tab]
   const goalPath = '#' + tab + '/goal'
   const parent = tab === 'speak' ? '#activities' : '#' + tab
@@ -34,25 +30,8 @@ export function ActivitySetup({ tab, confidence, student, busy, ensureStudent, o
   useEffect(() => {
     if (confidence && !draft.trim()) navigate(goalPath, true)
   }, [confidence, draft, goalPath])
-  if (!student) return <main className="student-home"><div className="portal-content">
-    <form className="student-profile" onSubmit={e => {
-      e.preventDefault()
-      if (!name.trim() || busy) return
-      const profile = ensureStudent(name.trim(), grade)
-      if (guestAttempt && keepReading) keepGuestReading(profile.studentId, guestAttempt)
-    }}>
-      <button type="button" className="student-back" onClick={() => backTo(parent)}>← Back</button>
-      <h1>Set up your learner profile</h1>
-      <p>Up next: {TASKS[type][0].title}</p>
-      <label htmlFor="profile-name">Your first name or nickname</label>
-      <input id="profile-name" value={name} onChange={e => setName(e.target.value)} maxLength={30} required />
-      <label htmlFor="profile-grade">Your form</label>
-      <select id="profile-grade" value={grade} onChange={e => setGrade(e.target.value)}>
-        {[1, 2, 3, 4, 5, 6].map(n => <option key={n}>Form {n}</option>)}
-      </select>
-      {guestAttempt && <label><input type="checkbox" checked={keepReading} onChange={e => setKeepReading(e.target.checked)} /> Keep this tab’s A New City reading with my profile</label>}
-      <button className="student-primary" disabled={busy || !name.trim()}>Continue</button>
-    </form></div></main>
+  if (!student) return <ProfileForm student={null} busy={busy} nextTask={TASKS[type][0].title}
+    onBack={() => backTo(parent)} onSave={ensureStudent} />
   if (confidence && draft.trim()) return <ConfidenceScreen busy={busy} title="How do you feel about this goal?"
     subtitle="Pick the face that shows how sure you feel right now."
     onBack={() => history.state?.studentFrom === goalPath ? history.back() : navigate(goalPath, true)}

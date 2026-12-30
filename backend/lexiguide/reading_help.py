@@ -18,9 +18,9 @@ def successful_question(events, question, cutoff):
             and any(e["outcome"] == "accepted" for e in rows))
 
 
-def help_state(events, index, stage):
-    check = index == CHECK_INDEX and stage != "done"
-    history = [e for e in events if (e["question"] == CHECK_INDEX) == check]
+def help_state(events, index, stage, check_index=CHECK_INDEX):
+    check = index == check_index and stage != "done"
+    history = [e for e in events if (e["question"] == check_index) == check]
     changes = [e for e in history if e["action"] in LEVEL_CHANGES]
     last = changes[-1] if changes else None
     level = transition(last)[1] if last else (1 if check else 3)
@@ -44,8 +44,8 @@ def help_state(events, index, stage):
             "frame": level >= 3, "independent": check and not any(e["action"] == "use-help" for e in rows)}
 
 
-def check_result(events):
-    rows = [e for e in events if e["question"] == CHECK_INDEX]
+def check_result(events, check_index=CHECK_INDEX):
+    rows = [e for e in events if e["question"] == check_index]
     start = next((e for e in rows if e["action"] == "start-check"), None)
     transfer = next((e for e in rows if e["action"] == "use-help"), None)
     first = next((e for e in rows if e["action"] == "pick"), None)

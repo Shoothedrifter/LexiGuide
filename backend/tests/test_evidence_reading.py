@@ -226,3 +226,50 @@ def test_independent_check_after_completion_preserves_completion(lesson):
     act("start-check")
     previous = act("skip-check")
     assert previous["stage"] == "done" and previous["completedAt"] == done["completedAt"]
+
+
+def test_word_lookup_is_separate_from_evidence_and_unavailable_in_independent_check(lesson):
+    act, resume, report = lesson
+    view = act("gloss", "p2s2")
+    assert view["stage"] == "evidence" and not view["picks"] and not view["hints"]
+    assert report()["events"][-1]["action"] == "gloss"
+    with pytest.raises(ApiError):
+        act("gloss", "unlisted")
+    act("start-check")
+    with pytest.raises(ApiError):
+        act("gloss", "p2s2")
+    assert resume()["check"]["denominator"] == 0
+
+
+def test_two_stories_keep_separate_evidence_help_and_reports(tmp_path):
+    store = ReadingStore(tmp_path, 30)
+    store.initialize()
+    city_id, seed_id = str(uuid4()), str(uuid4())
+    city = store.open(city_id)  # Historical clients only supplied the attempt.
+    seed = store.open(seed_id, "seed-shelf.v1")
+    assert seed["title"] == "The Seed Shelf" and seed["report"] != city["report"]
+    assert seed["checkAvailable"] is False and set(seed["question"]) == {"en"}
+    with pytest.raises(ApiError, match="different story"):
+        store.open(seed_id, city["pack"])
+    for invalid_pack in ("unknown", [], 0):
+        with pytest.raises(ApiError, match="Unknown reading pack"):
+            store.open(str(uuid4()), invalid_pack)
+    for action, value in [("pick", "p3s2"), ("gloss", "p2s2"), ("start-check", "")]:
+        with pytest.raises(ApiError):
+            store.submit(seed_id, command(0, action, value))
+    store.submit(city_id, command(0, "hint"))
+    for action, value in [("gloss", "seed4"), ("hint", ""), ("pick", "seed1"),
+                          ("reason", "The shelf is outside their classroom."), ("next", ""),
+                          ("pick", "seed4"), ("reason", "The labels show different plants."), ("next", ""),
+                          ("pick", "seed6"), ("reason", "They can write their names in the notebook."), ("next", "")]:
+        seed = store.submit(seed_id, command(seed["version"], action, value))
+    assert seed["stage"] == "done" and seed["completedAt"]
+    store = ReadingStore(tmp_path, 30)
+    assert store.open(seed_id) == seed
+    report = store.report(seed["report"])
+    assert report["pack"] == seed["pack"] and report["title"] == seed["title"]
+    assert report["practiceTotal"] == len(report["questions"]) == 3 and report["checkTitle"] is None
+    assert [q["hints"] for q in seed["reviewed"]] == [1, 0, 0]
+    assert seed["reviewed"][1]["sentence"] == report["sentences"][3]["text"]
+    assert [row["value"] for row in report["events"] if row["action"] == "pick"] == ["seed1", "seed4", "seed6"]
+    assert store.open(city_id)["index"] == 0 and len(store.report(city["report"])["events"]) == 1

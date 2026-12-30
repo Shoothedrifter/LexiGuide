@@ -19,6 +19,7 @@ from .config import get_settings
 from .catalog import TASKS
 from .errors import ApiError
 from .evidence_reading import ReadingStore, reading_router
+from .demo_classroom import DemoClassrooms, demo_router
 from .service import SessionService
 
 UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$", re.I)
@@ -170,6 +171,8 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
         await runtime_store.ensure_private([Path("public"), *([static] if static else [])])
         app.state.reading = ReadingStore(settings.data_dir, settings.retention_days)
         app.state.reading.initialize()
+        app.state.demo = DemoClassrooms(settings.data_dir, settings.retention_days)
+        app.state.demo.initialize()
         runtime_materials = materials
         if settings.material_origin:
             from .material_layout import MaterialLayoutAgent
@@ -361,6 +364,7 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
 
     # The router resolves service/key at request time, after lifespan initialization.
     app.include_router(reading_router(read_json, limiter))
+    app.include_router(demo_router(read_json, limiter))
     from .materials import create_material_router
     if settings.material_origin:
         app.include_router(create_material_router(

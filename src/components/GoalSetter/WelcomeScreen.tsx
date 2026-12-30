@@ -2,7 +2,10 @@ import type { ReactNode } from 'react'
 import { TASKS, type TaskType } from '../../../shared/tasks'
 import { loadSessions, type Student } from '../../lib/store'
 import { activityRoute, navigate } from '../../lib/student-navigation'
-import { lastCityCompletion, readingShortcutLabel } from '../EvidenceReading/reading-api'
+import { PageLink } from '../Student/StudentNav'
+import { loadPacks, dayAfter } from '../../lib/word-packs'
+import { readingLessons } from '../../lib/reading-lessons'
+import { lastCompletion, recentLesson, readingShortcutLabel } from '../EvidenceReading/reading-api'
 import './student-home.css'
 
 interface Props {
@@ -30,17 +33,21 @@ function Icon({ name }: { name: keyof typeof icons }) {
 }
 
 export function WelcomeScreen({ student, busy, onMaterials, status }: Props) {
-  const reading = TASKS.reading[0]
+  const reading = recentLesson()
   const today = new Date()
   const completedToday = new Set((student ? loadSessions(student.studentId) : [])
     .filter(session => session.completed && new Date(session.date).toDateString() === today.toDateString())
     .map(session => session.goalType))
-  const lastReading = lastCityCompletion()
-  if (lastReading && new Date(lastReading).toDateString() === today.toDateString()) completedToday.add('reading')
+  if (readingLessons.some(lesson => {
+    const completed = lastCompletion(lesson)
+    return completed && new Date(completed).toDateString() === today.toDateString()
+  })) completedToday.add('reading')
   const completedCount = activities.filter(({ type }) => completedToday.has(type)).length
 
+  const duePack = loadPacks().find(p => p.cards.some(c => c.due <= dayAfter()))
   function start(activity: TaskType | 'all') {
-    navigate(activityRoute[activity])
+    if (activity === 'reading') navigate(reading.reader)
+    else navigate(activityRoute[activity])
   }
 
   return (
@@ -57,8 +64,8 @@ export function WelcomeScreen({ student, busy, onMaterials, status }: Props) {
           <div>
             <p className="student-eyebrow">{student ? 'Hello, ' + student.name + '.' : 'Today’s reading'}</p>
             <h1 id="reading-title">{reading.title}</h1>
-            <p>Read Leo’s story and look for the moment his new city starts to feel like home.</p>
-            <button className="student-primary" type="button" disabled={busy} onClick={() => start('reading')}>{readingShortcutLabel()} <span aria-hidden="true">→</span></button>
+            <p>{reading.description}</p>
+            <button className="student-primary" type="button" disabled={busy} onClick={() => start('reading')}>{readingShortcutLabel(reading)} <span aria-hidden="true">→</span></button>
           </div>
           <blockquote><span aria-hidden="true">“</span>{reading.content.split('\n')[0]}</blockquote>
         </section>
@@ -71,8 +78,8 @@ export function WelcomeScreen({ student, busy, onMaterials, status }: Props) {
             {activities.map(({ type, label, detail }) => (
               <li key={type}>
                 <span className={'student-tile tile-' + type}><Icon name={type} /></span>
-                <div><strong>{TASKS[type][0].title}</strong><p>{completedToday.has(type) ? 'You practised ' + type + ' today.' : detail}</p></div>
-                <button type="button" disabled={busy} onClick={() => start(type)} aria-label={label + ': ' + TASKS[type][0].title}>
+                <div><strong>{(type === 'reading' ? reading.title : TASKS[type][0].title)}</strong><p>{completedToday.has(type) ? 'You practised ' + type + ' today.' : detail}</p></div>
+                <button type="button" disabled={busy} onClick={() => start(type)} aria-label={label + ': ' + (type === 'reading' ? reading.title : TASKS[type][0].title)}>
                   Start <span aria-hidden="true">↗</span>
                 </button>
               </li>
@@ -80,6 +87,7 @@ export function WelcomeScreen({ student, busy, onMaterials, status }: Props) {
           </ul>
           <button className="student-text-button" type="button" disabled={busy} onClick={() => start('all')}>See all activities →</button>
         </section>
+        {duePack && <p><PageLink href={'#words/' + duePack.id}>Review words due today · {duePack.title}</PageLink></p>}
         {onMaterials && <section className="student-schoolwork">
           <div><h2>Work from school</h2><p>Bring a worksheet or a page from class into the reader.</p></div>
           <button type="button" disabled={busy} onClick={onMaterials}>Use my schoolwork</button>
