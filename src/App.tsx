@@ -11,7 +11,10 @@ import { loadSettings, saveSettings, type Settings } from './lib/store'
 import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
-import { BrandedPage } from './components/Brand/BrandLogo'
+import { StudentHeader, PageLink, type StudentTab } from './components/Student/StudentNav'
+import { CityCard, StudentPages } from './components/Student/StudentPages'
+import { ActivitySetup, goalDraftKey, type ActivityTab } from './components/Student/ActivitySetup'
+import { activityRoute, backTo, navigate, subscribeRoute } from './lib/student-navigation'
 import { EvidenceWorkspace } from './components/EvidenceReading/EvidenceWorkspace'
 import { WelcomeScreen } from './components/GoalSetter/WelcomeScreen'
 import { GoalTypeScreen, GoalDetailScreen } from './components/GoalSetter/GoalScreens'
@@ -23,7 +26,6 @@ import { SettingsScreen } from './components/Settings/SettingsScreen'
 import { MaterialReader } from './components/MaterialReader/MaterialReader'
 import type { ReaderPosition } from './lib/material-reader'
 
-type Overlay = null | 'progress' | 'settings'
 const readerHash = '#materials'
 const readerPath = '/materials'
 const materialGoals = ['Find the main idea', 'Find a detail that supports my answer']
@@ -33,27 +35,23 @@ function isReaderPath(pathname: string) {
 }
 
 function isReaderLocation() {
-  return isReaderPath(window.location.pathname) || window.location.hash === readerHash
+  return window.location.hash === readerHash || (!window.location.hash && isReaderPath(window.location.pathname))
 }
 
-function subscribeToRoute(update: () => void) {
-  window.addEventListener('hashchange', update)
-  return () => window.removeEventListener('hashchange', update)
-}
 export default function App() {
-  const hash = useSyncExternalStore(subscribeToRoute, () => window.location.hash)
-  if (hash === '#read-city' || /^#city-report(?:\/[^/]*)?$/.test(hash)) return <EvidenceWorkspace route={hash} />
-  return <LearningApp />
+  const hash = useSyncExternalStore(subscribeRoute, () => window.location.hash)
+  if (/^#city-report(?:\/[^/]*)?$/.test(hash)) return <EvidenceWorkspace route={hash} />
+  return <LearningApp route={hash} />
 }
 
-function LearningApp() {
+function LearningApp({ route }: { route: string }) {
   const app = useApp()
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
-  const goalEntry = useRef<'welcome' | 'goal-type'>('goal-type')
-  const [overlay, setOverlay] = useState<Overlay>(null)
-  const [readerOpen, setReaderOpen] = useState(isReaderLocation)
+  const readerOpen = isReaderLocation()
+  const sessionVisible = route === '#session' || (!route && app.screen !== 'welcome')
   const [readerTarget, setReaderTarget] = useState<ReaderPosition>()
-  const [materialFeatures, setMaterialFeatures] = useState({ available: false, externalLayout: false })
+  const [materialFeatures, setMaterialFeatures] = useState<{ available: boolean; externalLayout: boolean } | null>(null)
+  const needsMaterialFeatures = readerOpen || !route || route === '#student-home'
   const [materialAnswerDraft, setMaterialAnswerDraft] = useState('')
   const { playback, speak, speakAuto, stop: stopSpeech } = useTTS({
     rate: settings.ttsSpeed,
@@ -62,24 +60,30 @@ function LearningApp() {
     voice: settings.ttsVoice,
   })
   const materialMode = Boolean(app.learningSource)
-  const stt = useSTT((text) => { if (!materialMode) void app.sendStudent(text) }, settings.voiceInputEnabled && !materialMode, settings.asrLanguage)
+  const stt = useSTT((text) => { if (!materialMode) void app.sendStudent(text) }, settings.voiceInputEnabled && sessionVisible && !materialMode, settings.asrLanguage)
   const lastAnnouncedTurn = useRef<string | null>(null)
   const activeChat = app.screen === 'chat'
 
-  useEffect(() => { setMaterialAnswerDraft('') }, [app.sessionId, activeChat])
+  useEffect(() => { setMaterialAnswerDraft('') }, [app.sessionId, app.screen, app.reflectionIndex])
 
   useEffect(() => {
-    const updateReader = () => setReaderOpen(isReaderLocation())
-    window.addEventListener('hashchange', updateReader)
-    return () => window.removeEventListener('hashchange', updateReader)
-  }, [])
+    if (app.sessionId && app.student && app.goalType && !app.learningSource) {
+      sessionStorage.removeItem(goalDraftKey(app.student.studentId, app.goalType))
+    }
+  }, [app.sessionId, app.student, app.goalType, app.learningSource])
+  useEffect(() => {
+    if (!app.busy && !app.error && app.screen === 'welcome' && route === '#session') {
+      navigate('#student-home', true)
+    }
+  }, [app.busy, app.screen, app.error, route])
 
   useEffect(() => {
+    if (!needsMaterialFeatures || materialFeatures) return
     const controller = new AbortController()
     void fetch('/api/health', { signal: controller.signal, cache: 'no-store' })
       .then(response => response.ok ? response.json() : null)
       .then(health => {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && health) {
           setMaterialFeatures({
             available: health?.materials === true,
             externalLayout: health?.materialLayoutModel === true,
@@ -88,19 +92,19 @@ function LearningApp() {
       })
       .catch(() => {})
     return () => controller.abort()
-  }, [])
+  }, [needsMaterialFeatures, materialFeatures])
 
   useEffect(() => {
     stopSpeech()
-  }, [app.screen, overlay, readerOpen, stopSpeech])
+  }, [app.screen, route, readerOpen, stopSpeech])
 
   useEffect(() => {
     const turn = app.autoReadTurn
     if (!turn || lastAnnouncedTurn.current === turn.id) return
     lastAnnouncedTurn.current = turn.id
-    if (app.screen !== 'chat' || overlay || readerOpen || stt.listening || stt.processing) return
+    if (app.screen !== 'chat' || !sessionVisible || readerOpen || stt.listening || stt.processing) return
     speakAuto({ target: { kind: 'message', id: turn.id }, text: turn.content, localSpeechOnly: materialMode })
-  }, [app.autoReadTurn, app.screen, materialMode, overlay, readerOpen, speakAuto, stt.listening, stt.processing])
+  }, [app.autoReadTurn, app.screen, materialMode, sessionVisible, readerOpen, speakAuto, stt.listening, stt.processing])
 
   const replayMessage = (message: ChatMessage) => {
     speak({ target: { kind: 'message', id: message.id }, text: message.content, localSpeechOnly: materialMode })
@@ -137,29 +141,36 @@ function LearningApp() {
 
   const handleSettingsChange = useCallback((s: Settings) => setSettings(s), [])
 
-  const goDashboard = useCallback(() => setOverlay('progress'), [])
-  const goSettings = useCallback(() => setOverlay('settings'), [])
   const focusMaterialStep = useCallback((element: HTMLElement | null) => element?.focus(), [])
   const openReader = useCallback(() => {
     setReaderTarget(undefined)
-    window.location.hash = readerHash
+    navigate(readerHash)
   }, [])
   const openReaderAt = useCallback((position: ReaderPosition) => {
     setReaderTarget(position)
-    window.location.hash = readerHash
+    navigate(readerHash)
   }, [])
-  const closeReader = useCallback(() => {
-    const { pathname, search } = window.location
-    window.history.replaceState(window.history.state, '', (isReaderPath(pathname) ? '/' : pathname) + search)
-    setReaderOpen(false)
-    setReaderTarget(undefined)
-  }, [])
+  const closeReader = () => backTo(app.sessionId || app.materialDraft ? '#session' : '#student-home')
+  const practiceTab: StudentTab = app.goalType === 'writing' ? 'Write' : app.goalType === 'vocabulary' ? 'Words' : 'Read'
+  const status = <>
+    {app.error && <div className="card" role="alert">
+      <p>{app.error}</p>
+      <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
+    </div>}
+    {app.working && <p role="status">Loading session…</p>}
+  </>
+  const resumeLink = app.sessionId || app.materialDraft || app.hasPending
+    ? <PageLink href="#session">Continue {app.task?.title ?? 'learning session'}</PageLink> : null
+  const header = (tab: StudentTab) => <StudentHeader active={tab}>
+    {tab === 'Home' && <><a href="#city-report">Teacher report</a><PageLink href="#me/settings">Settings</PageLink></>}
+  </StudentHeader>
 
   if (readerOpen) {
     return (
       <div className="material-reader-shell">
+        {header('Read')}
         <MaterialReader
-          layoutModelEnabled={materialFeatures.externalLayout}
+          layoutModelEnabled={materialFeatures?.externalLayout ?? false}
           onBack={closeReader}
           playback={playback}
           audioEnabled={settings.ttsEnabled}
@@ -168,7 +179,7 @@ function LearningApp() {
           readOnly={Boolean(readerTarget) || materialMode}
           returnToChat={activeChat && materialMode}
           onStartGuide={!app.busy && !app.sessionId ? (selection) => {
-            if (app.startMaterialSession(selection)) closeReader()
+            if (app.startMaterialSession(selection)) navigate('#session')
           } : undefined}
           playSentence={({ id, text, lang }, onFinish) => speak({
             target: { kind: 'material', id }, text, lang, localSpeechOnly: true, onFinish,
@@ -178,166 +189,147 @@ function LearningApp() {
     )
   }
 
-  /* 叠加屏：仪表盘 / 设置 */
-  if (overlay === 'progress' && app.student) {
-    return (
-      <BrandedPage>
-        <DashboardScreen
-          studentId={app.student.studentId}
-          onBack={() => setOverlay(null)}
-        />
-      </BrandedPage>
-    )
+  if (route === '#read-city') return <EvidenceWorkspace route={route} />
+  if (route === '#me/settings') return <>{header('Me')}
+    <SettingsScreen settings={settings} onChange={handleSettingsChange} onPreview={previewVoice}
+      playback={playback} onBack={() => backTo('#me')}/>
+  </>
+  if (route === '#me/progress') return <>{header('Me')}
+    <DashboardScreen studentId={app.student?.studentId ?? 'demo'} onBack={() => backTo('#me')} readingProgress={<CityCard progress />} />
+  </>
+  const pages = { '#read': 'Read', '#write': 'Write', '#words': 'Words', '#me': 'Me' } as const
+  if (Object.hasOwn(pages, route)) {
+    const page = pages[route as keyof typeof pages]
+    return <>{header(page)}<StudentPages page={page} student={app.student} activeType={app.sessionId ? app.goalType : null} /></>
   }
-  if (overlay === 'settings') {
-    return (
-      <BrandedPage>
-        <SettingsScreen
-          settings={settings}
-          onChange={handleSettingsChange}
-          onBack={() => setOverlay(null)}
-          onPreview={previewVoice}
-          playback={playback}
-        />
-      </BrandedPage>
-    )
-  }
-
-  const status = (
-    <>
-      {app.error && <div className="card" role="alert">
-        <p>{app.error}</p>
-        <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
-      </div>}
-      {app.working && <p role="status">Loading session…</p>}
-    </>
-  )
-  if (app.screen === 'welcome') {
-    return (
-      <WelcomeScreen
-        student={app.student}
-        busy={app.busy}
-        onStart={type => {
-          goalEntry.current = type ? 'welcome' : 'goal-type'
-          app.startSession(type)
-        }}
-        onMaterials={materialFeatures.available ? openReader : undefined}
-        onProgress={goDashboard}
-        onSettings={goSettings}
-        onEnsureStudent={app.ensureStudent}
-        status={status}
-      />
-    )
-  }
-
-  const content = (() => {
-  switch (app.screen) {
-    case 'goal-type':
-      return <GoalTypeScreen onChoose={type => { if (type === 'reading') window.location.hash = 'read-city'; else app.chooseGoalType(type) }} onBack={() => app.setScreen('welcome')} />
-
-    case 'goal-detail':
-      return app.task || app.materialDraft ? (
-        <GoalDetailScreen
-          taskType={app.task?.type ?? 'reading'}
-          taskTitle={app.task?.title ?? 'your selected passage'}
-          suggestedGoals={app.materialDraft ? materialGoals : undefined}
-          initialText={app.materialDraft ? app.goalText : undefined}
-          onHeadingMount={app.materialDraft ? focusMaterialStep : undefined}
-          onConfirm={app.confirmGoal}
-          onBack={() => {
-            if (!app.materialDraft) app.setScreen(goalEntry.current)
-            else if (app.cancelMaterialSession()) openReader()
-          }}
-        />
-      ) : null
-
-    case 'confidence':
-      return (
-        <ConfidenceScreen
-          busy={app.busy}
-          title="How do you feel about this goal?"
-          subtitle="Pick the face that shows how sure you feel right now."
-          onSubmit={(v) => void app.beginChat(v)}
-          onHeadingMount={app.materialDraft ? focusMaterialStep : undefined}
-          onBack={app.materialDraft ? () => app.setScreen('goal-detail') : undefined}
-        />
-      )
-
-    case 'chat': {
-      const source = app.learningSource
-      return app.task || source ? (
-        <ChatScreen
-          taskTitle={app.task?.title ?? 'Guided reading'}
-          onHeadingMount={source ? focusMaterialStep : undefined}
-          taskContent={app.task?.content ?? ''}
-          goalText={app.goalText}
-          difficulty={app.difficulty}
-          messages={app.messages}
-          busy={app.busy}
-          error={app.error}
-          retrying={app.working}
-          onRetry={() => void app.retry()}
-          timeCapReached={app.timeCapReached}
-          onSend={(t) => void app.sendStudent(t)}
-          onReplay={replayMessage}
-          onPlayTask={replayTask}
-          onOpenMaterial={source ? () => openReaderAt({
-            materialId: source.materialId, revision: source.revision, pageNumber: source.pageNumber, segmentId: source.segmentIds[0],
-          }) : undefined}
-          onOpenCitation={source ? (citation) => openReaderAt(citation) : undefined}
-          onStopPlayback={stopSpeech}
-          onDontUnderstand={app.dontUnderstand}
-          onEnd={() => { stopSpeech(); app.endSession() }}
-          playback={playback}
-          voice={!materialMode && settings.ttsEngine === 'cosyvoice' ? settings.ttsVoice : null}
-          characterMotionEnabled={settings.characterMotionEnabled}
-          ttsEnabled={settings.ttsEnabled}
-          sttSupported={!materialMode && settings.voiceInputEnabled && stt.supported}
-          sttListening={stt.listening}
-          sttProcessing={stt.processing}
-          onMicDown={() => { stopSpeech(); stt.toggle() }}
-          onMicUp={() => void stt.onFinish()}
-          answerDraft={source ? materialAnswerDraft : undefined}
-          onAnswerDraftChange={source ? setMaterialAnswerDraft : undefined}
-        />
-      ) : null
-    }
-
-    case 'reflection':
-      return (
-        <ReflectionScreen
-          key={`${app.sessionId}:${app.reflectionIndex}`}
-          busy={app.busy}
-          question={REFLECTION_QUESTIONS[app.reflectionIndex]}
-          index={app.reflectionIndex}
-          total={REFLECTION_QUESTIONS.length}
-          onQuestionMount={materialMode ? focusMaterialStep : undefined}
-          onSubmit={app.submitReflection}
-          onSkip={() => app.submitReflection('')}
-        />
-      )
-
-    case 'done':
-      return (
-        <ConfidenceScreen
-          busy={app.busy}
-          title="Great work today! 🎉"
-          subtitle="How do you feel about your goal now? Pick the face."
-          onSubmit={app.finishWithConfidence}
-          onHeadingMount={materialMode ? focusMaterialStep : undefined}
-        />
-      )
-
-    default:
-      return null
-  }
-  })()
-  if (app.screen === 'chat' && content) return content
-
-  return (
-    <BrandedPage>
+  if (route === '#activities') return <>{header('Home')}
+    <GoalTypeScreen onChoose={type => navigate(activityRoute[type])}
+      onBack={() => backTo('#student-home')} /></>
+  const setup = /^#(write|words|speak)\/(goal|confidence)$/.exec(route)
+  if (setup) {
+    const tab = setup[1] as ActivityTab
+    return <>{header(tab === 'write' ? 'Write' : tab === 'words' ? 'Words' : 'Home')}
       {status}
-      {content}
-    </BrandedPage>
-  )
+      {app.sessionId || app.materialDraft || app.hasPending ? <main className="screen"><p>A learning session is in progress.</p>{resumeLink}</main> :
+        <ActivitySetup key={tab} tab={tab} confidence={setup[2] === 'confidence'} student={app.student} busy={app.busy}
+          ensureStudent={app.ensureStudent} onBegin={(type, goal, rating) => {
+            void app.beginChat(rating, { type, goal })
+            navigate('#session')
+          }} />}
+    </>
+  }
+  if (route === '#session' && app.screen === 'welcome' && (app.busy || app.error)) {
+    return <>{header(practiceTab)}<main className="screen">{status}<button className="btn-secondary" onClick={() => backTo('#student-home')}>← Back</button></main></>
+  }
+  if (!sessionVisible || app.screen === 'welcome') {
+    return <>{header('Home')}<WelcomeScreen student={app.student} busy={app.busy}
+      onMaterials={materialFeatures?.available ? openReader : undefined} status={<>{status}{resumeLink}</>} /></>
+  }
+
+  function renderSession() {
+    switch (app.screen) {
+      case 'goal-detail':
+        return app.task || app.materialDraft ? (
+          <GoalDetailScreen
+            taskType={app.task?.type ?? 'reading'}
+            taskTitle={app.task?.title ?? 'your selected passage'}
+            suggestedGoals={app.materialDraft ? materialGoals : undefined}
+            initialText={app.goalText}
+            onDraftChange={app.setGoalText}
+            onHeadingMount={app.materialDraft ? focusMaterialStep : undefined}
+            onConfirm={app.confirmGoal}
+            onBack={() => {
+              if (!app.materialDraft) backTo('#activities')
+              else if (app.cancelMaterialSession()) { setReaderTarget(undefined); backTo(readerHash) }
+            }}
+          />
+        ) : null
+
+      case 'confidence':
+        return (
+          <ConfidenceScreen
+            busy={app.busy}
+            title="How do you feel about this goal?"
+            subtitle="Pick the face that shows how sure you feel right now."
+            onSubmit={(v) => void app.beginChat(v)}
+            onHeadingMount={app.materialDraft ? focusMaterialStep : undefined}
+            onBack={() => app.setScreen('goal-detail')}
+          />
+        )
+
+      case 'chat': {
+        const source = app.learningSource
+        return app.task || source ? (
+          <ChatScreen
+            taskTitle={app.task?.title ?? 'Guided reading'}
+            onHeadingMount={source ? focusMaterialStep : undefined}
+            taskContent={app.task?.content ?? ''}
+            goalText={app.goalText}
+            difficulty={app.difficulty}
+            messages={app.messages}
+            busy={app.busy}
+            error={app.error}
+            retrying={app.working}
+            onRetry={() => void app.retry()}
+            timeCapReached={app.timeCapReached}
+            onSend={(t) => void app.sendStudent(t)}
+            onReplay={replayMessage}
+            onPlayTask={replayTask}
+            onOpenMaterial={source ? () => openReaderAt({
+              materialId: source.materialId, revision: source.revision, pageNumber: source.pageNumber, segmentId: source.segmentIds[0],
+            }) : undefined}
+            onOpenCitation={source ? (citation) => openReaderAt(citation) : undefined}
+            onStopPlayback={stopSpeech}
+            onDontUnderstand={app.dontUnderstand}
+            onEnd={() => { stopSpeech(); app.endSession() }}
+            playback={playback}
+            voice={!materialMode && settings.ttsEngine === 'cosyvoice' ? settings.ttsVoice : null}
+            characterMotionEnabled={settings.characterMotionEnabled}
+            ttsEnabled={settings.ttsEnabled}
+            sttSupported={!materialMode && settings.voiceInputEnabled && stt.supported}
+            sttListening={stt.listening}
+            sttProcessing={stt.processing}
+            onMicDown={() => { stopSpeech(); stt.toggle() }}
+            onMicUp={() => void stt.onFinish()}
+            key={app.sessionId}
+            draftKey={!source && app.sessionId ? 'lexiguide.chat.draft.' + app.sessionId : undefined}
+            answerDraft={source ? materialAnswerDraft : undefined}
+            onAnswerDraftChange={source ? setMaterialAnswerDraft : undefined}
+          />
+        ) : null
+      }
+
+      case 'reflection':
+        return (
+          <ReflectionScreen
+            key={`${app.sessionId}:${app.reflectionIndex}`}
+            draftKey={!materialMode ? `lexiguide.reflection.draft.${app.sessionId}.${app.reflectionIndex}` : undefined}
+            draft={materialMode ? materialAnswerDraft : undefined}
+            onDraftChange={materialMode ? setMaterialAnswerDraft : undefined}
+            busy={app.busy}
+            question={REFLECTION_QUESTIONS[app.reflectionIndex]}
+            index={app.reflectionIndex}
+            total={REFLECTION_QUESTIONS.length}
+            onQuestionMount={materialMode ? focusMaterialStep : undefined}
+            onSubmit={app.submitReflection}
+            onSkip={() => app.submitReflection('')}
+          />
+        )
+
+      case 'done':
+        return (
+          <ConfidenceScreen
+            busy={app.busy}
+            title="Great work today! 🎉"
+            subtitle="How do you feel about your goal now? Pick the face."
+            onSubmit={app.finishWithConfidence}
+            onHeadingMount={materialMode ? focusMaterialStep : undefined}
+          />
+        )
+
+      default:
+        return null
+    }
+  }
+  return <>{header(practiceTab)}{app.screen !== 'chat' && status}{renderSession()}</>
 }

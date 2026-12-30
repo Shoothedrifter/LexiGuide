@@ -45,6 +45,7 @@ interface DetailProps {
   onConfirm: (text: string) => void
   onBack: () => void
   suggestedGoals?: readonly string[]
+  onDraftChange?: (value: string) => void
   initialText?: string
   onHeadingMount?: (heading: HTMLHeadingElement | null) => void
 }
@@ -56,7 +57,7 @@ const HINTS: Record<TaskType, string> = {
   speaking: 'I want to talk about my family without fear',
 }
 
-export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack, suggestedGoals, initialText = '', onHeadingMount }: DetailProps) {
+export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack, suggestedGoals, initialText = '', onDraftChange, onHeadingMount }: DetailProps) {
   const [text, setText] = useState(initialText)
   const hint = suggestedGoals?.[0] ?? HINTS[taskType]
 
@@ -84,7 +85,7 @@ export function GoalDetailScreen({ taskType, taskTitle, onConfirm, onBack, sugge
           rows={3}
           maxLength={500}
           value={text}
-          onChange={(e) => setText(e.target.value)}
+          onChange={e => { setText(e.target.value); onDraftChange?.(e.target.value) }}
           placeholder={`Example: ${hint}`}
           aria-label="Your goal for this session"
         />

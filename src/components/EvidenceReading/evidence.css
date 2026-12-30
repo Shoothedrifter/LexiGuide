@@ -12,7 +12,7 @@
 .lesson-columns { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(1rem, 3vw, 2.5rem); align-items: start; }
 .question-card, .passage, .report-log, .lesson-finish { background: #fffdf7; border: 1px solid var(--line); border-radius: 1rem; padding: clamp(1rem, 2.5vw, 2rem); }
 .question-card { grid-column: 2; grid-row: 1; position: sticky; top: .75rem; border-top: .35rem solid var(--forest); }
-.passage { grid-column: 1; grid-row: 1; }
+.passage { background: var(--paper); grid-column: 1; grid-row: 1; }
 .question-progress { display: flex; justify-content: space-between; align-items: center; margin-block-end: .75rem; }
 .question-dots { display: flex; gap: .25rem; }
 .question-dots i { height: .4rem; width: 1.2rem; border-radius: .3rem; background: var(--line); }
@@ -67,3 +67,6 @@
 .reading-help summary { display: list-item; cursor: pointer; color: var(--forest); padding-block: .45rem; min-height: 44px; }
 .help-controls { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; margin-block: .4rem; }
 .help-offer { background: #e8f0e6; padding: .8rem; margin-top: .6rem; border-radius: .5rem; }
+
+.reading-navigation { display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; }
+.lesson-actions > a { display: inline-flex; align-items: center; min-height: 44px; }

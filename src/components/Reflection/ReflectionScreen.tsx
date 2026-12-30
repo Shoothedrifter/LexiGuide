@@ -3,9 +3,12 @@
  * 问题固定写死（不用 AI 生成），保证跨会话可比
  */
 
-import { useState } from 'react'
+import { useTabDraft } from '../../hooks/useTabDraft'
 
 interface Props {
+  draftKey?: string
+  draft?: string
+  onDraftChange?: (text: string) => void
   busy?: boolean
   question: string
   index: number
@@ -15,8 +18,10 @@ interface Props {
   onQuestionMount?: (element: HTMLParagraphElement | null) => void
 }
 
-export function ReflectionScreen({ question, index, total, onSubmit, onSkip, busy = false, onQuestionMount }: Props) {
-  const [text, setText] = useState('')
+export function ReflectionScreen({ question, index, total, onSubmit, onSkip, draftKey, draft, onDraftChange, busy = false, onQuestionMount }: Props) {
+  const [savedText, setSavedText] = useTabDraft(draftKey)
+  const text = draft ?? savedText
+  const setText = onDraftChange ?? setSavedText
 
   return (
     <div className="screen" style={{ justifyContent: 'center' }}>

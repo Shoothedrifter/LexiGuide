@@ -199,27 +199,6 @@ export function useApp() {
     return profile
   }, [])
 
-  const chooseGoalType = useCallback((type: TaskType) => {
-    setGoalType(type)
-    setTask(TASKS[type][0])
-    setScreen('goal-detail')
-  }, [])
-  const startSession = useCallback((type?: TaskType) => {
-    if (busyRef.current || pendingRef.current || current.current) return
-    epoch.current += 1
-    setSnapshot(null)
-    setAutoReadTurn(null)
-    setGoalText('')
-    setMaterialDraft(null)
-    setTimeCapReached(false)
-    setError(null)
-    if (type) chooseGoalType(type)
-    else {
-      setGoalType(null)
-      setTask(null)
-      setScreen('goal-type')
-    }
-  }, [chooseGoalType])
   const startMaterialSession = useCallback((draft: MaterialDraft) => {
     if (busyRef.current || pendingRef.current || current.current) return false
     epoch.current += 1
@@ -243,8 +222,9 @@ export function useApp() {
     return true
   }, [])
   const confirmGoal = useCallback((text: string) => { setGoalText(text); setScreen('confidence') }, [])
-  const beginChat = useCallback((confidenceBefore: number) => {
-    if (materialDraft) {
+  const beginChat = useCallback((confidenceBefore: number, activity?: { type: TaskType; goal: string }) => {
+    if (current.current || pendingRef.current || busyRef.current) return
+    if (!activity && materialDraft) {
       const input: CreateSessionInput = {
         requestId: crypto.randomUUID(), goalType: 'reading', goalText, confidenceBefore,
         studentRef: studentRef.current?.studentId ?? null,
@@ -252,8 +232,10 @@ export function useApp() {
       }
       return perform('/api/sessions', { ...input }, undefined, 'create')
     }
-    if (!studentRef.current || !task) return
-    const input: CreateSessionInput = { requestId: crypto.randomUUID(), goalType: task.type, goalText, taskId: task.id, confidenceBefore, studentRef: studentRef.current.studentId }
+    const chosenTask = activity ? TASKS[activity.type][0] : task
+    if (!studentRef.current || !chosenTask) return
+    const input: CreateSessionInput = { requestId: crypto.randomUUID(), goalType: chosenTask.type,
+      goalText: activity?.goal ?? goalText, taskId: chosenTask.id, confidenceBefore, studentRef: studentRef.current.studentId }
     return perform('/api/sessions', { ...input })
   }, [task, materialDraft, goalText, perform])
   const action = useCallback((operation: Exclude<MaterialPendingOperation['operation'], 'create'>, fields: Record<string, unknown> = {}) => {
@@ -284,15 +266,15 @@ export function useApp() {
   }, [screen, snapshot?.timeCapAt])
 
   return {
-    student, ensureStudent, screen, setScreen, goalType, goalText, task, sessionId: snapshot?.sessionId ?? null,
+    student, ensureStudent, screen, setScreen, goalType, goalText, setGoalText, task, sessionId: snapshot?.sessionId ?? null,
     materialDraft, learningSource: snapshot?.learningSource, startMaterialSession, cancelMaterialSession,
     messages: (snapshot?.turns ?? []) as ChatMessage[],
     autoReadTurn,
-    busy: working || hasPending, working, error, retry: resume,
+    busy: working || hasPending, working, hasPending, error, retry: resume,
     difficulty: snapshot?.difficulty ?? 'standard', timeCapReached,
     confidenceBefore: snapshot?.confidenceBefore ?? 3,
     reflectionIndex: snapshot?.reflections.length ?? 0,
-    sessionRecord: null, startSession, chooseGoalType, confirmGoal, beginChat,
+    confirmGoal, beginChat,
     sendStudent, dontUnderstand, endSession, submitReflection, finishWithConfidence,
   }
 }

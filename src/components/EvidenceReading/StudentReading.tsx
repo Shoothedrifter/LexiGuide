@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { currentAttempt, rememberCityCompletion, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
+import { currentAttempt, markGuestReading, rememberCityCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
+import { backTo, navigate } from '../../lib/student-navigation'
+import { PageLink } from '../Student/StudentNav'
 import { ReadingHelp } from './ReadingHelp'
 import { useTTS } from '../../hooks/useTTS'
 import { useSTT } from '../../hooks/useSTT'
@@ -21,6 +23,9 @@ export function StudentReading({ lang }: { lang: Lang }) {
   const pending = useRef<Command | null>(null)
   const locked = useRef(false)
   const retryNotice = useRef<HTMLParagraphElement>(null)
+  const announceRetry = useRef(false)
+  const settingsButton = useRef<HTMLButtonElement>(null)
+  const restorePosition = useRef(history.state?.readingPosition)
   const heading = useRef<HTMLHeadingElement>(null)
   const draftKey = 'lexiguide.city.draft.' + attempt + '.' + (reading?.index ?? 0)
   const settings = loadSettings()
@@ -37,6 +42,7 @@ export function StudentReading({ lang }: { lang: Lang }) {
     setBusy(true)
     request<Reading>('open', { attempt }, controller.signal).then(snapshot => {
       if (controller.signal.aborted) return
+      markGuestReading(attempt)
       setReading(snapshot)
       setDraft(sessionStorage.getItem('lexiguide.city.draft.' + attempt + '.' + snapshot.index) ?? snapshot.reason)
       setSelected(snapshot.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, snapshot.index)) ?? '' : '')
@@ -45,9 +51,19 @@ export function StudentReading({ lang }: { lang: Lang }) {
       .finally(() => { if (!controller.signal.aborted) setBusy(false) })
     return () => controller.abort()
   }, [attempt, reload])
-  useEffect(() => { heading.current?.focus() }, [reading?.index, reading?.stage])
   useEffect(() => {
-    if (reading?.outcome === 'retry') retryNotice.current?.focus()
+    if (!reading) return
+    const position = restorePosition.current
+    if (position && position.attempt === attempt && position.index === reading.index && position.stage === reading.stage) {
+      settingsButton.current?.focus({ preventScroll: true })
+      window.scrollTo(0, position.y)
+    } else heading.current?.focus()
+    restorePosition.current = null
+  }, [attempt, reading?.index, reading?.stage])
+  useEffect(() => {
+    if (reading) rememberReadingPosition(attempt, reading)
+    if (announceRetry.current && reading?.outcome === 'retry') retryNotice.current?.focus()
+    announceRetry.current = false
     if (reading?.completedAt) rememberCityCompletion(attempt, reading.completedAt)
   }, [attempt, reading])
   useEffect(() => {
@@ -66,6 +82,7 @@ export function StudentReading({ lang }: { lang: Lang }) {
       const updated = await request<Reading>(encodeURIComponent(attempt) + '/actions', command)
       pending.current = null
       if (!mounted.current) return
+      announceRetry.current = command.action === 'pick' && updated.outcome === 'retry'
       setReading(updated)
       const questionChanged = reading.index !== updated.index || reading.checking !== updated.checking
       if (command.action === 'pick' || command.action === 'skip' || command.action === 'skip-check') {
@@ -109,7 +126,10 @@ export function StudentReading({ lang }: { lang: Lang }) {
       <p>{t('Reading complete','閱讀完成')}</p>
       <h1 tabIndex={-1} ref={heading}>{reading.title}</h1>
       <p>{t('Your evidence, hints and explanations are in the report.','你所選的證據、提示和解釋已記錄在報告內。')}</p>
-      <div className="lesson-actions"><a className="lesson-cta" href={teacherLink}>{t('View the report','查看報告')}</a>
+      <div className="lesson-actions"><PageLink className="lesson-cta" href="#read">{t('Back to Read','返回閱讀書架')}</PageLink>
+        <PageLink href="#me/progress">{t('My Progress','我的學習進度')}</PageLink>
+        <PageLink href="#student-home">{t('Done for today','結束今天的練習')}</PageLink>
+        <a href={teacherLink}>{t('View the report','查看報告')}</a>
         {startCheck}
         <button disabled={blocked} onClick={() => { setReading(null); setAttempt(currentAttempt(true)) }}>{t('Start a new reading','重新閱讀')}</button></div>
     </section></main>
@@ -120,6 +140,13 @@ export function StudentReading({ lang }: { lang: Lang }) {
   const selectingHelp = blocked || stt.listening || stt.processing
   const chosenText = reading.sentences.find(s => s.id === lastPick?.id)?.text
   return <main className="lesson-wrap">
+    <div className="reading-navigation">
+      <button className="lesson-link" onClick={() => backTo('#read')}>{t('← Back', '← 返回')}</button>
+      <button ref={settingsButton} disabled={selectingHelp} onClick={() => {
+        history.replaceState({ ...history.state, readingPosition: { attempt, index: reading.index, stage: reading.stage, y: window.scrollY } }, '')
+        navigate('#me/settings')
+      }}>{t('Settings','設定')}</button>
+    </div>
     <div className="lesson-heading">
       <div><p className="lesson-kicker">{t('English reading','英語閱讀')}</p><h1>{reading.title}</h1></div>
       <a href={teacherLink} target="_blank" rel="noreferrer">{t('Open live teacher report ↗','另開即時教師報告 ↗')}</a>

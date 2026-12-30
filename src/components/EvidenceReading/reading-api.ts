@@ -70,17 +70,70 @@ export interface Report {
   events: ReadingEvent[]
 }
 
-const attemptKey = () => 'lexiguide.city.v1.' + (loadStudent()?.studentId ?? 'demo')
+const attemptKey = (id = loadStudent()?.studentId ?? 'demo') => 'lexiguide.city.v1.' + id
+const guestTabKey = 'lexiguide.city.guest-in-this-tab'
+
+export function markGuestReading(attempt: string) {
+  if (!loadStudent()) sessionStorage.setItem(guestTabKey, attempt)
+}
+
+export function guestReadingInTab() {
+  const id = sessionStorage.getItem(guestTabKey)
+  return id && id === localStorage.getItem(attemptKey('demo')) ? id : null
+}
+
+export function keepGuestReading(studentId: string, attempt: string) {
+  if (attempt !== guestReadingInTab() || localStorage.getItem(attemptKey(studentId))) return
+  localStorage.setItem(attemptKey(studentId), attempt)
+  const guestKey = attemptKey('demo')
+  // Preserve this attempt's completion only. An earlier reading may also
+  // have supplied the guest's last-completion timestamp.
+  const completed = sessionStorage.getItem('lexiguide.city.completed.' + attempt)
+  if (completed) localStorage.setItem(attemptKey(studentId) + '.completedAt', completed)
+  localStorage.removeItem(guestKey)
+  localStorage.removeItem(guestKey + '.completedAt')
+  sessionStorage.removeItem(guestTabKey)
+}
 export function lastCityCompletion() {
   try { return localStorage.getItem(attemptKey() + '.completedAt') }
   catch { return null }
 }
 export function rememberCityCompletion(attempt: string, completedAt: string) {
-  if (localStorage.getItem(attemptKey()) === attempt) localStorage.setItem(attemptKey() + '.completedAt', completedAt)
+  if (localStorage.getItem(attemptKey()) === attempt) {
+    localStorage.setItem(attemptKey() + '.completedAt', completedAt)
+    if (!loadStudent()) sessionStorage.setItem('lexiguide.city.completed.' + attempt, completedAt)
+  }
+}
+
+export function existingAttempt() {
+  return localStorage.getItem(attemptKey())
+}
+
+type ReadingPosition = Pick<Reading, 'stage' | 'index' | 'total' | 'checking' | 'version'>
+const positionKey = (attempt: string) => 'lexiguide.city.progress.' + attempt
+
+export function lastReadingPosition(attempt: string | null): ReadingPosition | null {
+  try { return attempt ? JSON.parse(localStorage.getItem(positionKey(attempt)) ?? 'null') : null }
+  catch { return null }
+}
+
+export function rememberReadingPosition(attempt: string, { stage, index, total, checking, version }: ReadingPosition) {
+  if ((lastReadingPosition(attempt)?.version ?? -1) < version) {
+    localStorage.setItem(positionKey(attempt), JSON.stringify({ stage, index, total, checking, version }))
+  }
+}
+
+export function readingShortcutLabel() {
+  const attempt = existingAttempt()
+  if (!attempt) return 'Start reading'
+  const reading = lastReadingPosition(attempt)
+  if (!reading) return 'Continue reading'
+  if (reading.checking) return 'Continue independent question'
+  return reading.stage === 'done' ? 'View completed reading' : 'Continue question ' + (reading.index + 1)
 }
 
 export function currentAttempt(fresh = false) {
-  const existing = localStorage.getItem(attemptKey())
+  const existing = existingAttempt()
   if (existing && !fresh) return existing
   const id = crypto.randomUUID()
   localStorage.setItem(attemptKey(), id)

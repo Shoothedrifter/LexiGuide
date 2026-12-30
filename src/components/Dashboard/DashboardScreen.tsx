@@ -4,15 +4,17 @@
  * 展示：会话数、streak、信心趋势、目标日志、近期反思、技能分布
  */
 
+import type { ReactNode } from 'react'
 import { computeDashboard } from '../../lib/store'
 import { GOAL_OPTIONS } from '../../lib/tasks'
 
 interface Props {
   studentId: string
+  readingProgress: ReactNode
   onBack: () => void
 }
 
-export function DashboardScreen({ studentId, onBack }: Props) {
+export function DashboardScreen({ studentId, onBack, readingProgress }: Props) {
   const stats = computeDashboard(studentId)
 
   // 信心趋势：简单 SVG 折线（静态）
@@ -38,10 +40,12 @@ export function DashboardScreen({ studentId, onBack }: Props) {
         </button>
       </div>
 
+      {readingProgress}
+
       {/* 概览 */}
       <div className="card">
         <p style={{ margin: 0, fontSize: '1.15rem' }}>
-          <strong>Sessions completed: {stats.sessionsCompleted}</strong>
+          <strong>Guided sessions completed: {stats.sessionsCompleted}</strong>
         </p>
         <p style={{ margin: '0.4rem 0 0' }}>
           Learning streak: <strong>{stats.streakDays} day{stats.streakDays === 1 ? '' : 's'}</strong>
@@ -84,7 +88,7 @@ export function DashboardScreen({ studentId, onBack }: Props) {
 
       {/* 技能分布 */}
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Skills I practiced</h3>
+        <h3 style={{ marginTop: 0 }}>Skills in guided sessions</h3>
         <div className="form-stack" style={{ gap: '0.7rem' }}>
           {GOAL_OPTIONS.map((g) => {
             const n = stats.skillCounts[g.type]

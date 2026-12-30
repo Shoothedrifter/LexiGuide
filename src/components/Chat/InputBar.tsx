@@ -3,7 +3,8 @@
  * 依据 specs §5 会话屏线框图
  */
 
-import { useRef, useState } from 'react'
+import { useRef } from 'react'
+import { useTabDraft } from '../../hooks/useTabDraft'
 
 interface Props {
   onSend: (text: string) => void
@@ -13,14 +14,15 @@ interface Props {
   sttProcessing: boolean
   onMicDown: () => void
   onMicUp: () => void
+  draftKey?: string
   draft?: string
   onDraftChange?: (text: string) => void
 }
 
 export function InputBar({
-  onSend, busy, sttSupported, sttListening, sttProcessing, onMicDown, onMicUp, draft, onDraftChange,
+  onSend, busy, sttSupported, sttListening, sttProcessing, onMicDown, onMicUp, draftKey, draft, onDraftChange,
 }: Props) {
-  const [localText, setLocalText] = useState('')
+  const [localText, setLocalText] = useTabDraft(draftKey)
   const text = draft ?? localText
   const setText = onDraftChange ?? setLocalText
   const inputRef = useRef<HTMLTextAreaElement>(null)

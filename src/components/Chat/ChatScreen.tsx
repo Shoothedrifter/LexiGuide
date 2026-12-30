@@ -40,6 +40,7 @@ interface Props {
   sttProcessing: boolean
   onMicDown: () => void
   onMicUp: () => void
+  draftKey?: string
   answerDraft?: string
   onAnswerDraftChange?: (text: string) => void
 }
@@ -246,6 +247,7 @@ export function ChatScreen(props: Props) {
               sttProcessing={sttProcessing}
               onMicDown={onMicDown}
               onMicUp={onMicUp}
+              draftKey={props.draftKey}
               draft={answerDraft}
               onDraftChange={onAnswerDraftChange}
             />
