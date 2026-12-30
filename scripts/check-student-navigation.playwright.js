@@ -115,7 +115,7 @@ async currentPage => {
     const answer = page.getByRole('textbox', { name: 'Type your answer' })
     await answer.waitFor({ timeout: 60000 })
     await answer.fill('My best day started before sunrise.')
-    await tab('Home').click()
+    await link('Pause session').click()
     await link('Continue My Best Day').click()
     await tab('Write').click()
     await link('Continue My Best Day').click()

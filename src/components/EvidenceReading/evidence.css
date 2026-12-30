@@ -75,3 +75,5 @@
 .preview-story p { margin: .75rem 0; }
 .preview-story label, .preview-story textarea { display: block; width: 100%; }
 .story-paragraph[data-focused='true'] { outline: 2px solid var(--forest); border-radius: .45rem; padding: .45rem; }
+body[data-reading-layout='spaced'] :is(.story-sentence, .preview-story p, .reading-sample) { line-height: 2.1; letter-spacing: .09em; word-spacing: .16em; }
+body[data-reading-layout='short-lines'] :is(.story-sentence, .preview-story p, .reading-sample) { max-width: 34ch; line-height: 1.8; }

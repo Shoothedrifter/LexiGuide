@@ -10,11 +10,12 @@ import { GOAL_OPTIONS } from '../../lib/tasks'
 
 interface Props {
   studentId: string
+  sections: ReactNode
   readingProgress: ReactNode
   onBack: () => void
 }
 
-export function DashboardScreen({ studentId, onBack, readingProgress }: Props) {
+export function DashboardScreen({ studentId, onBack, sections, readingProgress }: Props) {
   const stats = computeDashboard(studentId)
 
   // 信心趋势：简单 SVG 折线（静态）
@@ -40,6 +41,7 @@ export function DashboardScreen({ studentId, onBack, readingProgress }: Props) {
         </button>
       </div>
 
+      {sections}
       {readingProgress}
 
       {/* 概览 */}

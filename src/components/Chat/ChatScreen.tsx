@@ -8,6 +8,7 @@ import { BrandLogo } from '../Brand/BrandLogo'
 import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
 import { ChatAudioControl } from './ChatAudioControl'
 import { MessageBubble } from './MessageBubble'
+import { PageLink } from '../Student/StudentNav'
 import { InputBar } from './InputBar'
 import './chat.css'
 
@@ -104,7 +105,7 @@ export function ChatScreen(props: Props) {
             <h1 ref={onHeadingMount} tabIndex={onHeadingMount ? -1 : undefined}>{taskTitle}</h1>
             <span className="badge chat-level">{DIFFICULTY_LABEL[difficulty]}</span>
           </div>
-          <p className="chat-goal"><strong>Goal:</strong> {goalText}</p>
+          <p className="chat-goal"><strong>Goal:</strong> {goalText} · <PageLink href="#student-home">Pause session</PageLink></p>
         </div>
         <button type="button" className="btn-secondary chat-end" aria-label="End Session" disabled={busy} onClick={onEnd}>
           End<span className="chat-end-detail"> Session</span>

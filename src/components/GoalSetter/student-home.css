@@ -120,6 +120,13 @@ body[data-bg='green'] .student-home { --paper: var(--bg-green-base); }
   .portal-header nav a { padding-inline: .35rem; }
 }
 
+.me-tabs { margin-bottom: 1rem; }
+.me-tabs [aria-current] { font-weight: bold; text-decoration-thickness: .15em; }
+.me-profile-card[data-colour='Mint'] { background: #e3f1e8; }
+.me-profile-card[data-colour='Sky'] { background: #e1edf7; }
+.me-profile-card[data-colour='Apricot'] { background: #fae8d4; }
+.me-profile-card[data-colour='Lavender'] { background: #eee8f5; }
+.me-profile-card label { display: block; margin-top: 1rem; }
 .portal-card + .portal-card { margin-top: 1rem; }
 .word-packs form, .word-packs label, .word-packs ul, .word-packs li { display: grid; gap: .5rem; }
 .word-packs { display: grid; gap: 1rem; }

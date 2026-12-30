@@ -9,6 +9,13 @@ export function studentRoute() {
   return window.location.hash || '#student-home'
 }
 
+export function isPracticePage(hash: string) {
+  return /^#(?:practice|check)(?:\/|$)/.test(hash)
+}
+export function isMePage(hash: string) {
+  return /^#me(?:\/|$)/.test(hash)
+}
+
 export function subscribeRoute(update: () => void) {
   window.addEventListener('hashchange', update)
   return () => window.removeEventListener('hashchange', update)
@@ -17,7 +24,8 @@ export function subscribeRoute(update: () => void) {
 export function navigate(hash: string, replace = false) {
   const from = studentRoute()
   if (window.location.hash === hash) return
-  const state = replace ? {} : { studentFrom: from }
+  const fromMe = isPracticePage(hash) && (isMePage(from) || (isPracticePage(from) && history.state?.practiceFromMe))
+  const state = { ...(replace ? {} : { studentFrom: from }), ...(fromMe ? { practiceFromMe: true } : {}) }
   const url = (location.pathname === '/materials' || location.pathname === '/materials/' ? '/' : location.pathname) + location.search + hash
   if (replace) history.replaceState(state, '', url)
   else history.pushState(state, '', url)

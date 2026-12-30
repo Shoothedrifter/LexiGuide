@@ -11,11 +11,16 @@ import { loadSettings, saveSettings, type Settings } from './lib/store'
 import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
-import { StudentHeader, PageLink, type StudentTab } from './components/Student/StudentNav'
+import { StudentHeader, PageLink, useStudentReturnFocus, type StudentTab } from './components/Student/StudentNav'
 import { personalTasks } from './lib/writing-tasks'
 import { WritingStudio, personalWritingKey } from './components/Writing/WritingStudio'
+import { LearningDetails, type Detail } from './components/Student/LearningDetails'
+import { StartingCheck, StartingCheckProgress } from './components/Practice/StartingCheck'
+import { PracticeHub } from './components/Practice/PracticeHub'
 import { DemoClassroom } from './components/Classroom/DemoClassroom'
 import { WordPacks } from './components/Words/WordPacks'
+import { MePage, MeTabs } from './components/Student/MePages'
+import { ProfileForm } from './components/Student/ProfileForm'
 import { readingLessons } from './lib/reading-lessons'
 import { ReadingShelf, StudentPages } from './components/Student/StudentPages'
 import { ActivitySetup, goalDraftKey, type ActivityTab } from './components/Student/ActivitySetup'
@@ -51,6 +56,7 @@ export default function App() {
 }
 
 function LearningApp({ route }: { route: string }) {
+  useStudentReturnFocus(route)
   const app = useApp()
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   const readerOpen = isReaderLocation()
@@ -138,6 +144,7 @@ function LearningApp({ route }: { route: string }) {
   /* 设置 → body 属性（背景色/字号即时生效） */
   useEffect(() => {
     document.body.dataset.bg = settings.bgColor
+    document.body.dataset.readingLayout = settings.readingLayout ?? 'standard'
     document.documentElement.style.setProperty(
       '--font-scale',
       String(settings.fontSize / 18)
@@ -197,17 +204,26 @@ function LearningApp({ route }: { route: string }) {
 
   const lesson = readingLessons.find(item => route === item.reader || route === item.preview)
   if (lesson) return <EvidenceWorkspace route={route} lesson={lesson} />
+  if (route === '#me' || route === '#me/setup') return <>{header('Me')}
+    <MePage key={app.student?.studentId ?? 'guest'} student={app.student} setup={route === '#me/setup'} />
+  </>
+  if (['#me/habits', '#me/trophies', '#me/mood'].includes(route)) return <>{header('Me')}
+    <LearningDetails key={route} page={route.slice(4) as Detail} student={app.student} /></>
+  if (route === '#me/profile') return <>{header('Me')}
+    <ProfileForm student={app.student} busy={app.busy} onSave={app.ensureStudent}
+      onBack={() => backTo('#me/setup')} onSaved={() => backTo('#me/setup')} />
+  </>
   if (route === '#me/settings') return <>{header('Me')}
     <SettingsScreen settings={settings} onChange={handleSettingsChange} onPreview={previewVoice}
       playback={playback} onBack={() => backTo('#me')}/>
   </>
   if (route === '#me/progress') return <>{header('Me')}
-    <DashboardScreen studentId={app.student?.studentId ?? 'demo'} onBack={() => backTo('#me')} readingProgress={<ReadingShelf progress />} />
+    <DashboardScreen sections={<MeTabs active="learning" />} studentId={app.student?.studentId ?? 'demo'} onBack={() => backTo('#me')} readingProgress={<><ReadingShelf progress /><StartingCheckProgress /></>} />
   </>
-  const pages = { '#read': 'Read', '#write': 'Write', '#words': 'Words', '#me': 'Me' } as const
+  const pages = { '#read': 'Read', '#write': 'Write', '#words': 'Words' } as const
   if (Object.hasOwn(pages, route)) {
     const page = pages[route as keyof typeof pages]
-    return <>{header(page)}<StudentPages page={page} student={app.student} activeType={app.sessionId ? app.goalType : null} /></>
+    return <>{header(page)}<StudentPages page={page} activeType={app.sessionId ? app.goalType : null} /></>
   }
   const writing = /^#write\/task\/([^/]+)\/(understand|plan|write|improve|feedback)$/.exec(route)
   if (writing && Object.hasOwn(personalTasks, writing[1])) {
@@ -218,6 +234,10 @@ function LearningApp({ route }: { route: string }) {
   if (route.startsWith('#words/') && !['#words/goal', '#words/confidence'].includes(route)) {
     return <>{header('Words')}<WordPacks key={route} route={route} /></>
   }
+  if (route === '#check' || route.startsWith('#check/')) return <>{header(history.state?.practiceFromMe ? 'Me' : 'Home')}
+    <StartingCheck key={route} skill={route.split('/')[1]} /></>
+  if (route === '#practice' || route.startsWith('#practice/')) return <>{header(history.state?.practiceFromMe ? 'Me' : 'Home')}
+    <PracticeHub key={route.split('/')[1] ?? ''} route={route} /></>
   if (route === '#activities') return <>{header('Home')}
     <GoalTypeScreen onChoose={type => navigate(activityRoute[type])}
       onBack={() => backTo('#student-home')} /></>

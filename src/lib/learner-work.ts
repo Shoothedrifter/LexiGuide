@@ -1,3 +1,4 @@
+import { practiceActivities, startingSkills } from './practice-catalog'
 import { personalTasks } from './writing-tasks'
 import { readingLessons } from './reading-lessons'
 import { loadStudent } from './store'
@@ -19,6 +20,8 @@ function guestFiles() {
   const owner = guestWorkOwner()
   return [
     { storage: localStorage, prefix: 'lexiguide.words.v1.', suffix: '' },
+    ...Object.keys(practiceActivities).map(id => ({ storage: localStorage, prefix: 'lexiguide.practice.v1.', suffix: '.' + id })),
+    ...startingSkills.map(id => ({ storage: localStorage, prefix: 'lexiguide.starting-check.', suffix: '.' + id })),
     ...Object.keys(personalTasks).map(task => ({ storage: localStorage, prefix: 'lexiguide.composition.', suffix: '.' + task })),
     ...readingLessons.map(lesson => ({ storage: sessionStorage, prefix: 'lexiguide.preview.', suffix: '.' + lesson.id })),
   ].map(file => ({ ...file, oldKey: file.prefix + owner + file.suffix }))

@@ -113,6 +113,12 @@ async initial => {
     await link('Back to Read').click()
     await card(city).getByText('Question 2 of 3').waitFor()
     await card(seed).getByText('Reading complete').waitFor()
+    await link('Me').click()
+    await link('Trophies').click()
+    await page.getByText('Earned for completing The Seed Shelf.', { exact: true }).waitFor()
+    await link('How I learn').click()
+    await page.getByRole('heading', { name: seed, exact: true }).waitFor()
+    await page.getByText('Question 1 · 1 hint used', { exact: true }).waitFor()
     if (errors.length) throw Error(errors.join(', '))
     return { stories: [city, seed], retainedChoices: 2, retainedDrafts: 2, separateReports: 2,
       shelfNextReview: '2027-02-02', benchNextReview: '2027-02-03', completedStory: seed }

@@ -52,7 +52,9 @@ export interface ReflectionRecord {
 
 export const BACKGROUND_COLORS = ['macaron', 'off-white', 'blue', 'green'] as const
 
+export const TEXT_LAYOUTS = ['standard', 'spaced', 'short-lines'] as const
 export interface Settings {
+  readingLayout?: typeof TEXT_LAYOUTS[number]
   fontSize: number // 16-24
   bgColor: (typeof BACKGROUND_COLORS)[number]
   ttsSpeed: number // 0.8-1.2
@@ -89,6 +91,7 @@ const K = {
 } as const
 
 export const DEFAULT_SETTINGS: Settings = {
+  readingLayout: 'standard',
   fontSize: 18,
   bgColor: 'macaron',
   ttsSpeed: 1.0,
@@ -150,6 +153,7 @@ export function loadSettings(): Settings {
   return {
     ...settings,
     // 旧版默认值 offwhite 和已移除的 cream 都回退到当前默认主题。
+    readingLayout: TEXT_LAYOUTS.find(layout => layout === settings.readingLayout) ?? 'standard',
     bgColor: BACKGROUND_COLORS.find((color) => color === settings.bgColor) ?? DEFAULT_SETTINGS.bgColor,
     ttsVoice: isVoiceName(settings.ttsVoice) ? settings.ttsVoice : DEFAULT_SETTINGS.ttsVoice,
     characterMotionEnabled: settings.characterMotionEnabled === true,

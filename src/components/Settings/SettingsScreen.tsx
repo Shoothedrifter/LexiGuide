@@ -6,7 +6,7 @@
 
 import { useState } from 'react'
 import type { PlaybackState } from '../../hooks/useTTS'
-import { BACKGROUND_COLORS, DEFAULT_SETTINGS, type Settings } from '../../lib/store'
+import { BACKGROUND_COLORS, TEXT_LAYOUTS, DEFAULT_SETTINGS, type Settings } from '../../lib/store'
 import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
 import { VOICE_CHARACTERS } from '../../lib/voice-characters'
 import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
@@ -76,6 +76,12 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
         </button>
       </div>
 
+      <section className="card"><h3>Reading layout</h3>
+        <label htmlFor="reading-layout">Try a layout</label>
+        <select id="reading-layout" value={draft.readingLayout ?? 'standard'} onChange={e => apply({ readingLayout: e.target.value as Settings['readingLayout'] })}>
+          {TEXT_LAYOUTS.map(value => <option key={value}>{value}</option>)}</select>
+        <p className="reading-sample">A quiet street leads to a park. Near the gate, two neighbours stop to talk.</p>
+      </section>
       {/* 背景色 */}
       <div className="card">
         <p id="background-colour" className="background-heading">Background colour</p>

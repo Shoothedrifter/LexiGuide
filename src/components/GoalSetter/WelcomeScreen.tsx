@@ -4,6 +4,7 @@ import { loadSessions, type Student } from '../../lib/store'
 import { activityRoute, navigate } from '../../lib/student-navigation'
 import { PageLink } from '../Student/StudentNav'
 import { loadPacks, dayAfter } from '../../lib/word-packs'
+import { personalWritingKey, resumeWriting } from '../Writing/WritingStudio'
 import { readingLessons } from '../../lib/reading-lessons'
 import { lastCompletion, recentLesson, readingShortcutLabel } from '../EvidenceReading/reading-api'
 import './student-home.css'
@@ -47,6 +48,7 @@ export function WelcomeScreen({ student, busy, onMaterials, status }: Props) {
   const duePack = loadPacks().find(p => p.cards.some(c => c.due <= dayAfter()))
   function start(activity: TaskType | 'all') {
     if (activity === 'reading') navigate(reading.reader)
+    else if (activity === 'writing') navigate('#write/task/story/' + resumeWriting(personalWritingKey('story')))
     else navigate(activityRoute[activity])
   }
 
@@ -86,6 +88,11 @@ export function WelcomeScreen({ student, busy, onMaterials, status }: Props) {
             ))}
           </ul>
           <button className="student-text-button" type="button" disabled={busy} onClick={() => start('all')}>See all activities →</button>
+        </section>
+        <section className="student-schoolwork"><div><h2>More practice</h2>
+          <p>Choose a short exercise or write about something you noticed today.</p></div>
+          <div className="portal-actions"><PageLink href="#practice">School practice, languages and games</PageLink>
+            <PageLink href={'#write/task/journal/' + resumeWriting(personalWritingKey('journal'))}>Daily writing topic</PageLink><PageLink href="#check">Starting check</PageLink></div>
         </section>
         {duePack && <p><PageLink href={'#words/' + duePack.id}>Review words due today · {duePack.title}</PageLink></p>}
         {onMaterials && <section className="student-schoolwork">

@@ -16,6 +16,7 @@ export function EvidenceWorkspace({ route, lesson }: { route: string; lesson?: R
   useEffect(() => {
     const settings = loadSettings()
     document.body.dataset.bg = settings.bgColor
+    document.body.dataset.readingLayout = settings.readingLayout ?? 'standard'
     document.documentElement.style.setProperty('--font-scale', String(settings.fontSize / 18))
   }, [])
   const languageButton = <button type="button" onClick={() => {

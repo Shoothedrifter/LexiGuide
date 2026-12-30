@@ -47,7 +47,7 @@ export function ProfileForm({ student, busy, nextTask, onBack, onSave, onSaved }
         {[1, 2, 3, 4, 5, 6].map(n => <option key={n}>Form {n}</option>)}
       </select>
       {guestReadings.length > 0 && <label><input type="checkbox" checked={keepReading} onChange={e => setKeepReading(e.target.checked)} /> Keep this tab’s reading with my profile ({guestReadings.map(lesson => lesson.title).join(', ')})</label>}
-      {guestWork && <label><input type="checkbox" checked={keepWork} onChange={e => setKeepWork(e.target.checked)} /> Keep drafts and word packs from this tab</label>}
+      {guestWork && <label><input type="checkbox" checked={keepWork} onChange={e => setKeepWork(e.target.checked)} /> Keep drafts, word packs and practice progress from this tab</label>}
       {error && <p role="alert">{error}</p>}
       <button className="student-primary" disabled={busy || !name.trim()}>{nextTask ? 'Continue' : 'Save profile'}</button>
     </form></div></main>

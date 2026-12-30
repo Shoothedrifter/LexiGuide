@@ -1,4 +1,3 @@
-import type { Student } from '../../lib/store'
 import { useEffect, useRef, useState } from 'react'
 import { TASKS, type TaskType } from '../../../shared/tasks'
 import { existingAttempt, lastReadingPosition, rememberReadingPosition, request, type Reading } from '../EvidenceReading/reading-api'
@@ -53,12 +52,11 @@ function ReadingCard({ lesson, progress }: { lesson: ReadingLesson; progress: bo
 }
 
 interface PageProps {
-  page: 'Read' | 'Write' | 'Words' | 'Me'
-  student: Student | null
+  page: 'Read' | 'Write' | 'Words'
   activeType: TaskType | null
 }
 
-export function StudentPages({ page, student, activeType }: PageProps) {
+export function StudentPages({ page, activeType }: PageProps) {
   const task = page === 'Write' ? TASKS.writing[0] : TASKS.vocabulary[0]
   const resume = activeType === task.type
   return <main className="student-home"><div className="portal-content">
@@ -69,11 +67,7 @@ export function StudentPages({ page, student, activeType }: PageProps) {
       </PageLink></p>)}
     </section>}
     {page === 'Words' && <WordPacks route="#words" />}
-    {page === 'Read' ? <ReadingShelf /> : page === 'Me' ? <section className="portal-card">
-      <h2>{student?.name ?? 'My learning'}</h2>
-      {student && <p>{student.grade}</p>}
-      <div className="portal-actions"><PageLink href="#me/progress">My Progress</PageLink><PageLink href="#me/settings">Settings</PageLink></div>
-    </section> : <section className="portal-card">
+    {page === 'Read' ? <ReadingShelf /> : <section className="portal-card">
       <h2>{task.title}</h2><p>{task.content}</p>
       <PageLink className="student-primary" href={resume ? '#session' : page === 'Write' ? '#write/goal' : '#words/goal'}>
         {resume ? 'Continue ' + task.title : page === 'Write' ? 'Open writing task' : 'Open word practice'}
