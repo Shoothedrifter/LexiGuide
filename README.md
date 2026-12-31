@@ -33,7 +33,7 @@
 | ⑤ 学术支撑 | [`../Noodle_techniques/Literature_Review_Dyslexia_AI_SRL.md`](../Noodle_techniques/Literature_Review_Dyslexia_AI_SRL.md)、[`../Noodle_techniques/dyslexia_learning_guide.md`](../Noodle_techniques/dyslexia_learning_guide.md)、[`../Literature_Review_AI_SRL_SEN_Capstone.md`](../Literature_Review_AI_SRL_SEN_Capstone.md) | 理论框架与引用文献 |
 | ⑥ 背景资料 | [`../capstone_comparison.md`](../capstone_comparison.md) 等 | 未选方案的调研存档 |
 
-项目设计与评测统一见[文档导航](docs/README.md)。早期资料完整清单见 [`docs/archive/PROJECT_SCAN_REPORT.md`](docs/archive/PROJECT_SCAN_REPORT.md)；开发首日指引见 [`docs/archive/DEV_START_HERE.md`](docs/archive/DEV_START_HERE.md)。
+新开发者从[开发交接手册](docs/DEVELOPER_HANDOFF.md)开始，核对当前功能、Wade V9 原型差距、运行步骤与验收路径。项目设计与评测见[文档导航](docs/README.md)，早期资料见[项目扫描报告](docs/archive/PROJECT_SCAN_REPORT.md)。
 
 ## 🏗️ 技术架构
 
