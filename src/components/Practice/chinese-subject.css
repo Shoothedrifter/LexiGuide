@@ -1,0 +1,65 @@
+.chinese-subject, .chinese-subject :is(.cn-body, .cn-question, .cn-feedback, .cn-passage, .cn-menu) {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.chinese-subject { line-height: 1.75; }
+.chinese-subject header > * + * { margin-top: .65rem; }
+.chinese-subject :is(h2, h3, summary) { color: var(--forest); }
+.chinese-subject nav, .chinese-subject .cn-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+}
+.chinese-subject nav button {
+  flex: 1 0 5em;
+  padding: .5em;
+  border: 1px solid var(--forest);
+  border-radius: .6rem;
+  color: var(--forest);
+  background: #fffdf7;
+  font-weight: bold;
+  cursor: pointer;
+}
+.chinese-subject nav button[aria-pressed=true] { color: white; background: var(--forest); }
+.chinese-subject .cn-menu { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+.chinese-subject .cn-menu button {
+  display: grid;
+  gap: .35rem;
+  justify-content: start;
+  text-align: start;
+  padding: 1.1rem;
+  background: #f0f6ed;
+}
+.chinese-subject .cn-menu small { font-size: .9em; font-weight: 500; }
+.chinese-subject :is(.cn-question, .cn-passage, details) { border-top: 1px solid var(--line); padding-top: 1rem; }
+.chinese-subject summary { cursor: pointer; font-weight: 700; }
+.chinese-subject :is(ol, ul) { padding-inline-start: 1.6em; }
+.chinese-subject li + li { margin-top: .7rem; }
+.chinese-subject .cn-passage ol { font-size: 1.18em; line-height: 1.9; max-width: 38em; }
+.chinese-subject .cn-passage li button { margin-inline-start: .6rem; padding: .25rem .65rem; font-size: .8em; }
+.chinese-subject fieldset { border: 1px solid var(--line); border-radius: .7rem; padding: .9rem; }
+.chinese-subject legend { max-width: 100%; white-space: normal; font-weight: bold; padding-inline: .25rem; }
+.chinese-subject label { display: flex; align-items: center; gap: .8rem; min-height: 48px; font-weight: 500; cursor: pointer; }
+.chinese-subject input:is([type=radio], [type=checkbox]) {
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--forest);
+}
+.chinese-subject .cn-feedback {
+  gap: .45rem;
+  padding: 1rem;
+  border-inline-start: .25rem solid var(--forest);
+  background: #e9f2e9;
+}
+.chinese-subject .cn-feedback + .cn-feedback { margin-top: .8rem; }
+.chinese-subject .cn-answer { white-space: pre-wrap; font-weight: 650; }
+.chinese-subject blockquote { margin: 0; }
+@media (max-width: 39rem) {
+  .chinese-subject nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .chinese-subject .pilot-paper { padding: 1rem; }
+}
