@@ -489,14 +489,25 @@ def reading_router(read_json, limiter):
             result = store.report(token)
             if result["version"] != after:
                 return result
-            # A closed tab sends no more events. Check the connection without
-            # re-reading the database unless the event stream has actually changed.
-            while not changed.is_set():
-                remaining = deadline - asyncio.get_running_loop().time()
-                if remaining <= 0 or await request.is_disconnected():
-                    return {"version": after}
-                try:
-                    await asyncio.wait_for(changed.wait(), min(remaining, .25))
-                except TimeoutError:
+            # The HTTP middleware schedules receive() asynchronously. A non-blocking
+            # is_disconnected() probe can miss the disconnect on every attempt.
+            async def wait_for_close():
+                while (await request.receive())["type"] != "http.disconnect":
                     pass
+
+            update = asyncio.create_task(changed.wait())
+            leave = asyncio.create_task(wait_for_close())
+            try:
+                done, _ = await asyncio.wait(
+                    (update, leave), timeout=max(0, deadline - asyncio.get_running_loop().time()),
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if leave in done:
+                    leave.result()
+                if update not in done or leave in done:
+                    return {"version": after}
+            finally:
+                update.cancel()
+                leave.cancel()
+                await asyncio.gather(update, leave, return_exceptions=True)
     return router
