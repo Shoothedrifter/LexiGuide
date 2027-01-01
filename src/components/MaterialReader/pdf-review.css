@@ -1,0 +1,29 @@
+.pdf-review, .pdf-review :is(article, section, fieldset, .pdf-question) {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; min-width: 0;
+}
+.pdf-review { width: min(100%, 48rem); margin: 0 auto; color: var(--forest); }
+.pdf-review :is(p, h1, h2, h3) { margin: 0; line-height: 1.5; }
+.pdf-review article {
+  padding: clamp(.75rem, 3vw, 1.75rem); background: #fffdf7; border: 1px solid var(--line);
+  border-top: 5px solid var(--forest); border-radius: 1rem;
+}
+.pdf-review section { border-top: 1px solid var(--line); padding-block: 1rem; }
+.pdf-review :is(img, canvas) { display: block; width: 100%; height: auto; border: 1px solid #afc2bb; }
+.pdf-review .pdf-actions { display: flex; flex-wrap: wrap; gap: .7rem; align-items: center; }
+.pdf-review :is(button, a) {
+  padding: .6rem .8rem; color: var(--forest); font-weight: bold; cursor: pointer; justify-self: start;
+  border: 1px solid var(--forest); border-radius: .6rem; min-height: 44px; background: white;
+}
+.pdf-review a { max-width: 100%; box-sizing: border-box; }
+.pdf-review .pdf-primary { background: var(--forest); color: white; }
+.pdf-review button[aria-pressed=true] { background: #d5eee0; }
+.pdf-review button:disabled { cursor: not-allowed; opacity: .62; }
+.pdf-review fieldset, .pdf-review .pdf-question {
+  padding: .9rem; border-radius: .65rem; border: 1px solid #b6d7c7; background: #eff8f3;
+}
+.pdf-review label { display: flex; gap: .65rem; align-items: center; flex-wrap: wrap; font-weight: 600; }
+.pdf-review label:has(input) { flex-wrap: nowrap; min-height: 44px; }
+.pdf-review input[type=checkbox] { flex: none; width: 1.3rem; height: 1.3rem; accent-color: var(--forest); }
+.pdf-review select { min-height: 44px; }
+.pdf-review .pdf-paragraph { font-size: 1.15rem; padding: .5rem; scroll-margin-block: 3rem; }
+.pdf-review .pdf-paragraph:focus { background: #fff0b9; outline: 3px solid #aa670e; }

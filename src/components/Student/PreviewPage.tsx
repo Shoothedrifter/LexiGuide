@@ -10,6 +10,7 @@ const previews: Record<string, { title: [string, string]; Page: ComponentType<Pr
   messages: { title: ['School inbox', '校內信箱'], Page: lazy(() => import('../Classroom/TeacherInbox').then(m => ({ default: m.TeacherInbox }))) },
   games: { title: ['Practice games', '練習遊戲'], Page: lazy(() => import('../Practice/GameLibrary').then(m => ({ default: m.GameLibrary }))) },
   wall: { title: ['Class wall', '班級作品牆'], Page: lazy(() => import('../Practice/GameLibrary').then(m => ({ default: m.GameLibrary }))) },
+  pdf: { title: ['PDF workshop', 'PDF 教材工房'], Page: lazy(() => import('../MaterialReader/PdfReview').then(m => ({ default: m.PdfReview }))) },
 }
 
 export const currentPreview = () => location.hash.startsWith('#preview-') ? location.hash.slice(9) : ''
