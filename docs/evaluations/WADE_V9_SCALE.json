@@ -1,0 +1,84 @@
+{
+  "date": "2027-01-01",
+  "approvedSchoolParticipants": 0,
+  "observations": [
+    {
+      "synthetic": true,
+      "learners": 6,
+      "teachers": 1,
+      "workers": 1,
+      "transport": "loopback HTTPS",
+      "write": {
+        "n": 6,
+        "p95Ms": 40.08,
+        "maxMs": 40.08
+      },
+      "report": {
+        "n": 6,
+        "p95Ms": 49.86,
+        "maxMs": 49.86
+      },
+      "stale409": 6,
+      "replayed": 6,
+      "duplicateEvents": 0,
+      "lostEvents": 0,
+      "writeLockProbe": {
+        "n": 16,
+        "p95Ms": 0.45,
+        "maxMs": 0.45
+      },
+      "restartThroughLastReportMs": 331.27,
+      "ocr": {
+        "concurrent": 3,
+        "accepted": {
+          "n": 2,
+          "p95Ms": 360.88,
+          "maxMs": 360.88
+        },
+        "busy429": 1,
+        "retriedSuccessfully": 1,
+        "persistentQueue": false
+      },
+      "reportWithin1s": true
+    },
+    {
+      "synthetic": true,
+      "learners": 24,
+      "teachers": 1,
+      "workers": 1,
+      "transport": "loopback HTTPS",
+      "write": {
+        "n": 24,
+        "p95Ms": 83.09,
+        "maxMs": 115.44
+      },
+      "report": {
+        "n": 24,
+        "p95Ms": 107.54,
+        "maxMs": 194.55
+      },
+      "stale409": 24,
+      "replayed": 24,
+      "duplicateEvents": 0,
+      "lostEvents": 0,
+      "writeLockProbe": {
+        "n": 16,
+        "p95Ms": 11.43,
+        "maxMs": 11.43
+      },
+      "restartThroughLastReportMs": 385.74,
+      "ocr": {
+        "concurrent": 3,
+        "accepted": {
+          "n": 2,
+          "p95Ms": 498.6,
+          "maxMs": 498.6
+        },
+        "busy429": 1,
+        "retriedSuccessfully": 1,
+        "persistentQueue": false
+      },
+      "reportWithin1s": true
+    }
+  ]
+}
