@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { readingLessons } from '../../lib/reading-lessons'
-import { currentAttempt, recentLesson, levelName, ReadingError, request, type CheckResult, type Lang, type Level, type Reading, type ReadingEvent, type Report } from './reading-api'
+import { apiRequest, currentAttempt, recentLesson, levelName, ReadingError, request, type CheckResult, type Lang, type Level, type Reading, type ReadingEvent, type Report } from './reading-api'
 
 function CheckSummary({ check, title, lang }: { check: CheckResult; title: string; lang: Lang }) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
@@ -19,7 +19,7 @@ function CheckSummary({ check, title, lang }: { check: CheckResult; title: strin
   </section>
 }
 
-export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
+export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lang; pilot?: "guardian" | "teacher" | "student" }) {
   const [report, setReport] = useState<Report | null>(null)
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -33,26 +33,29 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
     setError('')
     async function watch() {
       try {
-        if (!key) {
+        if (!key && !pilot) {
           const lesson = recentLesson()
           const session = await request<Reading>('open', { attempt: currentAttempt(lesson), pack: lesson.pack }, controller.signal)
           key = session.report
           if (!controller.signal.aborted) window.history.replaceState(null, '', '#city-report/' + key)
         }
-        const update = await request<Report | {version: number}>('reports/' + encodeURIComponent(key) + '?after=' + version, undefined, controller.signal)
+        const path = pilot ? '/api/pilot/attempts/' + encodeURIComponent(key) + '/report'
+          : '/api/evidence-reading/reports/' + encodeURIComponent(key)
+        const update = await apiRequest<Report | {version: number}>(path + '?after=' + version, undefined, controller.signal)
         if (controller.signal.aborted) return
         if ('events' in update) { setReport(update); version = update.version }
         setError('')
         timer = setTimeout(watch, 20)
       } catch (e) {
         if (controller.signal.aborted) return
+        if (pilot) { setReport(null); version = -1 }
         setError(e instanceof Error ? e.message : 'Connection interrupted.')
-        if (!(e instanceof ReadingError && e.status === 404)) timer = setTimeout(watch, 3000)
+        if (!(e instanceof ReadingError && [401, 403, 404].includes(e.status))) timer = setTimeout(watch, 3000)
       }
     }
     void watch()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [token, retry])
+  }, [token, pilot, retry])
   const events = report?.events ?? []
   const picks = events.filter(e => e.action === 'pick')
   const practice = events.filter(e => report && e.question < report.practiceTotal)
@@ -112,8 +115,8 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
   }
 
   return <main className="lesson-wrap">
-    <div className="lesson-heading"><div><p className="lesson-kicker">{t('Teacher report · Demo learner','教師報告 · 示範學生')}</p><h1 lang={report ? 'en' : undefined}>{report?.title ?? t('Reading report', '閱讀報告')}</h1></div>
-      <span role="status" className="report-status">{error ? t('Updates paused','更新暫停') : report ? t('● Live report','● 即時報告') : t('Connecting…','連線中…')}</span></div>
+    <div className="lesson-heading"><div><p className="lesson-kicker">{pilot ? (pilot === 'guardian' ? t('Shared reading report','已分享的閱讀報告') : t('Reading report','閱讀報告')) : t('Teacher report · Demo learner','教師報告 · 示範學生')}</p><h1 lang={report ? 'en' : undefined}>{report?.title ?? t('Reading report', '閱讀報告')}</h1></div>
+      <span role="status" className="report-status">{error ? t('Updates paused','更新暫停') : report ? (pilot === 'guardian' ? t('Shared version ','分享版本 ') + report.version : t('● Live report','● 即時報告')) : t('Connecting…','連線中…')}</span></div>
     {error && <div role="alert" className="reading-issue">{t(error, '暫時無法更新報告，請檢查連線或連結。')} <button onClick={() => setRetry(v => v + 1)}>{t('Reconnect','重新連線')}</button></div>}
     {report && <>
       <section className="teach-next"><h2>{t('What to teach next','下一步教甚麼')}</h2><p>{nextStep}</p>

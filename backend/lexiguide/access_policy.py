@@ -1,0 +1,90 @@
+"""Capability checks use only verified principals and current relationships."""
+from fastapi import APIRouter, Request
+
+from .consents import has_consent, is_guardian, is_teacher
+from .errors import ApiError
+from .identity import principal_for
+from .retention import DAY_MS
+from .contracts import iso_time
+
+ACTIONS = {
+    "read": ("reading", {"student"}), "write": ("reading", {"student"}),
+    "report": ("reading", {"student", "teacher"}), "shared": ("reading", {"guardian"}),
+    "share": ("reading", {"student"}), "photo": ("photos", {"student"}),
+    "summary": ("evaluation", {"student", "teacher"}),
+    "export": ("reading", {"student", "guardian"}), "erase": ("reading", {"student", "guardian"}),
+}
+
+
+def deny():
+    raise ApiError(404, "NOT_FOUND", "Not available.")
+
+
+def authorize(db, p, action, learner_id, purpose, now_ms):
+    rule = ACTIONS.get(action)
+    if not rule or purpose != rule[0] or not (p.roles & rule[1]):
+        deny()
+    valid = db.execute("""SELECT 1 FROM users u JOIN users s ON u.school_id=s.school_id
+        WHERE u.id=? AND u.active=1 AND u.role=? AND s.id=? AND s.active=1 AND s.role='student'
+        AND NOT EXISTS(SELECT 1 FROM erasure_ledger WHERE learner_id=s.id)""",
+                       (p.user_id, next(iter(p.roles)), learner_id)).fetchone()
+    if not valid:
+        deny()
+    if "student" in p.roles and learner_id != p.user_id:
+        deny()
+    if "guardian" in p.roles and not is_guardian(db, p.user_id, learner_id, now_ms):
+        deny()
+    if "teacher" in p.roles and not is_teacher(db, p.user_id, learner_id, now_ms):
+        deny()
+    if action != "erase" and not has_consent(db, learner_id, purpose, now_ms):
+        deny()
+
+
+def workspace_router():
+    router = APIRouter()
+
+    @router.get("/api/pilot/workspace")
+    async def workspace(request: Request):
+        pilot = request.app.state.pilot
+        with pilot.transaction() as db:
+            p = principal_for(request, db)
+            now = pilot.now_ms()
+            cutoff = iso_time(now - pilot.settings.retention_days * DAY_MS)
+            learners = []
+            for row in db.execute("""SELECT id FROM users WHERE role='student' AND active=1 AND school_id=?
+                    AND NOT EXISTS(SELECT 1 FROM erasure_ledger WHERE learner_id=users.id) ORDER BY id""", (p.school_id,)):
+                learner = row["id"]
+                if "teacher" in p.roles:
+                    if not is_teacher(db, p.user_id, learner, now):
+                        continue
+                elif "guardian" in p.roles:
+                    if not is_guardian(db, p.user_id, learner, now):
+                        continue
+                elif learner != p.user_id:
+                    continue
+                can_read = has_consent(db, learner, "reading", now)
+                attempts = []
+                if can_read:
+                    for attempt in db.execute("""SELECT a.id,a.pack,c.shared_version,
+                        (SELECT COUNT(*) FROM events WHERE attempt=a.id) AS version FROM attempts a
+                        JOIN attempt_context c ON c.attempt_id=a.id WHERE c.learner_id=? AND a.updated>=?
+                        ORDER BY a.updated DESC""", (learner, cutoff)):
+                        if "guardian" in p.roles and not attempt["shared_version"]:
+                            continue
+                        attempts.append({"attemptId": attempt["id"], "pack": attempt["pack"],
+                                         "sharedVersion": attempt["shared_version"],
+                                         "version": attempt["shared_version"] if "guardian" in p.roles else attempt["version"]})
+                summaries = []
+                if "guardian" not in p.roles and has_consent(db, learner, "evaluation", now):
+                    summaries = [dict(r) for r in db.execute("""SELECT DISTINCT stream_id AS attemptId,pack_version AS pack
+                        FROM learning_facts WHERE learner_id=? AND source='reading' AND expires_ms>=?
+                        ORDER BY stream_id""", (learner, now))]
+                approvals = [dict(r) for r in db.execute("""SELECT id,purpose,version FROM consents
+                    WHERE issuer_id=? AND learner_id=? AND revoked_ms IS NULL AND expires_ms>?""",
+                    (p.user_id, learner, now))]
+                learners.append({"id": learner, "canRead": can_read, "attempts": attempts, "approvals": approvals, "summaries": summaries,
+                                 "canPhoto": "student" in p.roles and pilot.settings.pilot_material_mode != "off"
+                                 and has_consent(db, learner, "photos", now)})
+        return {"userId": p.user_id, "learners": learners, "photoMode": pilot.settings.pilot_material_mode}
+
+    return router

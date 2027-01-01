@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { currentAttempt, markPersonalReading, rememberCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
+import { apiRequest, currentAttempt, markPersonalReading, rememberCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
 import { backTo, navigate } from '../../lib/student-navigation'
 import { StoryWord } from './StoryWord'
 import type { ReadingLesson } from '../../lib/reading-lessons'
@@ -12,7 +12,7 @@ import { QuestionHelp } from './QuestionHelp'
 import { ReadingHelp } from './ReadingHelp'
 import { useTTS } from '../../hooks/useTTS'
 import { useSTT } from '../../hooks/useSTT'
-import { loadSettings } from '../../lib/store'
+import { loadSettings, DEFAULT_SETTINGS } from '../../lib/store'
 
 // A compatible fallback still reads the same event log and keeps manual hints.
 const manualOnly = import.meta.env.VITE_WADE_MANUAL_ONLY === '1'
@@ -21,7 +21,8 @@ function choiceKey(attempt: string, index: number) {
   return 'lexiguide.city.choice.' + attempt + '.' + index
 }
 
-export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string } }) {
+export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string; pilot?: boolean } }) {
+  const pilot = assignment?.pilot === true
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const [attempt, setAttempt] = useState(() => assignment?.attempt ?? currentAttempt(lesson))
   const [reading, setReading] = useState<Reading | null>(null)
@@ -40,7 +41,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   const restorePosition = useRef(history.state?.readingPosition)
   const heading = useRef<HTMLHeadingElement>(null)
   const draftKey = 'lexiguide.city.draft.' + attempt + '.' + (reading?.index ?? 0)
-  const settings = loadSettings()
+  const settings = pilot ? DEFAULT_SETTINGS : loadSettings()
   const { playback, speak, stop } = useTTS({
     rate: settings.ttsSpeed, enabled: settings.ttsEnabled && !!reading?.help.listen,
     engine: settings.ttsEngine, voice: settings.ttsVoice,
@@ -52,13 +53,16 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   useEffect(() => {
     const controller = new AbortController()
     setBusy(true)
-    request<Reading>('open', { attempt, pack: lesson.pack }, controller.signal).then(snapshot => {
+    const opening = pilot
+      ? apiRequest<Reading>('/api/pilot/attempts/' + encodeURIComponent(attempt), undefined, controller.signal)
+      : request<Reading>('open', { attempt, pack: lesson.pack }, controller.signal)
+    opening.then(snapshot => {
       if (controller.signal.aborted) return
       if (!assignment) markPersonalReading(lesson, attempt)
       setReading(snapshot)
       setHelpOpen(!!snapshot.clarification)
-      setDraft(sessionStorage.getItem('lexiguide.city.draft.' + attempt + '.' + snapshot.index) ?? snapshot.reason)
-      setSelected(snapshot.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, snapshot.index)) ?? '' : '')
+      setDraft(pilot ? snapshot.reason : sessionStorage.getItem('lexiguide.city.draft.' + attempt + '.' + snapshot.index) ?? snapshot.reason)
+      setSelected(!pilot && snapshot.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, snapshot.index)) ?? '' : '')
       setError('')
     }).catch(e => { if (!controller.signal.aborted) setError(e.message) })
       .finally(() => { if (!controller.signal.aborted) setBusy(false) })
@@ -80,13 +84,13 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
     if (reading?.completedAt && !assignment) rememberCompletion(lesson, attempt, reading.completedAt)
   }, [attempt, reading])
   useEffect(() => {
-    if (reading?.stage === 'reason') sessionStorage.setItem(draftKey, draft)
+    if (!pilot && reading?.stage === 'reason') sessionStorage.setItem(draftKey, draft)
   }, [draftKey, draft, reading?.stage])
 
   const blocked = busy || Boolean(pending.current)
   const pause = useReadingPause({
     learner: assignment ? 'assigned.' + (assignment.learnerKey ?? attempt) : 'personal.' + workOwner(),
-    attempt, reading: manualOnly ? null : reading, blocked: blocked || helpOpen, playing: !!playback && playback.phase !== 'unavailable',
+    attempt, reading: pilot || manualOnly ? null : reading, blocked: blocked || helpOpen, playing: !!playback && playback.phase !== 'unavailable',
     recording: stt.listening, transcribing: stt.processing,
   })
 
@@ -100,7 +104,10 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
     pending.current = command
     try {
       const path = encodeURIComponent(attempt) + '/actions'
-      let updated = await request<Reading>(path, command)
+      const send = (cmd: Command) => pilot
+        ? apiRequest<Reading>('/api/pilot/attempts/' + path, cmd)
+        : request<Reading>(path, cmd)
+      let updated = await send(command)
       // A retry may return a later snapshot if another window already moved on.
       // Only chain a new request from the exact version of this choice.
       if (mounted.current && command.action === 'pause-choice' && command.value === 'help'
@@ -110,27 +117,27 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
           command = { action: next === 'step' ? 'clarify' : next, value: next === 'step' ? 'step' : '',
             requestId: crypto.randomUUID(), version: updated.version }
           pending.current = command
-          updated = await request<Reading>(path, command)
+          updated = await send(command)
         }
       }
       pending.current = null
       if (!mounted.current) return false
-      pause.completed(command, updated)
+      if (!pilot) pause.completed(command, updated)
       announceRetry.current = command.action === 'pick' && updated.outcome === 'retry'
       setReading(updated)
       const questionChanged = reading.index !== updated.index || reading.checking !== updated.checking
       if (questionChanged || reading.stage !== updated.stage || reading.help.level !== updated.help.level) setHelpOpen(false)
       if (command.action === 'clarify' && updated.clarification?.seq === command.version + 1) setHelpOpen(true)
       if (command.action === 'pick' || command.action === 'skip' || command.action === 'skip-check') {
-        sessionStorage.removeItem(choiceKey(attempt, reading.index))
+        if (!pilot) sessionStorage.removeItem(choiceKey(attempt, reading.index))
         setSelected('')
       }
       if (questionChanged) {
         setFocusParagraph(0)
-        setSelected(updated.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, updated.index)) ?? '' : '')
+        setSelected(!pilot && updated.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, updated.index)) ?? '' : '')
       }
       if (questionChanged || (reading.stage === 'reason' && updated.stage !== 'reason')) {
-        sessionStorage.removeItem(draftKey)
+        if (!pilot) sessionStorage.removeItem(draftKey)
         setDraft('')
       }
       if (command.action === 'listen' && updated.help.listen && updated.index === reading.index) {
@@ -139,7 +146,11 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
       }
       return true
     } catch (e) {
-      if (e instanceof ReadingError && [400, 404, 409].includes(e.status)) {
+      if (pilot && e instanceof ReadingError && [401, 403, 404].includes(e.status)) {
+        pending.current = null
+        setReading(null)
+        setError(e.message)
+      } else if (e instanceof ReadingError && [400, 404, 409].includes(e.status)) {
         pending.current = null
         setReload(n => n + 1)
       } else {
@@ -169,11 +180,11 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
       <h1 tabIndex={-1} ref={heading} lang="en">{reading.title}</h1>
       <p>{t('Your evidence, hints and explanations are in the report.','你所選的證據、提示和解釋已記錄在報告內。')}</p>
       {review}
-      <div className="lesson-actions">{assignment ? <PageLink href={assignment.back}>{t('Back to classwork','返回課業')}</PageLink> : <><PageLink className="lesson-cta" href="#read">{t('Back to Read','返回閱讀書架')}</PageLink>
+      <div className="lesson-actions">{pilot ? null : assignment ? <PageLink href={assignment.back}>{t('Back to classwork','返回課業')}</PageLink> : <><PageLink className="lesson-cta" href="#read">{t('Back to Read','返回閱讀書架')}</PageLink>
         <PageLink href={'#words/' + lesson.wordPack}>{t('Story words','故事詞包')}</PageLink>
         <PageLink href="#me/progress">{t('My Progress','我的學習進度')}</PageLink>
         <PageLink href="#student-home">{t('Done for today','結束今天的練習')}</PageLink>
-        </>}<a href={teacherLink}>{t('View the report','查看報告')}</a>
+        </>}{!pilot && <a href={teacherLink}>{t('View the report','查看報告')}</a>}
         {startCheck}
         {!assignment && <button disabled={blocked} onClick={() => { setReading(null); setAttempt(currentAttempt(lesson, true)) }}>{t('Start a new reading','重新閱讀')}</button>}</div>
     </section></main>
@@ -188,16 +199,16 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
       pause.dismiss(choice)
       void submit('pause-choice', choice)
     }} />}
-    <div className="reading-navigation">
+    {!pilot && <div className="reading-navigation">
       <button className="lesson-link" onClick={() => assignment ? navigate(assignment.back) : backTo('#read')}>{t('← Back', '← 返回')}</button>
       {!assignment && <button ref={settingsButton} disabled={selectingHelp} onClick={() => {
         history.replaceState({ ...history.state, readingPosition: { attempt, index: reading.index, stage: reading.stage, y: window.scrollY } }, '')
         navigate('#me/settings')
       }}>{t('Settings','設定')}</button>}
-    </div>
+    </div>}
     <div className="lesson-heading">
       <div><p className="lesson-kicker">{t('English reading','英語閱讀')}</p><h1 lang="en">{reading.title}</h1></div>
-      <a href={teacherLink} target="_blank" rel="noreferrer">{t('Open live teacher report ↗','另開即時教師報告 ↗')}</a>
+      {!pilot && <a href={teacherLink} target="_blank" rel="noreferrer">{t('Open live teacher report ↗','另開即時教師報告 ↗')}</a>}
     </div>
     {issue}
     <div className="lesson-columns">
@@ -256,7 +267,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
             {reading.sentences.filter(s => s.paragraph === p).map(s =>
               <Fragment key={s.id}><label className="story-sentence" data-selected={(selected || (!picking ? lastPick?.id : '')) === s.id}>
                 <input disabled={!picking || blocked} type="radio" name="evidence" value={s.id} checked={(picking ? selected : lastPick?.id) === s.id} onChange={() => {
-                  sessionStorage.setItem(choiceKey(attempt, reading.index), s.id)
+                  if (!pilot) sessionStorage.setItem(choiceKey(attempt, reading.index), s.id)
                   setSelected(s.id)
                 }} />
                 <span lang="en">{s.text}</span></label>

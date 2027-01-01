@@ -1,0 +1,144 @@
+"""Authenticated reading. Every read and write checks the current roster and consent."""
+import asyncio
+from uuid import uuid4
+
+from fastapi import APIRouter, Request
+
+from .access_policy import authorize, deny
+from .contracts import is_integer, iso_time
+from .errors import ApiError
+from .evidence_reading import invalid
+from .identity import principal_for
+from .projection import attempt_summary
+from .reading_help import POLICY_VERSION
+from .reading_lessons import LESSONS
+
+
+def raw_attempt(request, db, attempt, action):
+    principal = principal_for(request, db)
+    row = db.execute("""SELECT a.pack, a.updated, c.learner_id, c.shared_version
+        FROM attempts a JOIN attempt_context c ON c.attempt_id=a.id AND c.pack_version=a.pack
+        WHERE a.id=?""", (attempt,)).fetchone()
+    if not row or request.app.state.reading.expired(row["updated"]):
+        deny()
+    if action == "report" and "guardian" in principal.roles:
+        action = "shared"
+        if row["shared_version"] is None:
+            deny()
+    authorize(db, principal, action, row["learner_id"], "reading", request.app.state.pilot.now_ms())
+    return principal, row
+
+
+def pilot_reading_router():
+    from .app import read_json
+
+    router = APIRouter(prefix="/api/pilot/attempts")
+
+    @router.post("")
+    async def open_attempt(request: Request):
+        data = await read_json(request)
+        pack = data.get("pack")
+        if set(data) != {"pack"} or not isinstance(pack, str) or pack not in LESSONS:
+            invalid()
+        pilot, store = request.app.state.pilot, request.app.state.reading
+        with pilot.transaction(write=True) as db:
+            principal = principal_for(request, db)
+            learner = principal.user_id
+            now = pilot.now_ms()
+            authorize(db, principal, "write", learner, "reading", now)
+            prior = db.execute("""SELECT a.id, a.updated FROM attempts a
+                JOIN attempt_context c ON c.attempt_id=a.id AND c.pack_version=a.pack
+                WHERE c.learner_id=? AND c.pack_version=? AND c.source='reading' AND c.assignment_id IS NULL
+                ORDER BY a.updated DESC LIMIT 1""", (learner, pack)).fetchone()
+            if prior and not store.expired(prior["updated"]):
+                attempt = prior["id"]
+            else:
+                attempt = str(uuid4())
+                db.execute("INSERT INTO attempts VALUES (?,?,?,?)", (attempt, str(uuid4()), pack, iso_time(now)))
+                db.execute("""INSERT INTO attempt_context
+                    (attempt_id, learner_id, source, pack_version, policy_version)
+                    VALUES (?,?,'reading',?,?)""", (attempt, learner, pack, POLICY_VERSION))
+            return store.student_snapshot(attempt, store.events(db, attempt), LESSONS[pack])
+
+    @router.get("/{attempt}")
+    async def resume(attempt: str, request: Request):
+        with request.app.state.pilot.transaction() as db:
+            _, row = raw_attempt(request, db, attempt, "read")
+            store = request.app.state.reading
+            return store.student_snapshot(attempt, store.events(db, attempt), LESSONS[row["pack"]])
+
+    @router.post("/{attempt}/actions")
+    async def act(attempt: str, request: Request):
+        command = await read_json(request)
+        if set(command) != {"requestId", "version", "action", "value"}:
+            invalid()
+        if command["action"] == "listen":
+            deny()
+
+        def guard(db):
+            principal, row = raw_attempt(request, db, attempt, "write")
+            try:
+                authorize(db, principal, "summary", row["learner_id"], "evaluation", request.app.state.pilot.now_ms())
+            except ApiError as error:
+                # Optional evaluation consent is independent of permission to practise.
+                if error.status == 404:
+                    return False
+                raise
+            return True
+
+        return request.app.state.reading.submit(attempt, command, guard=guard)
+
+    @router.post("/{attempt}/share")
+    async def share(attempt: str, request: Request):
+        data = await read_json(request)
+        if set(data) != {"version"} or not is_integer(data["version"], 1):
+            invalid()
+        with request.app.state.pilot.transaction(write=True) as db:
+            raw_attempt(request, db, attempt, "share")
+            version = db.execute("SELECT COUNT(*) FROM events WHERE attempt=?", (attempt,)).fetchone()[0]
+            if data["version"] != version:
+                raise ApiError(409, "VERSION_CONFLICT", "Reading changed in another window.", version)
+            db.execute("UPDATE attempt_context SET shared_version=? WHERE attempt_id=?", (version, attempt))
+        request.app.state.reading.notify()
+        return {"attemptId": attempt, "sharedVersion": version}
+
+    @router.get("/{attempt}/report")
+    async def report(attempt: str, request: Request, after: int = -1):
+        pilot, store = request.app.state.pilot, request.app.state.reading
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + 15
+        while True:
+            changed = store.changed
+            with pilot.transaction() as db:
+                principal, row = raw_attempt(request, db, attempt, "report")
+                if "guardian" in principal.roles:
+                    version = row["shared_version"]
+                else:
+                    version = db.execute("SELECT COUNT(*) FROM events WHERE attempt=?", (attempt,)).fetchone()[0]
+                if version != after:
+                    events = db.execute("""SELECT * FROM events WHERE attempt=? AND seq<=? ORDER BY seq""",
+                                        (attempt, version)).fetchall()
+                    return store.render_report(events, LESSONS[row["pack"]])
+                remaining = deadline - loop.time()
+                if remaining <= 0:
+                    return {"version": version}
+            # No read transaction spans a wait. Revocations need no reading write to wake this poll.
+            try:
+                await asyncio.wait_for(changed.wait(), min(remaining, .25))
+            except TimeoutError:
+                pass
+
+    @router.get("/{attempt}/summary")
+    async def summary(attempt: str, request: Request):
+        pilot = request.app.state.pilot
+        with pilot.transaction() as db:
+            principal = principal_for(request, db)
+            now = pilot.now_ms()
+            row = db.execute("""SELECT learner_id FROM learning_facts
+                WHERE stream_id=? AND expires_ms>=? LIMIT 1""", (attempt, now)).fetchone()
+            if not row:
+                deny()
+            authorize(db, principal, "summary", row["learner_id"], "evaluation", now)
+            return attempt_summary(db, row["learner_id"], attempt, now)
+
+    return router
