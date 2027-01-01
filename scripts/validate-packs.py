@@ -33,7 +33,7 @@ def exposed_files(catalog, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--release", action="store_true", help="require 12 reviewed passages and all three forms")
+    parser.add_argument("--release", action="store_true", help="require 12 reviewed passages and baseline, five weekly forms and endline")
     parser.add_argument("--dist", type=Path, action="append", default=[], help="check a student bundle for private text")
     args = parser.parse_args()
     try:

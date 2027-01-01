@@ -220,5 +220,649 @@
         ]
       }
     ]
+  },
+  "map-cart.v1": {
+    "title": "A Place for the Map",
+    "sentences": [
+      {
+        "id": "map-cart-s1",
+        "paragraph": 1,
+        "text": "Kai pushed the library cart into the park."
+      },
+      {
+        "id": "map-cart-s2",
+        "paragraph": 1,
+        "text": "He stopped beside the stone fountain."
+      },
+      {
+        "id": "map-cart-s3",
+        "paragraph": 1,
+        "text": "A school group was coming to borrow books."
+      },
+      {
+        "id": "map-cart-s4",
+        "paragraph": 2,
+        "text": "The old park map was fragile."
+      },
+      {
+        "id": "map-cart-s5",
+        "paragraph": 2,
+        "text": "A tiny piece broke off when Kai lifted it."
+      },
+      {
+        "id": "map-cart-s6",
+        "paragraph": 2,
+        "text": "He put the map in a clear case."
+      },
+      {
+        "id": "map-cart-s7",
+        "paragraph": 3,
+        "text": "Soon a small boy came to the cart."
+      },
+      {
+        "id": "map-cart-s8",
+        "paragraph": 3,
+        "text": "He stood on his toes to see the map."
+      },
+      {
+        "id": "map-cart-s9",
+        "paragraph": 3,
+        "text": "Kai moved the case to the lowest shelf."
+      }
+    ],
+    "glosses": {},
+    "questions": [
+      {
+        "id": "map-cart-fact",
+        "skillId": "explicit-evidence",
+        "ask": {
+          "en": "Where did Kai stop the cart?",
+          "zh": "啟把書車停在哪裏？"
+        },
+        "rephrase": {
+          "en": "Which place did Kai choose for the cart?",
+          "zh": "啟選了哪個位置停放書車？"
+        },
+        "evidence": [
+          "map-cart-s2"
+        ],
+        "reasons": [
+          "he stopped by the fountain"
+        ],
+        "hints": [
+          {
+            "en": "Decide which detail to look for.",
+            "zh": "先找出問題所需的細節。"
+          },
+          {
+            "en": "Return to the opening paragraph.",
+            "zh": "再讀開首一段。"
+          },
+          {
+            "en": "Look for a place near the cart.",
+            "zh": "找一個在書車附近的地點。"
+          },
+          {
+            "en": "In another text, a ticket might tell you when a show starts. What detail would settle this question?",
+            "zh": "在另一篇文章中，門票可顯示開場時間。這題需要哪個細節？"
+          }
+        ]
+      },
+      {
+        "id": "map-cart-word",
+        "skillId": "context-meaning",
+        "ask": {
+          "en": "Which line helps you understand fragile?",
+          "zh": "哪一句幫助你理解 fragile 的意思？"
+        },
+        "rephrase": {
+          "en": "What happened when the map was handled?",
+          "zh": "有人拿起地圖時發生了甚麼事？"
+        },
+        "evidence": [
+          "map-cart-s5"
+        ],
+        "reasons": [
+          "a piece came off when it was lifted"
+        ],
+        "hints": [
+          {
+            "en": "Read beyond the unfamiliar word.",
+            "zh": "看看生詞前後的內容。"
+          },
+          {
+            "en": "Compare the descriptions in the middle paragraph.",
+            "zh": "比較中段的描述。"
+          },
+          {
+            "en": "Look for the result of touching the paper.",
+            "zh": "留意碰到紙張後的結果。"
+          },
+          {
+            "en": "A wet umbrella can be a clue to the meaning of drizzle. Which detail plays a similar role here?",
+            "zh": "在另一個例子，濕雨傘可以幫助理解 drizzle。這裏哪個細節有相同作用？"
+          }
+        ]
+      },
+      {
+        "id": "map-cart-infer",
+        "skillId": "inference",
+        "ask": {
+          "en": "Which action suggests Kai wanted to make viewing easier for the boy?",
+          "zh": "哪個動作顯示啟想讓男孩更容易看到地圖？"
+        },
+        "rephrase": {
+          "en": "How did Kai respond to the boy’s difficulty?",
+          "zh": "啟怎樣回應男孩遇到的困難？"
+        },
+        "evidence": [
+          "map-cart-s9"
+        ],
+        "reasons": [
+          "he put the case lower so the boy could see it"
+        ],
+        "hints": [
+          {
+            "en": "Find an action that suggests an idea.",
+            "zh": "找一個暗示想法的動作。"
+          },
+          {
+            "en": "Read the final paragraph slowly.",
+            "zh": "慢慢重讀末段。"
+          },
+          {
+            "en": "Consider who changed the display and why.",
+            "zh": "想想誰改動了展示方式及其原因。"
+          },
+          {
+            "en": "In a different story, a child packing extra water may expect a long walk. Which action supports your idea?",
+            "zh": "在另一個故事裏，小孩多帶飲用水，可能預料要走遠路。哪個動作支持你的想法？"
+          }
+        ]
+      }
+    ]
+  },
+  "rain-bench.v1": {
+    "title": "An Outdoor Concert",
+    "sentences": [
+      {
+        "id": "rain-bench-s1",
+        "paragraph": 1,
+        "text": "Jo helped prepare an outdoor concert."
+      },
+      {
+        "id": "rain-bench-s2",
+        "paragraph": 1,
+        "text": "The players arrived early with their instruments."
+      },
+      {
+        "id": "rain-bench-s3",
+        "paragraph": 1,
+        "text": "The concert was due to start at noon."
+      },
+      {
+        "id": "rain-bench-s4",
+        "paragraph": 2,
+        "text": "The wooden bench was damp."
+      },
+      {
+        "id": "rain-bench-s5",
+        "paragraph": 2,
+        "text": "Jo pressed a dry cloth against the seat."
+      },
+      {
+        "id": "rain-bench-s6",
+        "paragraph": 2,
+        "text": "Small wet marks appeared on the cloth."
+      },
+      {
+        "id": "rain-bench-s7",
+        "paragraph": 3,
+        "text": "Several dark clouds gathered above the stage."
+      },
+      {
+        "id": "rain-bench-s8",
+        "paragraph": 3,
+        "text": "Jo carried the paper music into the hall."
+      },
+      {
+        "id": "rain-bench-s9",
+        "paragraph": 3,
+        "text": "The players stayed outside to practise."
+      }
+    ],
+    "glosses": {},
+    "questions": [
+      {
+        "id": "rain-bench-fact",
+        "skillId": "explicit-evidence",
+        "ask": {
+          "en": "When was the music event expected to begin?",
+          "zh": "音樂會預計甚麼時候開始？"
+        },
+        "rephrase": {
+          "en": "Which sentence gives the concert time?",
+          "zh": "哪句列明音樂會開始的時間？"
+        },
+        "evidence": [
+          "rain-bench-s3"
+        ],
+        "reasons": [
+          "it was set to start at noon"
+        ],
+        "hints": [
+          {
+            "en": "Decide which detail to look for.",
+            "zh": "先找出問題所需的細節。"
+          },
+          {
+            "en": "Return to the opening paragraph.",
+            "zh": "再讀開首一段。"
+          },
+          {
+            "en": "Distinguish the start from the arrival of the players.",
+            "zh": "分清樂手抵達與活動開始的時間。"
+          },
+          {
+            "en": "In another text, a ticket might tell you when a show starts. What detail would settle this question?",
+            "zh": "在另一篇文章中，門票可顯示開場時間。這題需要哪個細節？"
+          }
+        ]
+      },
+      {
+        "id": "rain-bench-word",
+        "skillId": "context-meaning",
+        "ask": {
+          "en": "Which sentence gives the strongest clue to the meaning of damp?",
+          "zh": "哪句最能幫助理解 damp 的意思？"
+        },
+        "rephrase": {
+          "en": "What did the cloth show about the seat?",
+          "zh": "布顯示了座位有甚麼情況？"
+        },
+        "evidence": [
+          "rain-bench-s6"
+        ],
+        "reasons": [
+          "the wet spots show the seat was slightly wet"
+        ],
+        "hints": [
+          {
+            "en": "Read beyond the unfamiliar word.",
+            "zh": "看看生詞前後的內容。"
+          },
+          {
+            "en": "Compare the descriptions in the middle paragraph.",
+            "zh": "比較中段的描述。"
+          },
+          {
+            "en": "What changed after the cloth touched the seat?",
+            "zh": "布碰到座位後有甚麼變化？"
+          },
+          {
+            "en": "A wet umbrella can be a clue to the meaning of drizzle. Which detail plays a similar role here?",
+            "zh": "在另一個例子，濕雨傘可以幫助理解 drizzle。這裏哪個細節有相同作用？"
+          }
+        ]
+      },
+      {
+        "id": "rain-bench-infer",
+        "skillId": "inference",
+        "ask": {
+          "en": "What suggests Jo was protecting the music from possible rain?",
+          "zh": "哪句暗示祖擔心下雨，想保護樂譜？"
+        },
+        "rephrase": {
+          "en": "Which action shows that Jo expected the weather to change?",
+          "zh": "哪個動作顯示祖預料天氣有變？"
+        },
+        "evidence": [
+          "rain-bench-s8"
+        ],
+        "reasons": [
+          "she moved the paper indoors before it could get wet"
+        ],
+        "hints": [
+          {
+            "en": "Find an action that suggests an idea.",
+            "zh": "找一個暗示想法的動作。"
+          },
+          {
+            "en": "Read the final paragraph slowly.",
+            "zh": "慢慢重讀末段。"
+          },
+          {
+            "en": "Distinguish a sign of weather from a response to it.",
+            "zh": "分清天氣的跡象和人對天氣的反應。"
+          },
+          {
+            "en": "In a different story, a child packing extra water may expect a long walk. Which action supports your idea?",
+            "zh": "在另一個故事裏，小孩多帶飲用水，可能預料要走遠路。哪個動作支持你的想法？"
+          }
+        ]
+      }
+    ]
+  },
+  "garden-pots.v1": {
+    "title": "Pots at the Gate",
+    "sentences": [
+      {
+        "id": "garden-pots-s1",
+        "paragraph": 1,
+        "text": "Six families joined the garden club on Sunday."
+      },
+      {
+        "id": "garden-pots-s2",
+        "paragraph": 1,
+        "text": "Lin greeted them at the school gate."
+      },
+      {
+        "id": "garden-pots-s3",
+        "paragraph": 1,
+        "text": "Each family brought an empty plant pot."
+      },
+      {
+        "id": "garden-pots-s4",
+        "paragraph": 2,
+        "text": "The garden path was uneven."
+      },
+      {
+        "id": "garden-pots-s5",
+        "paragraph": 2,
+        "text": "Some stones were much higher than others."
+      },
+      {
+        "id": "garden-pots-s6",
+        "paragraph": 2,
+        "text": "Lin asked everyone to walk slowly."
+      },
+      {
+        "id": "garden-pots-s7",
+        "paragraph": 3,
+        "text": "An older visitor stopped at the steps."
+      },
+      {
+        "id": "garden-pots-s8",
+        "paragraph": 3,
+        "text": "He looked at the heavy pot in his hands."
+      },
+      {
+        "id": "garden-pots-s9",
+        "paragraph": 3,
+        "text": "Lin brought him a small wooden trolley."
+      }
+    ],
+    "glosses": {},
+    "questions": [
+      {
+        "id": "garden-pots-fact",
+        "skillId": "explicit-evidence",
+        "ask": {
+          "en": "How many families came to the garden club?",
+          "zh": "有多少個家庭參加園藝會？"
+        },
+        "rephrase": {
+          "en": "Find the number of families at the event.",
+          "zh": "找出參加活動的家庭數目。"
+        },
+        "evidence": [
+          "garden-pots-s1"
+        ],
+        "reasons": [
+          "six families came"
+        ],
+        "hints": [
+          {
+            "en": "Decide which detail to look for.",
+            "zh": "先找出問題所需的細節。"
+          },
+          {
+            "en": "Return to the opening paragraph.",
+            "zh": "再讀開首一段。"
+          },
+          {
+            "en": "Check which group the number describes.",
+            "zh": "看看數字所指的是哪一組人。"
+          },
+          {
+            "en": "In another text, a ticket might tell you when a show starts. What detail would settle this question?",
+            "zh": "在另一篇文章中，門票可顯示開場時間。這題需要哪個細節？"
+          }
+        ]
+      },
+      {
+        "id": "garden-pots-word",
+        "skillId": "context-meaning",
+        "ask": {
+          "en": "Which detail explains the word uneven?",
+          "zh": "哪個細節解釋了 uneven 的意思？"
+        },
+        "rephrase": {
+          "en": "Which line describes the surface of the path?",
+          "zh": "哪句描述了小徑的表面？"
+        },
+        "evidence": [
+          "garden-pots-s5"
+        ],
+        "reasons": [
+          "the stones were at different heights"
+        ],
+        "hints": [
+          {
+            "en": "Read beyond the unfamiliar word.",
+            "zh": "看看生詞前後的內容。"
+          },
+          {
+            "en": "Compare the descriptions in the middle paragraph.",
+            "zh": "比較中段的描述。"
+          },
+          {
+            "en": "Compare parts of the path.",
+            "zh": "比較小徑不同部分。"
+          },
+          {
+            "en": "A wet umbrella can be a clue to the meaning of drizzle. Which detail plays a similar role here?",
+            "zh": "在另一個例子，濕雨傘可以幫助理解 drizzle。這裏哪個細節有相同作用？"
+          }
+        ]
+      },
+      {
+        "id": "garden-pots-infer",
+        "skillId": "inference",
+        "ask": {
+          "en": "What suggests Lin noticed the visitor needed help carrying something?",
+          "zh": "哪句暗示琳察覺訪客搬運物品時需要幫助？"
+        },
+        "rephrase": {
+          "en": "How did Lin respond to the visitor at the steps?",
+          "zh": "琳如何回應階梯前的訪客？"
+        },
+        "evidence": [
+          "garden-pots-s9"
+        ],
+        "reasons": [
+          "she brought a trolley to move the pot"
+        ],
+        "hints": [
+          {
+            "en": "Find an action that suggests an idea.",
+            "zh": "找一個暗示想法的動作。"
+          },
+          {
+            "en": "Read the final paragraph slowly.",
+            "zh": "慢慢重讀末段。"
+          },
+          {
+            "en": "Find a practical response to a difficulty.",
+            "zh": "找出應付困難的實際行動。"
+          },
+          {
+            "en": "In a different story, a child packing extra water may expect a long walk. Which action supports your idea?",
+            "zh": "在另一個故事裏，小孩多帶飲用水，可能預料要走遠路。哪個動作支持你的想法？"
+          }
+        ]
+      }
+    ]
+  },
+  "bakery-window.v1": {
+    "title": "The Window Display",
+    "sentences": [
+      {
+        "id": "bakery-window-s1",
+        "paragraph": 1,
+        "text": "Mia worked at a bakery near the station."
+      },
+      {
+        "id": "bakery-window-s2",
+        "paragraph": 1,
+        "text": "She arranged eight rolls in the window."
+      },
+      {
+        "id": "bakery-window-s3",
+        "paragraph": 1,
+        "text": "A blue sign showed the price of each roll."
+      },
+      {
+        "id": "bakery-window-s4",
+        "paragraph": 2,
+        "text": "The writing on the sign was faint."
+      },
+      {
+        "id": "bakery-window-s5",
+        "paragraph": 2,
+        "text": "Mia could hardly see the letters from the door."
+      },
+      {
+        "id": "bakery-window-s6",
+        "paragraph": 2,
+        "text": "She fetched a thick black pen."
+      },
+      {
+        "id": "bakery-window-s7",
+        "paragraph": 3,
+        "text": "A customer outside pointed to a bag of nuts."
+      },
+      {
+        "id": "bakery-window-s8",
+        "paragraph": 3,
+        "text": "Mia put a small nut symbol beside the price."
+      },
+      {
+        "id": "bakery-window-s9",
+        "paragraph": 3,
+        "text": "The customer nodded and went inside."
+      }
+    ],
+    "glosses": {},
+    "questions": [
+      {
+        "id": "bakery-window-fact",
+        "skillId": "explicit-evidence",
+        "ask": {
+          "en": "Which sentence tells you the number of rolls on display?",
+          "zh": "哪句說明了櫥窗裏有多少個麵包？"
+        },
+        "rephrase": {
+          "en": "How many rolls were placed in the window?",
+          "zh": "櫥窗裏放了多少個麵包？"
+        },
+        "evidence": [
+          "bakery-window-s2"
+        ],
+        "reasons": [
+          "she displayed eight rolls"
+        ],
+        "hints": [
+          {
+            "en": "Decide which detail to look for.",
+            "zh": "先找出問題所需的細節。"
+          },
+          {
+            "en": "Return to the opening paragraph.",
+            "zh": "再讀開首一段。"
+          },
+          {
+            "en": "Look for a quantity rather than a cost.",
+            "zh": "留意數量和價錢的分別。"
+          },
+          {
+            "en": "In another text, a ticket might tell you when a show starts. What detail would settle this question?",
+            "zh": "在另一篇文章中，門票可顯示開場時間。這題需要哪個細節？"
+          }
+        ]
+      },
+      {
+        "id": "bakery-window-word",
+        "skillId": "context-meaning",
+        "ask": {
+          "en": "What helps you work out the meaning of faint in this passage?",
+          "zh": "哪個細節幫助你推斷文中 faint 的意思？"
+        },
+        "rephrase": {
+          "en": "What was it like to read the sign from a distance?",
+          "zh": "從遠處閱讀告示有甚麼困難？"
+        },
+        "evidence": [
+          "bakery-window-s5"
+        ],
+        "reasons": [
+          "the letters were hard to see"
+        ],
+        "hints": [
+          {
+            "en": "Read beyond the unfamiliar word.",
+            "zh": "看看生詞前後的內容。"
+          },
+          {
+            "en": "Compare the descriptions in the middle paragraph.",
+            "zh": "比較中段的描述。"
+          },
+          {
+            "en": "Look for an observation about the letters.",
+            "zh": "找出觀察字跡的結果。"
+          },
+          {
+            "en": "A wet umbrella can be a clue to the meaning of drizzle. Which detail plays a similar role here?",
+            "zh": "在另一個例子，濕雨傘可以幫助理解 drizzle。這裏哪個細節有相同作用？"
+          }
+        ]
+      },
+      {
+        "id": "bakery-window-infer",
+        "skillId": "inference",
+        "ask": {
+          "en": "What suggests Mia wanted to give shoppers information about ingredients?",
+          "zh": "哪句暗示美雅想向顧客提供食材資料？"
+        },
+        "rephrase": {
+          "en": "Which change helped explain what was in the food?",
+          "zh": "哪個改動有助說明食品的成分？"
+        },
+        "evidence": [
+          "bakery-window-s8"
+        ],
+        "reasons": [
+          "she added a symbol about nuts"
+        ],
+        "hints": [
+          {
+            "en": "Find an action that suggests an idea.",
+            "zh": "找一個暗示想法的動作。"
+          },
+          {
+            "en": "Read the final paragraph slowly.",
+            "zh": "慢慢重讀末段。"
+          },
+          {
+            "en": "Look for a change that communicates something new.",
+            "zh": "留意能夠傳達新資料的改動。"
+          },
+          {
+            "en": "In a different story, a child packing extra water may expect a long walk. Which action supports your idea?",
+            "zh": "在另一個故事裏，小孩多帶飲用水，可能預料要走遠路。哪個動作支持你的想法？"
+          }
+        ]
+      }
+    ]
   }
 }

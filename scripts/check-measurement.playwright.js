@@ -50,6 +50,18 @@ export default async function measurement({ signIn, button, assert, api }) {
   await learner.getByLabel('Review note').fill('Ask for a link to the selected sentence.')
   await button(learner, 'Save review').click()
   await learner.getByText('Pending · 0', { exact: true }).waitFor()
+  for (let week = 1; week <= 5; week++) {
+    await learner.locator('select[name="wave"]').selectOption(week === 1 ? 'weekly' : 'weekly-' + week)
+    await button(learner, 'Assign assessment').press('Enter')
+    await learner.getByText('Week ' + week + ' · Independent', { exact: true }).waitFor()
+  }
+  await s.reload()
+  await s.getByText('Independent assessments', { exact: true }).click()
+  await button(panel, 'Open assessment').nth(4).waitFor()
+  assert(await button(panel, 'Open assessment').count() === 5, 'Five distinct weekly forms required')
+  await button(s, '繁體中文').click()
+  await panel.getByText('第 5 週 · 獨立組', { exact: true }).waitFor()
+  assert(await s.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Weekly forms overflow')
   const g = await signIn('guardian-a')
   assert(!await g.locator('.assessment').count(), 'Family assessment access')
   assert((await api(g, '/api/pilot/measurements')).body.forms.length === 0, 'Family read assessment')

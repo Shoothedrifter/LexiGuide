@@ -102,7 +102,8 @@ def cleanup_rights(pilot):
                    (now - pilot.settings.retention_days * DAY_MS, now))
 
 
-def _export(db, actor, learner, now, retention_days):
+def _export(db, actor, learner, now, pilot):
+    retention_days = pilot.settings.retention_days
     from .consents import has_consent
 
     personal = actor.user_id == learner
@@ -137,10 +138,14 @@ def _export(db, actor, learner, now, retention_days):
             result["summary"] = learner_summary(db, learner, now, hk_day(now), hk_day(now))
             result["plan"] = export_plan(db, learner, now, retention_days)
             result["activities"] = export_activities(db, learner, now, retention_days)
-            result["checkResponses"] = [dict(r) for r in db.execute("""SELECT f.wave, f.cohort, e.seq,
-                e.item, e.action, e.value FROM probe_events e JOIN probe_forms f ON f.id=e.stream
-                WHERE f.learner_id=? AND f.expires_ms>=? AND f.updated_ms>=?
-                ORDER BY f.assigned_ms,e.seq""", (learner, now, now-retention_days*DAY_MS))]
+            from .measurement import visible_forms
+            forms = [form for form in visible_forms(db, pilot, actor, now) if form["learnerId"] == learner]
+            result["measurementSummaries"] = {f["wave"]: f["summary"] for f in forms if f["finished"]}
+            result["checkResponses"] = [
+                dict(row) for form in forms for row in db.execute("""SELECT f.wave,f.cohort,e.seq,e.item,e.action,e.value
+                    FROM probe_events e JOIN probe_forms f ON f.id=e.stream
+                    WHERE f.id=? AND f.learner_id=? AND f.expires_ms>=? AND f.updated_ms>=?
+                    ORDER BY e.seq""", (form["id"], learner, now, now-retention_days*DAY_MS))]
         result["support"] = [dict(r) for r in db.execute("""SELECT skill,level,streak,decision,updated_ms
             FROM skill_progress WHERE learner_id=? AND updated_ms>=?""", (learner, now-retention_days*DAY_MS))]
     return result
@@ -218,7 +223,7 @@ def data_rights_router():
                 _invalid()
             authorize(db, actor, "export", row["learner_id"], "reading", now)
             reauthenticate(db, actor, data["code"], now)
-            result = _export(db, actor, row["learner_id"], now, pilot.settings.retention_days)
+            result = _export(db, actor, row["learner_id"], now, pilot)
             return JSONResponse(result, headers={"Cache-Control": "no-store",
                 "Content-Disposition": 'attachment; filename="lexiguide-data.json"'})
 

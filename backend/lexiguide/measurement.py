@@ -189,6 +189,33 @@ def _record(db, form, lesson, state, data, now):
          int(not state["transferred"]) if first else None, transfer, max(0, now-form["updated_ms"]), now, form["expires_ms"], outcome))
 
 
+def visible_forms(db, pilot, actor, now):
+    """The same authorization, exposure and scoring rules apply to the UI and export."""
+    result = []
+    for form in db.execute("SELECT * FROM probe_forms WHERE expires_ms>=? ORDER BY assigned_ms", (now,)):
+        try:
+            _access(db, actor, form["learner_id"], now)
+        except ApiError as exc:
+            if exc.status == 404:
+                continue
+            raise
+        allocations = _allocations(db, form, now)
+        if not any(a["status"] != "withdrawn" for a in allocations):
+            continue
+        pack = pack_catalog.CATALOG.packs.get(form["pack_version"])
+        if (pack and pack.review_status == "draft" or form["cohort"] == "listen") and not _synthetic(
+                pilot, db, form["learner_id"]):
+            continue
+        closed = db.execute("""SELECT count(*) FROM learning_facts WHERE stream_id=?
+            AND expires_ms>=? AND kind IN ('next','skip-check')""", (form["id"], now)).fetchone()[0]
+        finished = bool(pack) and closed == len(pack.questions)
+        result.append(dict(finished=finished, id=form["id"], learnerId=form["learner_id"], wave=form["wave"],
+            cohort=form["cohort"], summary=_summary(db, form, allocations, now)
+            if finished or "teacher" in actor.roles else None,
+            available=_available_pack(db, pilot, form, allocations, now) is not None))
+    return result
+
+
 def measurement_router():
     from .app import read_json
     router = APIRouter(prefix="/api/pilot/measurements")
@@ -198,28 +225,7 @@ def measurement_router():
         pilot = request.app.state.pilot
         with pilot.transaction() as db:
             actor, now = principal_for(request, db), pilot.now_ms()
-            result = []
-            for form in db.execute("SELECT * FROM probe_forms WHERE expires_ms>=? ORDER BY assigned_ms", (now,)):
-                try:
-                    _access(db, actor, form["learner_id"], now)
-                except ApiError as exc:
-                    if exc.status == 404:
-                        continue
-                    raise
-                allocations = _allocations(db, form, now)
-                if not any(a["status"] != "withdrawn" for a in allocations):
-                    continue
-                pack = pack_catalog.CATALOG.packs.get(form["pack_version"])
-                if (pack and pack.review_status == "draft" or form["cohort"] == "listen") and not _synthetic(
-                        pilot, db, form["learner_id"]):
-                    continue
-                closed = db.execute("""SELECT count(*) FROM learning_facts WHERE stream_id=?
-                    AND expires_ms>=? AND kind IN ('next','skip-check')""", (form["id"], now)).fetchone()[0]
-                finished = bool(pack) and closed == len(pack.questions)
-                result.append(dict(finished=finished, id=form["id"], learnerId=form["learner_id"], wave=form["wave"],
-                    cohort=form["cohort"], summary=_summary(db, form, allocations, now)
-                    if finished or "teacher" in actor.roles else None,
-                    available=_available_pack(db, pilot, form, allocations, now) is not None))
+            result = visible_forms(db, pilot, actor, now)
         return {"forms": result}
 
     @router.post("")
@@ -227,7 +233,7 @@ def measurement_router():
         pilot, data = request.app.state.pilot, await read_json(request)
         learner, wave = data.get("learnerId"), data.get("wave")
         if (set(data) - {"learnerId", "wave", "listen"} or not isinstance(learner, str)
-                or wave not in ("baseline", "weekly", "endline") or not isinstance(data.get("listen", False), bool)):
+                or wave not in pack_catalog.PROBES or not isinstance(data.get("listen", False), bool)):
             invalid()
         with pilot.transaction(write=True) as db:
             actor, now = principal_for(request, db), pilot.now_ms()
@@ -238,6 +244,11 @@ def measurement_router():
             if data.get("listen") and not synthetic:
                 deny()  # No live accommodation authority has been provisioned.
             cohort = "listen" if data.get("listen") else "main"
+            # Pair only within the same approved accommodation group, including weekly forms.
+            if db.execute("""SELECT 1 FROM probe_forms f JOIN measurement_allocations a ON a.stream_id=f.id
+                    WHERE f.learner_id=? AND f.cohort!=? AND f.expires_ms>=? AND a.expires_ms>=?
+                    AND a.status='assigned'""", (learner, cohort, now, now)).fetchone():
+                raise ApiError(409, "COHORT_LOCKED", "Use the same assessment group for this cycle.")
             prior = db.execute("SELECT * FROM probe_forms WHERE learner_id=? AND wave=?", (learner, wave)).fetchone()
             if prior:
                 allocations = _allocations(db, prior, now)
@@ -388,7 +399,7 @@ def cleanup_probes(db, now, days):
 
 def restore_probes(db, now):
     # Keep the current exposure/first picks. A snapshot may predate an assignment or its first answer.
-    db.execute("DELETE FROM main.learning_facts WHERE purpose IN ('baseline','weekly','endline') AND stream_id IN (SELECT id FROM main.probe_forms)")
+    db.execute("DELETE FROM main.learning_facts WHERE stream_id IN (SELECT id FROM main.probe_forms)")
     db.execute("DELETE FROM main.measurement_allocations WHERE stream_id IN (SELECT id FROM main.probe_forms)")
     db.execute("DELETE FROM main.probe_forms")
     db.execute("""INSERT INTO main.probe_forms SELECT f.* FROM live.probe_forms f JOIN main.users u

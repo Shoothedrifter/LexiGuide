@@ -18,7 +18,7 @@ from .identity import principal_for
 
 ROOT = Path(__file__).parent / "content"
 SKILLS = ("explicit-evidence", "context-meaning", "inference")
-PROBES = ("baseline", "weekly", "endline")
+PROBES = ("baseline", "weekly", "weekly-2", "weekly-3", "weekly-4", "weekly-5", "endline")
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Id = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]*$")]
 
@@ -61,7 +61,7 @@ class Entry(Record):
     topic: Text
     genre: Text
     wordCount: int = Field(gt=0)
-    purpose: Literal["practice", "baseline", "weekly", "endline"]
+    purpose: Literal["practice", "baseline", "weekly", "weekly-2", "weekly-3", "weekly-4", "weekly-5", "endline"]
     pool: Literal["practice", "probe", "legacy-check"]
     reviewStatus: Literal["draft", "approved", "withdrawn", "legacy"]
     rightsSource: Text

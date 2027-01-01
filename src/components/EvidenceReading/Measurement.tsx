@@ -3,7 +3,7 @@ import { apiRequest, ReadingError, type Copy, type Lang, type Sentence } from '.
 import './measurement.css'
 
 type Props = { learner: string; lang: Lang }
-type Wave = 'baseline' | 'weekly' | 'endline'
+type Wave = 'baseline' | 'weekly' | 'weekly-2' | 'weekly-3' | 'weekly-4' | 'weekly-5' | 'endline'
 type Summary = Record<'num' | 'den' | 'missing' | 'beforePick' | 'afterPick' | 'offers' | 'hints' | 'translations' | 'listens' | 'technicalLoss' | 'withdrawn', number>
 type Form = { id: string; learnerId: string; wave: Wave; cohort: 'main' | 'listen'; finished: boolean; available: boolean; summary: Summary | null }
 type Check = { id: string; version: number; total: number; index: number; finished: boolean; title: string;
@@ -26,7 +26,11 @@ function Results({ score, lang }: { score: Summary; lang: Lang }) {
 
 export function Assessments({ learner, teacher, lang }: Props & { teacher: boolean }) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
-  const waves = { baseline: t('Baseline','基線測量'), weekly: t('Weekly','每週測量'), endline: t('Endline','終測') }
+  const waves: Record<Wave, string> = {
+    baseline: t('Baseline','基線測量'), weekly: t('Week 1','第 1 週'), 'weekly-2': t('Week 2','第 2 週'),
+    'weekly-3': t('Week 3','第 3 週'), 'weekly-4': t('Week 4','第 4 週'), 'weekly-5': t('Week 5','第 5 週'),
+    endline: t('Endline','終測'),
+  }
   const [forms, setForms] = useState<Form[]>([])
   const [check, setCheck] = useState<Check>()
   const [choice, setChoice] = useState('')
