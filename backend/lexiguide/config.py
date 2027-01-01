@@ -26,6 +26,13 @@ class Settings:
     pilot_summary_days: int = 49
     pilot_review_days: int = 7
     pilot_backup_days: int = 7
+    pilot_origin: str | None = None
+    pilot_identity_source: str | None = None
+    pilot_session_minutes: int = 60
+    pilot_invite_minutes: int = 15
+    pilot_material_mode: str = "off"
+    pilot_approval_ref: str | None = field(default=None, repr=False)
+    pilot_photo_digests: tuple[str, ...] = field(default=(), repr=False)
     port: int = 3001
     host: str = "0.0.0.0"
     upstream: str = "https://api.siliconflow.cn"
@@ -136,15 +143,44 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     data = Path(value("DATA_DIR", "data")).resolve()
     if demo:
         data = data / "wade-demo"
-    origin = "http://localhost:5273" if mode == "development" and not demo else None
-    if not demo and source.get("MATERIAL_ORIGIN") is not None:
+    identity = source.get("PILOT_IDENTITY_SOURCE")
+    pilot_origin = None
+    photo_mode, reference, digests = "off", None, ()
+    if pilot:
+        if demo or identity != "school-roster" or not value("DATA_DIR", "").strip():
+            raise ValueError("试点须独立 DATA_DIR 和 PILOT_IDENTITY_SOURCE=school-roster，不能混用演示模式")
+        pilot_origin = normalize_material_origin(value("PILOT_ORIGIN", ""))
+        if not pilot_origin.startswith("https://"):
+            raise ValueError("PILOT_ORIGIN 必须是 HTTPS 来源")
+        if data == Path("data").resolve() or any(data.is_relative_to(p.resolve()) for p in [Path("public"), Path("dist"), *([static] if static else [])]):
+            raise ValueError("试点须使用独立的非公开 DATA_DIR")
+        reference = value("PILOT_APPROVAL_REF", "").strip() or None
+        requested = value("PILOT_MATERIAL_MODE", "off")
+        if requested not in ("off", "synthetic", "approved-photo"):
+            raise ValueError("PILOT_MATERIAL_MODE 无效")
+        if reference and requested != "off":
+            if requested == "approved-photo":
+                digests = tuple(v.strip().lower() for v in value("PILOT_PHOTO_DIGESTS", "").split(",") if v.strip())
+                if any(not re.fullmatch(r"[0-9a-f]{64}", d) for d in digests):
+                    raise ValueError("PILOT_PHOTO_DIGESTS 无效")
+            if requested == "synthetic" or digests:
+                photo_mode = requested
+    elif (data / "pilot.sqlite3").exists() or (static and (static / "pilot.json").is_file()):
+        raise ValueError("禁止使用演示服务打开试点目录或构建")
+    restricted = demo or pilot
+    origin = "http://localhost:5273" if mode == "development" and not restricted else None
+    if not restricted and source.get("MATERIAL_ORIGIN") is not None:
         origin = normalize_material_origin(source["MATERIAL_ORIGIN"])
     return Settings(
+        pilot_origin=pilot_origin, pilot_identity_source=identity if pilot else None,
+        pilot_session_minutes=integer("PILOT_SESSION_MINUTES", 60, 1, 480),
+        pilot_invite_minutes=integer("PILOT_INVITE_MINUTES", 15, 1, 60),
+        pilot_material_mode=photo_mode, pilot_approval_ref=reference, pilot_photo_digests=digests,
         profile=profile, pilot_summary_days=summary_days, pilot_review_days=review_days,
         pilot_backup_days=integer("PILOT_BACKUP_DAYS", 7, 1, 365),
         mode=mode, port=integer("PORT", 3001, 0, 65535), host=value("HOST", "0.0.0.0"),
-        upstream=upstream, api_key=None if demo else value("SILICONFLOW_API_KEY", "").strip() or None,
-        tts_api_key=None if demo else value("SILICONFLOW_TTS_API_KEY", "").strip() or None,
+        upstream=upstream, api_key=None if restricted else value("SILICONFLOW_API_KEY", "").strip() or None,
+        tts_api_key=None if restricted else value("SILICONFLOW_TTS_API_KEY", "").strip() or None,
         static_dir=str(static) if static else None,
         data_dir=str(data),
         skills_dir=str(Path(value("SKILLS_DIR", "skills")).resolve()),
@@ -158,7 +194,7 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
         trust_proxy=source.get("TRUST_PROXY") == "1", turn_timeout_ms=integer("TURN_TIMEOUT_MS", 30000, 2001, 40000),
         material_origin=origin, material_max_bytes=integer("MATERIAL_MAX_BYTES", 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
         material_retention_days=integer("MATERIAL_RETENTION_DAYS", 7, 1, 30),
-        allow_material_model=not demo and source.get("MATERIAL_MODEL_ENABLED") == "1",
-        allow_material_layout_model=not demo and source.get("MATERIAL_LAYOUT_MODEL_ENABLED") == "1",
+        allow_material_model=not restricted and source.get("MATERIAL_MODEL_ENABLED") == "1",
+        allow_material_layout_model=not restricted and source.get("MATERIAL_LAYOUT_MODEL_ENABLED") == "1",
         tesseract_path=value("TESSERACT_PATH", "").strip() or "tesseract",
     )

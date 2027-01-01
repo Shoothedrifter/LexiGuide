@@ -10,6 +10,7 @@ export function getDevSettings(env = process.env, root = process.cwd()) {
   let file = {}
   try { file = parseEnv(readFileSync(join(root, '.env'), 'utf8')) }
   catch (error) { if (error.code !== 'ENOENT') throw new Error('无法读取开发环境配置 .env') }
+  if ((env.APP_PROFILE ?? file.APP_PROFILE) === 'pilot') throw new Error('试点须用独立 HTTPS 域名及 build:pilot 产物')
   const value = env.PORT ?? file.PORT ?? '3001'
   const port = Number(value)
   if (value === '' || !Number.isInteger(port) || port < 0 || port > 65535) throw new Error('PORT 必须是 0–65535 之间的整数')

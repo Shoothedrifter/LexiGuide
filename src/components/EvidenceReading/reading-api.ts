@@ -167,7 +167,11 @@ export class ReadingError extends Error {
   constructor(public status: number, message: string) { super(message) }
 }
 export async function request<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await fetch('/api/evidence-reading/' + path, {
+  return apiRequest<T>('/api/evidence-reading/' + path, body, signal)
+}
+
+export async function apiRequest<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+  const response = await fetch(path, {
     method: body === undefined ? 'GET' : 'POST', headers: clientHeaders(body !== undefined),
     body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal,
   })
