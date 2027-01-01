@@ -8,6 +8,7 @@ import { LocaleContext, useLocale, useStoredLocale } from './lib/locale'
 import { useApp, type ChatMessage } from './hooks/useApp'
 import { useTTS } from './hooks/useTTS'
 import { useSTT } from './hooks/useSTT'
+import { applyTextStyle } from './lib/text-style'
 import { loadSettings, saveSettings, type Settings } from './lib/store'
 import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
@@ -64,8 +65,7 @@ export default function App() {
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   useEffect(() => {
     document.body.dataset.bg = settings.bgColor
-    document.body.dataset.readingLayout = settings.readingLayout ?? 'standard'
-    document.documentElement.style.setProperty('--font-scale', String(settings.fontSize / 18))
+    applyTextStyle(settings)
   }, [settings])
   const changeSettings = useCallback((next: Settings) => { setSettings(next); saveSettings(next) }, [])
   return <LocaleContext.Provider value={locale}>

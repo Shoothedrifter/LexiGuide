@@ -22,7 +22,7 @@ export function ReferenceMaterial({ item }: { item: LibraryItem }) {
 }
 
 export function ClassLibrary({ kind, items, base, id, act }: Props) {
-  const { t, errorMessage } = useClassroomCopy()
+  const { t, copy, errorMessage } = useClassroomCopy()
   const library = base + '/' + kind
   const item = items.find(i => i.id === id)
   const key = library + '.draft'
@@ -39,7 +39,9 @@ export function ClassLibrary({ kind, items, base, id, act }: Props) {
       <PageLink href={base + '/assign/' + kind + '/' + item.id}>{rubric ? t('Set work with this rubric', '使用此評分準則布置作業')
         : t('Set work with this material', '附上此參考材料布置作業')}</PageLink>
       <button onClick={() => { update({ title: item.title + t(' (copy)', '（副本）'), text: item.text }); navigate(library) }}>{t('Copy and edit', '複製並編輯')}</button></> :
-      <><h2>{label}</h2>{items.map(i => <p key={i.id}><PageLink href={library + '/' + i.id}>{i.title}</PageLink></p>)}
+      <><h2>{label}</h2>
+        {!items.length && <p>{copy(rubric ? 'emptyRubrics' : 'emptyMaterials')}</p>}
+        {items.map(i => <p key={i.id}><PageLink href={library + '/' + i.id}>{i.title}</PageLink></p>)}
         <form className="classroom-form" onSubmit={async e => {
           e.preventDefault()
           if (busy) return

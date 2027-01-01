@@ -6,6 +6,7 @@ import './components/EvidenceReading/evidence.css'
 import { LocaleContext } from './lib/locale'
 import { BrandLogo } from './components/Brand/BrandLogo'
 import { SignIn, type Principal } from './components/Student/SignIn'
+import { DeviceSettings } from './components/Settings/DeviceSettings'
 import { PilotWorkspace } from './components/Student/PilotWorkspace'
 import { apiRequest, ReadingError, type Lang } from './components/EvidenceReading/reading-api'
 import './components/Student/pilot.css'
@@ -64,6 +65,7 @@ function Portal() {
     <div className="student-home lesson-shell pilot-site">
       <header className="pilot-bar">
         <BrandLogo compactOnMobile />
+        <DeviceSettings />
         <button onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} lang={lang === 'en' ? 'zh-Hant' : 'en'}>
           {t('繁體中文', 'English')}</button>
         {user && <button onClick={logout}>{t('Sign out', '登出')}</button>}

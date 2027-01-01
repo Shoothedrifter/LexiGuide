@@ -68,7 +68,13 @@ function speechLocale(tag: string): { tag: string; language: string } | undefine
   }
 }
 
-function chooseLocalVoice(voices: SpeechSynthesisVoice[], lang: string, preference: VoiceName) {
+// Chinese UI help is Cantonese. Never let the browser select an unlisted default voice.
+export function resolveHelpAudio(lang: string, voices: readonly SpeechSynthesisVoice[], preference?: VoiceName) {
+  const requestedTag = lang === 'zh' ? 'zh-HK' : lang
+  return chooseLocalVoice(voices, requestedTag, preference) ?? null
+}
+
+function chooseLocalVoice(voices: readonly SpeechSynthesisVoice[], lang: string, preference?: VoiceName) {
   const requested = speechLocale(lang)
   if (!requested?.language || requested.language === 'und') return undefined
 
@@ -205,7 +211,7 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     const voices = synth?.getVoices() ?? []
     let voice: SpeechSynthesisVoice | undefined
     if (channel === 'local') {
-      voice = chooseLocalVoice(voices, active.request.lang ?? 'en-US', active.state.voice)
+      voice = resolveHelpAudio(active.request.lang ?? 'en-US', voices, active.state.voice) ?? undefined
     } else {
       // Preserve the existing Google English fallback for lesson and tutor speech.
       voice = voices.find(candidate => candidate.name.toLowerCase().includes('google') && candidate.lang === 'en-US')

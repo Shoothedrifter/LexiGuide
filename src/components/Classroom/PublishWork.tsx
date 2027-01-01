@@ -22,7 +22,7 @@ interface Draft {
 }
 interface Props { checkPreview?: CheckPreview; source?: LibraryItem; collection?: string; token: string; roster: Record<string, string>; onPublish: (data: object) => Promise<void> }
 export function PublishWork({ checkPreview, token, roster, source, collection, onPublish }: Props) {
-  const { t, activityName, errorMessage } = useClassroomCopy()
+  const { t, activityName, errorMessage, copy } = useClassroomCopy()
   const [kind, setKind] = useState<Kind>('writing')
   const key = (k: Kind) => 'lexiguide.demo.publish.' + token + '.' + k + '.' + (source?.id ?? '')
   function load(k: Kind): Draft {
@@ -58,6 +58,10 @@ export function PublishWork({ checkPreview, token, roster, source, collection, o
   return <form className="portal-card classroom-form" onSubmit={async e => {
     e.preventDefault()
     if (busy || missingPack) return
+    if (![form.title, form.prompt, form.rubric].every(value => value.trim())) {
+      setError('empty-fields')
+      return
+    }
     if (needsPack && new FormData(e.currentTarget).get('pack') !== preview?.pack) {
       setError('Choose an available reading for this activity.')
       return
@@ -105,7 +109,7 @@ export function PublishWork({ checkPreview, token, roster, source, collection, o
     <label>{t('Assign to', '指派給')} <select value={form.pupil} onChange={e => update('pupil', e.target.value)}><option value="all">{t('Whole class', '全班')}</option>
       {Object.entries(roster).map(([id, name]) => <option key={id} value={id}>{name}</option>)}</select></label>
     <label>{t('Due date', '截止日期')} <input type="date" value={form.due} required onChange={e => update('due', e.target.value)} /></label>
-    {error && <p role="alert">{errorMessage(error)}</p>}
+    {error && <p role="alert">{error === 'empty-fields' ? copy('checkInstructions') : errorMessage(error)}</p>}
     <button disabled={busy || missingPack}>{t('Publish assignment', '發佈作業')}</button>
   </form>
 }

@@ -127,7 +127,7 @@ function SupportNote({ pupil, initial, act }: { pupil: string; initial: string; 
   </details>
 }
 function FamilyView({ view, section, base }: { view: View; section?: string; base: string }) {
-  const { t, activityName } = useClassroomCopy()
+  const { t, copy, activityName } = useClassroomCopy()
   const [filter, setFilter] = useState('all')
   const now = new Date()
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() - (now.getDay() + 6) % 7).getTime()
@@ -144,13 +144,14 @@ function FamilyView({ view, section, base }: { view: View; section?: string; bas
         {section === 'past' && <label>{t('Filter by activity', '按活動篩選')} <select value={filter} onChange={e => setFilter(e.target.value)}>
           {(['all', 'writing', 'reading', 'words', 'check'] as const).map(k => <option key={k} value={k}>{activityName(k)}</option>)}</select></label>}
         <p>{t(visible.length + ' shared ' + (visible.length === 1 ? 'assignment' : 'assignments'), '已分享 ' + visible.length + ' 份作業')}</p>
+        {!visible.length && <p>{copy(section === 'past' && filter !== 'all' ? 'emptyFilter' : 'emptyFamily')}</p>}
         {visible.map(w => { const row = Object.values(w.pupils)[0]; return <details key={w.id}>
           <summary>{w.title}</summary>{row.latest && <SubmittedText version={row.latest} />}<p>{row.feedback}</p></details> })}
       </section>}</>
 }
 
 function ClassroomView({ token, route }: { token: string; route: string }) {
-  const { t, lang, roleName, errorMessage } = useClassroomCopy()
+  const { t, lang, roleName, errorMessage, copy } = useClassroomCopy()
   const [view, setView] = useState<View | null>(null)
   const [error, setError] = useState('')
   const [reload, setReload] = useState(0)
@@ -210,6 +211,7 @@ function ClassroomView({ token, route }: { token: string; route: string }) {
     <TeacherReport token={work.pupils[step].report!} lang={lang} /></>
   else if (section === 'student' && view.roster?.[target]) content = <><PageLink href={base + '/reports'}>{t('All learners', '所有學生')}</PageLink>
     <h2>{view.roster[target]}</h2><SupportNote key={target} pupil={target} initial={view.notes?.[target] ?? ''} act={act} />
+    {!view.work.some(w => w.pupils[target]) && <p>{copy('emptyLearner')}</p>}
     {view.work.filter(w => w.pupils[target]).map(w => <TeacherWork key={w.id + target + w.pupils[target].version} work={w} row={w.pupils[target]} pupil={target} base={base} act={act} />)}</>
   else content = <><nav className="portal-actions"><PageLink href={base}>{t('Today', '今天')}</PageLink><PageLink href={base + '/reports'}>{t('Reports', '報告')}</PageLink><PageLink href={base + '/assign'}>{t('Set work', '布置作業')}</PageLink><PageLink href={base + '/materials'}>{t('Materials', '參考材料')}</PageLink><PageLink href={base + '/rubrics'}>{t('Rubrics', '評分準則')}</PageLink><PageLink href={base + '/support'}>{t('Support cards', '支援卡')}</PageLink><PageLink href={base + '/helper'}>{t('Classroom helper', '課室助手')}</PageLink></nav>
     <section className="portal-card"><h2>{section === 'reports' ? t('Class reports', '班級報告') : t('Today', '今天')}</h2>

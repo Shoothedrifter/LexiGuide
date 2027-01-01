@@ -1,12 +1,15 @@
 /**
  * 设置面板（specs §3 F3）
- * 字号 16-24 / 背景色 / TTS 开关与语速 / 语音输入开关
+ * 字号 16-27 / 背景色 / TTS 开关与语速 / 语音输入开关
  * 全部持久化（localStorage），即时生效
  */
 
 import { useState } from 'react'
 import type { PlaybackState } from '../../hooks/useTTS'
-import { BACKGROUND_COLORS, TEXT_LAYOUTS, DEFAULT_SETTINGS, type Settings } from '../../lib/store'
+import { TextControls } from './DeviceSettings'
+import { useLocale } from '../../lib/locale'
+import { uiText } from '../../lib/ui-copy'
+import { BACKGROUND_COLORS, type Settings } from '../../lib/store'
 import { VOICE_OPTIONS, type VoiceName } from '../../lib/tts'
 import { VOICE_CHARACTERS } from '../../lib/voice-characters'
 import { VoiceCharacter } from '../VoiceCharacter/VoiceCharacter'
@@ -20,20 +23,20 @@ interface Props {
   playback: PlaybackState | null
 }
 
-const BACKGROUND_LABELS: Record<Settings['bgColor'], string> = {
-  macaron: 'Warm Macaron',
-  'off-white': 'Off-white',
-  blue: 'Light blue',
-  green: 'Light green',
-}
-
-const PREVIEW_STATUS: Record<PlaybackState['phase'], string> = {
-  loading: 'Loading…',
-  playing: 'Playing…',
-  unavailable: 'Sample unavailable',
+const voiceDescriptions: Record<VoiceName, string> = {
+  anna: '平靜的女聲', claire: '溫暖活潑', diana: '溫柔的女聲', bella: '沉穩自信',
+  alex: '平靜的男聲', benjamin: '低沉的男聲', charles: '渾厚的男聲', david: '開朗的男聲',
 }
 
 export function SettingsScreen({ settings, onChange, onBack, onPreview, playback }: Props) {
+  const { t, lang } = useLocale()
+  const copy = uiText(lang)
+  const backgrounds = {
+    macaron: t('Warm Macaron', '暖色漸層'), 'off-white': t('Off-white', '米白色'),
+    blue: t('Light blue', '淺藍色'), green: t('Light green', '淺綠色'),
+  }
+  const statuses = { loading: t('Loading…', '載入中…'), playing: t('Playing…', '播放中…'), unavailable: t('Sample unavailable', '未能播放，請重試') }
+  const state = (enabled: boolean) => enabled ? t('ON', '開啟') : t('OFF', '關閉')
   const [draft, setDraft] = useState<Settings>(settings)
 
   const apply = (patch: Partial<Settings>) => {
@@ -45,46 +48,19 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
   return (
     <div className="screen">
       <div className="topbar">
-        <h2 style={{ margin: 0 }}>⚙️ Settings</h2>
+        <h2 style={{ margin: 0 }}>⚙️ {t('Settings', '設定')}</h2>
         <button type="button" className="btn-secondary" onClick={onBack}>
-          ← Back
+          {copy('back')}
         </button>
       </div>
 
-      {/* 字号 */}
-      <div className="card">
-        <label htmlFor="font" style={{ fontWeight: 'bold', display: 'block' }}>
-          Text size: {draft.fontSize}px
-        </label>
-        <input
-          id="font"
-          type="range"
-          min={16}
-          max={24}
-          step={1}
-          value={draft.fontSize}
-          onChange={(e) => apply({ fontSize: Number(e.target.value) })}
-          aria-label="Text size in pixels"
-          style={{ width: '100%', accentColor: 'var(--primary)' }}
-        />
-        <button
-          type="button"
-          className="btn-secondary"
-          onClick={() => apply({ fontSize: DEFAULT_SETTINGS.fontSize })}
-        >
-          Reset text size
-        </button>
-      </div>
-
-      <section className="card"><h3>Reading layout</h3>
-        <label htmlFor="reading-layout">Try a layout</label>
-        <select id="reading-layout" value={draft.readingLayout ?? 'standard'} onChange={e => apply({ readingLayout: e.target.value as Settings['readingLayout'] })}>
-          {TEXT_LAYOUTS.map(value => <option key={value}>{value}</option>)}</select>
-        <p className="reading-sample">A quiet street leads to a park. Near the gate, two neighbours stop to talk.</p>
+      <section className="card">
+        <h3>{copy('layout')}</h3>
+        <TextControls style={draft} onChange={apply} />
       </section>
       {/* 背景色 */}
       <div className="card">
-        <p id="background-colour" className="background-heading">Background colour</p>
+        <p id="background-colour" className="background-heading">{copy('background')}</p>
         <div className="background-options" role="group" aria-labelledby="background-colour">
           {BACKGROUND_COLORS.map((color) => (
             <button
@@ -99,7 +75,7 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
                 className="background-swatch"
                 style={{ background: `var(--bg-${color})` }}
               />
-              <span>{BACKGROUND_LABELS[color]}</span>
+              <span>{backgrounds[color]}</span>
             </button>
           ))}
         </div>
@@ -107,7 +83,7 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
 
       {/* 语音 */}
       <div className="card">
-        <p style={{ margin: 0, fontWeight: 'bold' }}>Voice</p>
+        <p style={{ margin: 0, fontWeight: 'bold' }}>{copy('voice')}</p>
         <div className="form-stack" style={{ gap: '0.8rem', marginTop: '0.6rem' }}>
           <button
             type="button"
@@ -115,12 +91,12 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
             onClick={() => apply({ ttsEnabled: !draft.ttsEnabled })}
             aria-pressed={draft.ttsEnabled}
           >
-            🔊 Read aloud: {draft.ttsEnabled ? 'ON' : 'OFF'}
+            🔊 {t('Read aloud', '朗讀')} · {state(draft.ttsEnabled)}
           </button>
 
           {/* 引擎选择：高品质 AI 语音 / 系统语音 */}
           <div>
-            <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>Voice quality</p>
+            <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>{copy('quality')}</p>
             <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
@@ -128,16 +104,16 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
                 onClick={() => apply({ ttsEngine: 'cosyvoice' })}
                 aria-pressed={draft.ttsEngine === 'cosyvoice'}
               >
-                ✨ High quality (AI)
+                ✨ {t('High quality (AI)', '高音質（人工智能）')}
               </button>
               <button
                 type="button"
                 className={draft.ttsEngine === 'system' ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => apply({ ttsEngine: 'system' })}
                 aria-pressed={draft.ttsEngine === 'system'}
-                title="Google voice, same as Google Translate"
+                title={t('Google voice, same as Google Translate', '使用 Google 翻譯的語音')}
               >
-                🌐 Google voice
+                🌐 {t('Google voice', 'Google 語音')}
               </button>
             </div>
           </div>
@@ -145,7 +121,7 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
           {/* CosyVoice 音色选择 */}
           {draft.ttsEngine === 'cosyvoice' && (
             <div role="group" aria-labelledby="voice-style" className="voice-style-picker">
-              <p id="voice-style" className="voice-style-heading">Voice style</p>
+              <p id="voice-style" className="voice-style-heading">{copy('voiceStyle')}</p>
               <div className="voice-motion-setting">
                 <button
                   type="button"
@@ -155,9 +131,9 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
                   aria-checked={draft.characterMotionEnabled}
                   aria-describedby="character-motion-help"
                 >
-                  Character motion <span aria-hidden="true">{draft.characterMotionEnabled ? 'On' : 'Off'}</span>
+                  {t('Character motion', '角色動作')} <span aria-hidden="true">{state(draft.characterMotionEnabled)}</span>
                 </button>
-                <p id="character-motion-help">One small movement when the voice starts.</p>
+                <p id="character-motion-help">{copy('motionHelp')}</p>
               </div>
               <div className="voice-character-options">
                 {VOICE_OPTIONS.map((v) => {
@@ -187,21 +163,21 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
                           {v.label}
                           {selected && <span aria-hidden="true">✓</span>}
                         </span>
-                        <span className="voice-character-description">{v.description}</span>
+                        <span className="voice-character-description">{t(v.description, voiceDescriptions[v.key])}</span>
                       </button>
                       <button
                         type="button"
                         className="btn-secondary voice-preview-button"
                         onClick={() => onPreview(v.key)}
-                        aria-label={previewActive ? `Stop ${v.label} sample` : `Listen to ${v.label}`}
+                        aria-label={previewActive ? t(`Stop ${v.label} sample`, '停止試聽 ' + v.label) : t(`Listen to ${v.label}`, '試聽 ' + v.label)}
                       >
-                        <span aria-hidden="true">{previewActive ? '■' : '▷'}</span> {previewActive ? 'Stop' : 'Listen'}
+                        <span aria-hidden="true">{previewActive ? '■' : '▷'}</span> {previewActive ? copy('stop') : copy('listen')}
                       </button>
                       <span role="status" className="voice-preview-status">
                         {preview && (
                           <>
                             <span className="visually-hidden">{v.label}. </span>
-                            {PREVIEW_STATUS[preview.phase]}
+                            {statuses[preview.phase]}
                           </>
                         )}
                       </span>
@@ -214,7 +190,7 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
 
           <div>
             <label htmlFor="rate" style={{ fontWeight: 'bold', display: 'block' }}>
-              Reading speed: {draft.ttsSpeed.toFixed(1)}x
+              {copy('speed')} · {draft.ttsSpeed.toFixed(1)}x
             </label>
             <input
               id="rate"
@@ -225,7 +201,7 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
               value={draft.ttsSpeed}
               disabled={!draft.ttsEnabled}
               onChange={(e) => apply({ ttsSpeed: Number(e.target.value) })}
-              aria-label="Reading speed"
+              aria-label={copy('speed')}
               style={{ width: '100%', accentColor: 'var(--primary)' }}
             />
           </div>
@@ -236,20 +212,20 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
             onClick={() => apply({ voiceInputEnabled: !draft.voiceInputEnabled })}
             aria-pressed={draft.voiceInputEnabled}
           >
-            🎤 Speak my answers: {draft.voiceInputEnabled ? 'ON' : 'OFF'}
+            🎤 {t('Speak my answers', '口述答案')} · {state(draft.voiceInputEnabled)}
           </button>
 
           {/* 识别语言 */}
           {draft.voiceInputEnabled && (
             <div>
-              <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>I speak…</p>
+              <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>{copy('speak')}</p>
               <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
                   className={draft.asrLanguage === 'auto' ? 'btn-primary' : 'btn-secondary'}
                   onClick={() => apply({ asrLanguage: 'auto' })}
                   aria-pressed={draft.asrLanguage === 'auto'}
-                  title="Cantonese, Chinese and English mixed"
+                  title={t('Cantonese, Chinese and English mixed', '粵語、普通話和英語混合')}
                 >
                   🗣️ 粵語 + English
                 </button>
@@ -259,13 +235,13 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
                   onClick={() => apply({ asrLanguage: 'en' })}
                   aria-pressed={draft.asrLanguage === 'en'}
                 >
-                  🇬🇧 English only
+                  🇬🇧 {t('English only', '只用英語')}
                 </button>
               </div>
               <p style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', opacity: 0.75 }}>
                 {draft.asrLanguage === 'auto'
-                  ? 'You can mix Cantonese, Chinese and English freely.'
-                  : 'Best punctuation and accuracy for pure English answers.'}
+                  ? copy('mixed')
+                  : copy('english')}
               </p>
             </div>
           )}

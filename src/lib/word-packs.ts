@@ -5,7 +5,7 @@ import { cityLesson, seedLesson, seedWords, type Gloss, type ReadingLesson } fro
 export const cityGlosses = cityLesson.glosses
 interface WordCard extends Gloss {
   id: string
-  source?: { title: string; sentence: string }
+  source?: { title: string; sentence: string; sentenceId?: string }
   due: string
   step: number
   lastReview?: string
@@ -39,11 +39,21 @@ export async function changePacks<T>(change: (packs: WordPack[]) => T) {
   }
   return navigator.locks ? navigator.locks.request(key, save) : save()
 }
-export function collectWord(lesson: ReadingLesson, gloss: Gloss, sentence: string) {
+export function collectWord(lesson: ReadingLesson, gloss: Gloss, sentence: string, sentenceId: string) {
   return changePacks(packs => {
-    const pack = packs.find(p => p.id === lesson.wordPack)!
-    if (!pack.cards.some(c => c.id === gloss.term)) pack.cards.push({
-      ...gloss, id: gloss.term, source: { title: lesson.title, sentence }, due: dayAfter(), step: 0,
+    let pack = packs.find(p => p.id === lesson.wordPack)
+    if (!pack) {
+      pack = { id: lesson.wordPack, title: lesson.wordPackTitle, cards: [] }
+      packs.push(pack)
+    }
+    const existing = pack.cards.find(c => c.id === gloss.term)
+    if (existing) {
+      // Add provenance to older cards without resetting edits or spaced review progress.
+      if (existing.source?.sentence === sentence) existing.source.sentenceId ??= sentenceId
+      return
+    }
+    pack.cards.push({
+      ...gloss, id: gloss.term, source: { title: lesson.title, sentence, sentenceId }, due: dayAfter(), step: 0,
     })
   })
 }

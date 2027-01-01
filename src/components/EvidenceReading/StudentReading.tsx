@@ -1,7 +1,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { apiRequest, currentAttempt, markPersonalReading, rememberCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
 import { backTo, navigate } from '../../lib/student-navigation'
-import { StoryWord } from './StoryWord'
+import { HelpAudio } from '../Settings/HelpAudio'
+import { StoryText, StoryWord } from './StoryWord'
 import type { ReadingLesson } from '../../lib/reading-lessons'
 import { PageLink } from '../Student/StudentNav'
 import { useReadingPause } from '../../hooks/useReadingPause'
@@ -49,7 +50,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   const mounted = useRef(false)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const stt = useSTT(text => setDraft(previous => (previous + ' ' + text).trim().slice(0, 500)),
-    settings.voiceInputEnabled && !!reading?.help.listen && reading.stage === 'reason', settings.asrLanguage)
+    !pilot && settings.voiceInputEnabled && !!reading?.help.listen && reading.stage === 'reason', settings.asrLanguage)
   useEffect(() => {
     const controller = new AbortController()
     setBusy(true)
@@ -247,7 +248,10 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
         <div className="question-progress"><span>{reading.checking ? t('Independent passage · 1 / 1','獨立短文 · 1 / 1') : t('Question','問題') + ' ' + (reading.index + 1) + ' / ' + reading.total}</span>
           <span className="question-dots" aria-hidden="true">{Array.from({ length: reading.checking ? 1 : reading.total }, (_, i) => <i key={i} data-current={i <= reading.index} />)}</span></div>
         <h2 ref={heading} tabIndex={-1} id="reading-question" lang="en">{reading.question?.en}</h2>
-        {reading.question?.zh && <p lang="zh-Hant">{reading.question.zh}</p>}
+        {reading.question?.zh && !reading.help.independent && reading.help.chinese && <>
+          <p lang="zh-Hant">{reading.question.zh}</p>
+          {reading.help.listen && <HelpAudio lang={lang} text={reading.question.zh} id={reading.pack + '-' + reading.index} />}
+        </>}
         {reading.help.chinese && !reading.question?.zh && <button disabled={blocked} onClick={() => void submit('translate')}>{t('Show Chinese question','顯示中文題目')}</button>}
         <ReadingHelp reading={reading} lang={lang} disabled={selectingHelp} onAction={action => void submit(action)} />
         {!manualOnly && <QuestionHelp reading={reading} lesson={lesson} lang={lang} disabled={selectingHelp}
@@ -301,9 +305,9 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
                   if (!pilot) sessionStorage.setItem(choiceKey(attempt, reading.index), s.id)
                   setSelected(s.id)
                 }} />
-                <span lang="en">{s.text}</span></label>
+                <StoryText text={s.text} sentenceId={s.id} enabled={!reading.help.independent && reading.help.chinese && reading.help.level >= 3} /></label>
               {!assignment && !reading.checking && reading.help.level >= 3 && lesson.glosses[s.id] &&
-                <StoryWord lang={lang} lesson={lesson} disabled={selectingHelp} onLookup={() => submit('gloss', s.id)} word={lesson.glosses[s.id]} sentence={s.text} chinese={reading.help.chinese} />}
+                <StoryWord sentenceId={s.id} lang={lang} lesson={lesson} disabled={selectingHelp} onLookup={() => submit('gloss', s.id)} word={lesson.glosses[s.id]} sentence={s.text} chinese={reading.help.chinese} />}
               </Fragment>)}</div>)}
         </fieldset>
         {picking && <button className="lesson-cta" disabled={blocked || !selected} onClick={() => void submit('pick', selected)}>{t('Submit selected sentence','提交所選句子')}</button>}

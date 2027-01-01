@@ -96,6 +96,8 @@ async initial => {
     await activate(button(page, 'Settings'))
     await tabTo(page, page.getByRole('slider', { name: 'Text size in pixels' }))
     await page.keyboard.press('End')
+    // Keep this original 24px rehearsal alongside the 27px accessibility rehearsal.
+    for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft')
     await activate(button(page, '← Back'), page, true)
     await page.getByRole('heading', { name: /Which sentence gives Leo/ }).waitFor()
     await checkLayout(page, 'First question')

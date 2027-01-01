@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { useLocale } from '../../lib/locale'
+import { uiText } from '../../lib/ui-copy'
 import { WordAudio } from './WordAudio'
 import { PageLink } from '../Student/StudentNav'
 import { navigate } from '../../lib/student-navigation'
@@ -8,8 +10,11 @@ import { changePacks, cityGlosses, dayAfter, libraryKey, loadPacks, reviewCard, 
 
 interface Round { cards: string[]; index: number; revealed: boolean; known: number; listen?: boolean }
 export function WordPacks({ route }: { route: string }) {
+  const { t, lang } = useLocale()
+  const copy = uiText(lang)
+  const titleFor = (p: WordPack) => t(p.title, p.id === 'reading' ? '我的閱讀詞彙' : p.id === 'seed-shelf' ? 'The Seed Shelf 詞彙' : p.title)
   const [packs, setPacks] = useState(loadPacks)
-  const [error, setError] = useState('')
+  const [error, setError] = useState<'saveError' | 'reviewError'>()
   const [, packId, section, id] = route.split('/')
   const pack = packs.find(p => p.id === packId)
   const base = '#words/' + packId
@@ -33,9 +38,10 @@ export function WordPacks({ route }: { route: string }) {
     setRound(value)
   }
   async function save(change: (list: WordPack[]) => void, target?: string) {
+    setError(undefined)
     setBusy(true)
     try { await changePacks(change); if (target) navigate(target) }
-    catch { setError('Could not save changes on this device. Try again.') }
+    catch { setError('saveError') }
     finally { setBusy(false) }
   }
   function beginReview(listen = false) {
@@ -48,45 +54,47 @@ export function WordPacks({ route }: { route: string }) {
   }
   async function rate(known: boolean) {
     if (!pack || !round || busy) return
+    setError(undefined)
     setBusy(true)
     try {
       const recorded = await reviewCard(pack.id, round.cards[round.index], id, known)
       saveRound({ ...round, known: round.known + Number(recorded), index: round.index + 1, revealed: false })
-    } catch { setError('Could not save your review. Try again.') }
+    } catch { setError('reviewError') }
     finally { setBusy(false) }
   }
-  if (!packId) return <section className="portal-card word-packs"><h2>My word packs</h2>
-    <ul>{packs.map(p => <li key={p.id}><PageLink href={'#words/' + p.id}>{p.title}</PageLink> · {p.cards.length} words · {p.cards.filter(c => c.due <= dayAfter()).length} due</li>)}</ul>
+  if (!packId) return <section className="portal-card word-packs"><h2>{copy('myPacks')}</h2>
+    <ul>{packs.map(p => <li key={p.id}><PageLink href={'#words/' + p.id}>{titleFor(p)}</PageLink> · {p.cards.length} {t('words', '個詞語')} · {p.cards.filter(c => c.due <= dayAfter()).length} {t('due', '個待溫習')}</li>)}</ul>
     <form onSubmit={e => {
       e.preventDefault()
       if (!title.trim() || busy) return
       const packId = crypto.randomUUID()
       void save(list => list.push({ id: packId, title: title.trim(), cards: [] }), '#words/' + packId)
-    }}><label>New pack name <input maxLength={70} value={title} onChange={e => setTitle(e.target.value)} /></label>
-      <button disabled={busy || !title.trim()}>Create pack</button></form>{error && <p role="alert">{error}</p>}
+    }}><label>{copy('packName')} <input maxLength={70} value={title} onChange={e => setTitle(e.target.value)} /></label>
+      <button disabled={busy || !title.trim()}>{copy('createPack')}</button></form>{error && <p role="alert">{copy(error)}</p>}
   </section>
-  if (!pack) return <main className="screen"><h1>Word pack unavailable</h1><PageLink returnTo href="#words">All packs</PageLink></main>
+  if (!pack) return <main className="screen"><h1>{copy('noPack')}</h1><PageLink returnTo href="#words">{copy('allPacks')}</PageLink></main>
   const story = readingLessons.find(lesson => lesson.wordPack === pack.id)
   const current = round && pack.cards.find(c => c.id === round.cards[round.index])
   const meanings = current ? [...new Set([current.meaning, ...pack.cards.map(c => c.meaning), ...Object.values(cityGlosses).map(c => c.meaning)])].slice(0, 3).sort() : []
   const due = pack.cards.filter(c => c.due <= dayAfter()).length
   return <main className="student-home"><div className="portal-content">
-    <PageLink returnTo href="#words">All packs</PageLink>
-    <h1>{pack.title}</h1>
+    <PageLink returnTo href="#words">{copy('allPacks')}</PageLink>
+    <h1>{titleFor(pack)}</h1>
     <section className="portal-card word-packs">
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{copy(error)}</p>}
       {!section ? <>
-        {story && <PageLink returnTo href={story.reader}>{story.title} · Open reading</PageLink>}
-        <p>{due} due for review</p><button onClick={() => beginReview()} disabled={!due}>Review up to five</button>
-        {loadSettings().ttsEnabled && <button onClick={() => beginReview(true)} disabled={!due}>Listen and choose</button>}
-        <label><input type="checkbox" checked={showZh} onChange={e => setShowZh(e.target.checked)} /> Show Chinese meanings</label>
-        <PageLink href={base + '/add'}>Add a word</PageLink>
-        <ul>{pack.cards.map(c => <li key={c.id}><strong>{c.term}</strong> · {c.meaning}{showZh && ' · ' + c.chinese}
-          {c.source && <p>{c.source.title} · “{c.source.sentence}”</p>}<p>{c.due ? 'Next review · ' + c.due : 'Ready for first review'}</p><WordAudio text={c.term} label={'Hear ' + c.term} />
+        {story && <PageLink returnTo href={story.reader}>{story.title} · {t('Open reading', '開啟閱讀')}</PageLink>}
+        <p>{due} {t('due for review', '個詞語待溫習')}</p>
+        {!pack.cards.length && <p>{copy('emptyPack')}</p>}<button onClick={() => beginReview()} disabled={!due}>{copy('review')}</button>
+        {loadSettings().ttsEnabled && <button onClick={() => beginReview(true)} disabled={!due}>{copy('listenChoose')}</button>}
+        <label><input type="checkbox" checked={showZh} onChange={e => setShowZh(e.target.checked)} /> {t('Show Chinese meanings', '顯示中文詞義')}</label>
+        <PageLink href={base + '/add'}>{copy('addWord')}</PageLink>
+        <ul>{pack.cards.map(c => <li key={c.id}><strong lang="en">{c.term}</strong> · <span lang="en">{c.meaning}</span>{showZh && ' · ' + c.chinese}
+          {c.source && <p>{c.source.title} · “{c.source.sentence}”</p>}<p>{c.due ? t('Next review · ', '下次溫習 · ') + c.due : copy('firstReview')}</p><WordAudio uiLang={lang} sentenceId={c.source?.sentenceId} text={c.term} label={t('Hear ', '聆聽') + c.term} />
           <button aria-pressed={!!c.starred} onClick={() => void save(list => {
             const target = list.find(p => p.id === packId)?.cards.find(item => item.id === c.id)
             if (target) target.starred = !target.starred
-          })}>{c.starred ? 'Unstar' : 'Star'} {c.term}</button> <PageLink href={base + '/edit/' + c.id}>Edit {c.term}</PageLink>
+          })}>{c.starred ? copy('unstar') : copy('star')} {c.term}</button> <PageLink href={base + '/edit/' + c.id}>{t('Edit', '編輯')} {c.term}</PageLink>
         </li>)}</ul></> : section === 'add' || (section === 'edit' && card) ? <form onSubmit={e => {
           e.preventDefault()
           if (!term.trim() || !meaning.trim() || busy) return
@@ -97,22 +105,22 @@ export function WordPacks({ route }: { route: string }) {
             else target.cards.push({ id: crypto.randomUUID(), ...values, due: dayAfter(), step: 0 })
           }, base)
         }}>
-          <label>Word <input value={term} maxLength={60} onChange={e => setTerm(e.target.value)} /></label>
-          <label>Meaning <input value={meaning} maxLength={240} onChange={e => setMeaning(e.target.value)} /></label>
-          <label>Chinese meaning (optional) <input value={zh} maxLength={120} onChange={e => setZh(e.target.value)} /></label>
-          <button disabled={busy || !term.trim() || !meaning.trim()}>Save word</button> <PageLink returnTo href={base}>Cancel</PageLink>
+          <label>{copy('word')} <input value={term} maxLength={60} onChange={e => setTerm(e.target.value)} /></label>
+          <label>{copy('meaning')} <input value={meaning} maxLength={240} onChange={e => setMeaning(e.target.value)} /></label>
+          <label>{copy('chineseMeaning')} <input value={zh} maxLength={120} onChange={e => setZh(e.target.value)} /></label>
+          <button disabled={busy || !term.trim() || !meaning.trim()}>{copy('saveWord')}</button> <PageLink returnTo href={base}>{copy('cancel')}</PageLink>
         </form> : section === 'cards' && round ? <>
-          {round.index >= round.cards.length ? <><h2>Set finished</h2><p>{round.known} of {round.cards.length} recalled.</p></> :
-            current ? <><p>Card {round.index + 1} of {round.cards.length}</p>{round.listen ? <>
-              <h2>Listen and choose the meaning</h2><WordAudio text={current.term} label="Play word" />
+          {round.index >= round.cards.length ? <><h2>{copy('finishSet')}</h2><p>{t(round.known + ' of ' + round.cards.length + ' recalled.', '記得 ' + round.known + ' / ' + round.cards.length + ' 個詞語。')}</p></> :
+            current ? <><p>{t('Card', '詞卡')} {round.index + 1} {t('of', '/')} {round.cards.length}</p>{round.listen ? <>
+              <h2>{copy('hearChoose')}</h2><WordAudio uiLang={lang} sentenceId={current.source?.sentenceId} text={current.term} label={copy('playWord')} />
               {meanings.map(m => <button key={m} disabled={busy} onClick={() => void rate(m === current.meaning)}>{m}</button>)}
-              <button onClick={() => saveRound({ ...round, listen: false })}>Use written cards</button></> :
-              <><h2>{current.term}</h2><WordAudio text={current.term} label="Hear this word" />
-              {round.revealed ? <><p>{current.meaning}</p><button disabled={busy} onClick={() => void rate(false)}>Not yet</button>
-                <button disabled={busy} onClick={() => void rate(true)}>I knew it</button></> :
-                <button onClick={() => saveRound({ ...round, revealed: true })}>Show meaning</button>}</>}</> : <p>This word is no longer in the pack.</p>}
-          <PageLink returnTo href={base}>Back to this pack</PageLink>
-        </> : <PageLink returnTo href={base}>Back to this pack</PageLink>}
+              <button onClick={() => saveRound({ ...round, listen: false })}>{copy('written')}</button></> :
+              <><h2>{current.term}</h2><WordAudio uiLang={lang} sentenceId={current.source?.sentenceId} text={current.term} label={copy('hearWord')} />
+              {round.revealed ? <><p>{current.meaning}</p><button disabled={busy} onClick={() => void rate(false)}>{copy('notYet')}</button>
+                <button disabled={busy} onClick={() => void rate(true)}>{copy('knewIt')}</button></> :
+                <button onClick={() => saveRound({ ...round, revealed: true })}>{copy('showMeaning')}</button>}</>}</> : <p>{copy('removedWord')}</p>}
+          <PageLink returnTo href={base}>{copy('backPack')}</PageLink>
+        </> : <PageLink returnTo href={base}>{copy('backPack')}</PageLink>}
     </section>
   </div></main>
 }

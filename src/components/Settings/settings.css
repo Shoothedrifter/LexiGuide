@@ -132,3 +132,31 @@
 .voice-motion-setting p {
   margin: 0;
 }
+
+.type-dialog {
+  inline-size: min(34rem, 94vw);
+  max-block-size: 90dvh;
+  padding: clamp(14px, 3vw, 1.35rem);
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--forest);
+  border-radius: .8rem;
+  overflow-wrap: anywhere;
+}
+.type-dialog::backdrop { background: #102e2c88; }
+.type-dialog .topbar { flex-wrap: wrap; margin-bottom: .65rem; }
+.type-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .6rem;
+  padding-block: .65rem;
+}
+.type-controls label { font-weight: 600; }
+.screen input[type='range'], .type-controls input[type='range'] { margin: 0; accent-color: #174e47; min-height: 44px; padding-inline: 0; }
+.type-controls select { display: block; min-height: 44px; margin-top: .2rem; }
+.type-controls .reading-sample {
+  padding: .6rem;
+  border-inline-start: 4px solid #357367;
+  background: #fffdf7;
+  margin-block: .25rem;
+}

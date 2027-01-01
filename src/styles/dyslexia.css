@@ -2,7 +2,7 @@
    LexiGuide 全局无障碍样式
    依据：functions_uxui_specs.md §3 F3 + pain_points_to_functions.md
    - 暖色马卡龙背景、奶白卡片、深棕文字
-   - Arial / Atkinson Hyperlegible，基准 18px（16-24 可调）
+   - Arial / Atkinson Hyperlegible，基准 18px（16-27 可调）
    - 字距 0.05em / 词距 0.1em / 行高 1.6
    - 仅左对齐，禁止两端对齐
    - 无任何动画/过渡/自动滚动（不可妥协规则 #8）
@@ -47,7 +47,7 @@
   --muted: #e4d6ce;
   --control-border: #8e7269;
 
-  --font-scale: 1; /* 设置面板字号缩放（0.89–1.33） */
+  --font-scale: 1; /* 设置面板字号缩放（0.89–1.5） */
 }
 
 body[data-bg='blue'] {
@@ -336,3 +336,30 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
   white-space: nowrap;
 }
 .student-home .language-switch:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+
+/* Reader typography affects prose, including independent work, regardless of the support level. */
+body :is(.reading-sample, .story-sentence, .preview-story p, .question-card p, .question-card blockquote,
+  .portal-card p, .portal-card legend, .lp-passage, .draft-text, .story-gloss dialog p,
+  .assessment .probe-line span, .assessment fieldset legend, .assessment fieldset p, textarea) {
+  font-family: var(--reader-font, Arial, sans-serif);
+  letter-spacing: var(--reader-spacing, .05em);
+  line-height: var(--reader-height, 1.6);
+  font-weight: var(--reader-weight, 400);
+  max-inline-size: min(100%, var(--reader-width, 66ch));
+  overflow-wrap: anywhere;
+}
+.story-sentence mark { background: #f9e6a3; color: inherit; }
+:where(a, summary, [tabindex]):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+:where(.screen, .student-home, dialog) { overflow-wrap: anywhere; }
+:where(.screen, .student-home, dialog) :is(button, input, select, textarea, fieldset, legend) { min-inline-size: 0; max-inline-size: 100%; }
+.screen .topbar, .lesson-shell .question-progress, .lesson-shell .reading-navigation { flex-wrap: wrap; }
+:is(.classroom-form, .word-packs, .writing-studio) :is(input[type=checkbox], input[type=radio]) { width: 1em; height: 1em; }
+:is(.word-packs, .writing-studio, .type-controls, .voice-character-options) > * { min-width: 0; }
+@media (max-width: 480px) {
+  .screen, .screen .card, .student-home :is(.portal-content, .portal-card, .lesson-wrap, .passage, .question-card) {
+    padding-inline: clamp(12px, 4vw, 18px);
+  }
+  .screen button, .student-home button { padding-inline: .6rem; }
+  .student-home .story-sentence { padding-inline: .2rem; gap: .4rem; }
+  .student-home .question-dots { flex-wrap: wrap; max-inline-size: 100%; }
+}

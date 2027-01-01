@@ -9,6 +9,7 @@
 
 import { REFLECTION_QUESTIONS } from '../../shared/reflection.ts'
 import type { TaskType } from '../../shared/contracts.ts'
+import { defaultStyle, displayPreferences, type DisplayPreferences } from './text-style.ts'
 import { isVoiceName, type VoiceName } from './tts.ts'
 
 /* ---------- 类型（对应五表） ---------- */
@@ -52,10 +53,7 @@ export interface ReflectionRecord {
 
 export const BACKGROUND_COLORS = ['macaron', 'off-white', 'blue', 'green'] as const
 
-export const TEXT_LAYOUTS = ['standard', 'spaced', 'short-lines'] as const
-export interface Settings {
-  readingLayout?: typeof TEXT_LAYOUTS[number]
-  fontSize: number // 16-24
+export interface Settings extends DisplayPreferences {
   bgColor: (typeof BACKGROUND_COLORS)[number]
   ttsSpeed: number // 0.8-1.2
   voiceInputEnabled: boolean
@@ -91,8 +89,8 @@ const K = {
 } as const
 
 export const DEFAULT_SETTINGS: Settings = {
-  readingLayout: 'standard',
-  fontSize: 18,
+  ...defaultStyle,
+  marking: 'off',
   bgColor: 'macaron',
   ttsSpeed: 1.0,
   voiceInputEnabled: true,
@@ -149,11 +147,12 @@ export function saveStudent(name: string, grade: string, previous?: Student | nu
 /* ---------- Settings ---------- */
 
 export function loadSettings(): Settings {
-  const settings = { ...DEFAULT_SETTINGS, ...read<Partial<Settings>>(K.settings, {}) }
+  const saved = read<Partial<Settings>>(K.settings, {})
+  const settings = { ...DEFAULT_SETTINGS, ...saved }
   return {
     ...settings,
     // 旧版默认值 offwhite 和已移除的 cream 都回退到当前默认主题。
-    readingLayout: TEXT_LAYOUTS.find(layout => layout === settings.readingLayout) ?? 'standard',
+    ...displayPreferences(saved),
     bgColor: BACKGROUND_COLORS.find((color) => color === settings.bgColor) ?? DEFAULT_SETTINGS.bgColor,
     ttsVoice: isVoiceName(settings.ttsVoice) ? settings.ttsVoice : DEFAULT_SETTINGS.ttsVoice,
     characterMotionEnabled: settings.characterMotionEnabled === true,
