@@ -19,7 +19,9 @@
 
 ---
 
-[返回总计划与验收表](2027-01-01-wade-v9.md) · P1 · 7 项任务 · 24–38 工程人日
+[返回总计划与验收表](2027-01-01-wade-v9.md) · P0 · 7 项任务 · 24–38 工程人日
+
+**2027-01-01 进度**　C01–C07 已在隔离合成环境逐项验证。见[工程验收记录](../../evaluations/WADE_V9_LEARNING.md)及[题库分批覆盖和校审清单](../../evaluations/WADE_V9_CONTENT.md)。勾选代表对应工程或验证步骤已执行。未勾选部分涉及真实教学签核、实际时长和线下复核，仍禁止向真实学生发放。阶段 B 已占用 004，C 的数据库迁移为 005–008。
 
 ## 任务清单
 
@@ -68,7 +70,7 @@ assert next_level(0, 3, 0, 3) == 4
 
 ## 逐项实施
 
-文件路径相对仓库根目录。已有文件的短名见[总计划文件索引](2027-01-01-wade-v9.md#files)。新测试和脚本随任务创建。每项先运行新增用例确认当前实现缺少预期行为，再改动并重跑。已具备行为时保留通过的回归，不人为制造失败。浏览器命令需先启动本地服务并用 Playwright CLI 打开目标实例。
+文件路径相对仓库根目录。已有文件的短名见[总计划文件索引](2027-01-01-wade-v9.md#files)。新测试和脚本随任务创建。每项先运行新增用例确认当前实现缺少预期行为，再改动并重跑。已具备行为时保留通过的回归，不人为制造失败。普通站和演示站脚本需先启动本地服务并用 Playwright CLI 打开目标实例。试点脚本通过 check-pilot.py 自建临时 HTTPS 服务和虚构名册，先运行 npm run build:pilot。
 
 <a id="c01"></a>
 
@@ -80,11 +82,11 @@ assert next_level(0, 3, 0, 3) == 4
 
 **接口与约束**　`GET /api/packs?grade=&topic=&genre=&length=` 返回 `{packId,version,title,grade,topic,wordCount,skills}[]`。`resolve_pack(packId,version)` 返回不可变对象。旧 `pack` 仍解析原版本。
 
-- [ ] 在 `backend/tests/test_pack_catalog.py` 中加入验收场景。给同一文章建两个版本，改第 2 版的句序，再删除翻译、写错证据 ID 和重复题号。
-- [ ] 记录改动前的结果，逐项对照以下预期。三种不合格包都拒绝发布；旧作答仍解析 v1；学生清单和 dist 无私有判据；旧版两篇读写回归通过。
-- [ ] 目录记录稳定内容 ID、版本、年级、题材、长度、用途、校审状态和权利来源。题目保存稳定 ID、技能、双语问题、证据集合、理由样例、4 级渐进提示和异文示例。独立题与练习分池。
-- [ ] 将 City、Seed 和 Ferry 经适配器读入。前端只取发布的公共字段，私有答案、理由、未开放提示及未见测量正文不进入静态包。保留历史 hash 和版本，撤下版本停止新建，旧题按批准范围只读回看。
-- [ ] **通过条件**　源代码、wheel 和容器都能找到目录。书架与教师选文共用同一清单，预览不创建作答。
+- [x] 在 `backend/tests/test_pack_catalog.py` 中加入验收场景。给同一文章建两个版本，改第 2 版的句序，再删除翻译、写错证据 ID 和重复题号。
+- [x] 记录改动前的结果，逐项对照以下预期。三种不合格包都拒绝发布；旧作答仍解析 v1；学生清单和 dist 无私有判据；旧版两篇读写回归通过。
+- [x] 目录记录稳定内容 ID、版本、年级、题材、长度、用途、校审状态和权利来源。题目保存稳定 ID、技能、双语问题、证据集合、理由样例、4 级渐进提示和异文示例。独立题与练习分池。
+- [x] 将 City、Seed 和 Ferry 经适配器读入。前端只取发布的公共字段，私有答案、理由、未开放提示及未见测量正文不进入静态包。保留历史 hash 和版本，撤下版本停止新建，旧题按批准范围只读回看。
+- [x] **通过条件**　源代码、wheel 和容器都能找到目录。书架与教师选文共用同一清单，预览不创建作答。
 
 ```sh
 npm run test:python -- backend/tests/test_pack_catalog.py
@@ -101,8 +103,8 @@ playwright-cli run-code --filename scripts/check-two-stories.playwright.js
 
 **接口与约束**　清单要求 `reviewStatus=approved`、来源、复核人、复核日、适用范围和 `purpose=practice|baseline|weekly|endline`。测量分配由服务端执行。
 
-- [ ] 在 `backend/tests/test_pack_coverage.py` 中加入验收场景。把未审稿、重复正文、缺提示或在练习中暴露的独立题混入清单。
-- [ ] 记录改动前的结果，逐项对照以下预期。终验 12 篇常规文本均通过；若每篇至少 3 题则合计 ≥36 题。每个入选测量技能均有两套可比新题，跨池重复为 0。
+- [x] 在 `backend/tests/test_pack_coverage.py` 中加入验收场景。把未审稿、重复正文、缺提示或在练习中暴露的独立题混入清单。
+- [x] 已生成 2、6、12 篇累计覆盖表，候选常规文本 12 篇 36 题。基线、周练、终测各 3 题，跨池重复为 0。发布检查因缺真实签核按预期失败。
 - [ ] 以已审可用数量为准，先复核现有 2 篇，再扩到 6 篇、12 篇常规文本。按 F1–F3、找事实、语境词义、推断排列覆盖表。V9 的第 13 个目录项和 F4–F6 内容不计为试点必要数量。
 - [ ] 另备基线和第 6 周同技能等难未见 A/B 组，记录可比依据和曝光清单。周练另出题，不能复用 A/B。先教学盲答，再独立复核多解、提示泄题、混合语言和低阅读负担。
 - [ ] **通过条件**　每一分批均生成覆盖表和未通过原因，样例不得冒充已审内容。12 篇只计常规文本，测量题另计。教学编写和复核工时另排。
@@ -117,19 +119,19 @@ npm run test:python -- backend/tests/test_pack_coverage.py
 
 **分工建议**　后端＋前端　·　**预计** 4–6 人日　·　**依赖**　[A01](2027-01-01-wade-v9-demo.md#a01) / [B04](2027-01-01-wade-v9-pilot-safety.md#b04) / [C01](#c01)
 
-**涉及文件**　新增 backend/lexiguide/skill_progress.py、backend/lexiguide/migrations/004_skills.sql；修改 reading_help.py、evidence_reading.py、ReadingHelp.tsx、TeacherReport.tsx
+**涉及文件**　新增 backend/lexiguide/skill_progress.py、backend/lexiguide/migrations/005_skills.sql；修改 reading_help.py、evidence_reading.py、ReadingHelp.tsx、TeacherReport.tsx
 
 **接口与约束**　`resolve_support(context, skillId) → {level,listen,chinese,frame,hintLimit,policyVersion,reason}`；`PUT /api/pilot/learners/{id}/support/{skillId}` 带 `expectedVersion`。
 
-- [ ] 在 `backend/tests/test_skill_progress.py` 中加入验收场景。在甲文接受 3→2，乙文首题同技能，次题改为推断。另起教师锁档、旧请求和转助用例。
-- [ ] 记录改动前的结果，逐项对照以下预期。乙同技能=2，未见技能=3；锁定后学生不可越限，冲突返回 409；独立测量默认 1；拒绝后不立即重复提议。
-- [ ] 将全局 `SKILL` 降为旧版默认值，新题读取自己的 `skillId`。按学习者、技能和策略版本保存上次确认档、连续成功、决定及生效时间。题内按当前技能读取，打开作答时冻结起始状态。
-- [ ] 优先顺序为测量限制、获准例外、作业上限、教师锁定、学生确认、默认 Guided。限制冲突从严。降辅沿用 2 次基线，增加帮助仍按 3 次提示或 2 次选错。策略变更、拒绝和撤销防止旧事件重复触发。
-- [ ] **通过条件**　旧作答按当时版本重放。拒绝或撤销不污染其他学生、技能、测量题或 SRL 对话难度。老师可看到依据和解除锁定。
+- [x] 在 `backend/tests/test_skill_progress.py` 中加入验收场景。在甲文接受 3→2，乙文首题同技能，次题改为推断。另起教师锁档、旧请求和转助用例。
+- [x] 记录改动前的结果，逐项对照以下预期。乙同技能=2，未见技能=3；锁定后学生不可越限，冲突返回 409；独立测量默认 1；拒绝后不立即重复提议。
+- [x] 将全局 `SKILL` 降为旧版默认值，新题读取自己的 `skillId`。按学习者、技能和策略版本保存上次确认档、连续成功、决定及生效时间。题内按当前技能读取，打开作答时冻结起始状态。
+- [x] 优先顺序为测量限制、获准例外、作业上限、教师锁定、学生确认、默认 Guided。限制冲突从严。降辅沿用 2 次基线，增加帮助仍按 3 次提示或 2 次选错。策略变更、拒绝和撤销防止旧事件重复触发。
+- [x] **通过条件**　旧作答按当时版本重放。拒绝或撤销不污染其他学生、技能、测量题或 SRL 对话难度。老师可看到依据和解除锁定。
 
 ```sh
 npm run test:python -- backend/tests/test_skill_progress.py
-playwright-cli run-code --filename scripts/check-cross-pack-support.playwright.js
+PILOT_CHECK=cross-pack-support npx --offline --package=@playwright/cli -c 'PYTHONPATH=backend .venv/bin/python scripts/check-pilot.py'
 ```
 
 <a id="c04"></a>
@@ -138,19 +140,19 @@ playwright-cli run-code --filename scripts/check-cross-pack-support.playwright.j
 
 **分工建议**　全栈　·　**预计** 5–8 人日　·　**依赖**　[A05](2027-01-01-wade-v9-demo.md#a05) / [B04](2027-01-01-wade-v9-pilot-safety.md#b04) / [C01](#c01)
 
-**涉及文件**　新增 backend/lexiguide/{assignments,submissions}.py、backend/lexiguide/migrations/005_classwork.sql、src/components/Classroom/SchoolClassroom.tsx；修改 PublishWork.tsx、ClassLibrary.tsx、DemoClassroom.tsx、src/App.tsx
+**涉及文件**　新增 backend/lexiguide/{assignments,submissions}.py、backend/lexiguide/migrations/006_classwork.sql、src/components/Classroom/SchoolClassroom.tsx；修改 PublishWork.tsx、ClassLibrary.tsx、DemoClassroom.tsx、src/App.tsx
 
 **接口与约束**　`POST /api/pilot/assignments`、`POST /api/pilot/assignments/{id}/start`、`POST /api/pilot/assignments/{id}/submissions`，提交 `expectedVersion,requestId`。`return` 与 `share` 指向确定版本。
 
-- [ ] 在 `backend/tests/test_pilot_assignments.py` 中加入验收场景。给一组学生布置 v1，发布后改组和升级文章。学生交两版，老师只分享第一版，并发重交第一版。
-- [ ] 记录改动前的结果，逐项对照以下预期。当时名单有任务，新加入者无旧作业；离班者无访问权。个人练习不抵交，重复提交不增版，旧版本提交不同内容 ⇒ 409。
-- [ ] 在试点库建立作业、分组、接收人快照、提交版本、批回与分享记录。演示适配原组件，试点以授权会话访问。发布时固定包、材料、量规、到期日、辅助上限及接收名单，使用香港本地日期展示。
-- [ ] 支持整班、小组、个人。机构文本可先作为附件，转成可评分任务必须创建校审题包。首次领取才建作答，避免布置时就计为开始。按作业与学生隔离个人练习。退班后即时禁读。
-- [ ] **通过条件**　学生主页可见待交和批回，教师看到同一份阅读证据。其他家庭零可见，已分享版本不随学生后续改稿改变。
+- [x] 在 `backend/tests/test_pilot_assignments.py` 中加入验收场景。给一组学生布置 v1，发布后改组和升级文章。学生交两版，老师只分享第一版，并发重交第一版。
+- [x] 记录改动前的结果，逐项对照以下预期。当时名单有任务，新加入者无旧作业；离班者无访问权。个人练习不抵交，重复提交不增版，旧版本提交不同内容 ⇒ 409。
+- [x] 在试点库建立作业、分组、接收人快照、提交版本、批回与分享记录。演示适配原组件，试点以授权会话访问。发布时固定包、材料、量规、到期日、辅助上限及接收名单，使用香港本地日期展示。
+- [x] 支持整班、小组、个人。机构文本可先作为附件，转成可评分任务必须创建校审题包。首次领取才建作答，避免布置时就计为开始。按作业与学生隔离个人练习。退班后即时禁读。
+- [x] **通过条件**　学生主页可见待交和批回，教师看到同一份阅读证据。其他家庭零可见，已分享版本不随学生后续改稿改变。
 
 ```sh
 npm run test:python -- backend/tests/test_pilot_assignments.py
-playwright-cli run-code --filename scripts/check-school-classroom.playwright.js
+PILOT_CHECK=school-classroom npx --offline --package=@playwright/cli -c 'PYTHONPATH=backend .venv/bin/python scripts/check-pilot.py'
 ```
 
 <a id="c05"></a>
@@ -163,15 +165,16 @@ playwright-cli run-code --filename scripts/check-school-classroom.playwright.js
 
 **接口与约束**　`GET/PUT /api/me/profile`、`PUT /api/me/progress/{activityId}`，均含版本。按 `learnerId,activityId,source,revision` 同步当前步骤和已确认回应，服务端解析用户。
 
-- [ ] 在 `backend/tests/test_learner_profile.py` 中加入验收场景。从设备甲部分完成 2 项，设备乙续做；在共用设备切换到另一学生；离线修改与旧版本并发。
-- [ ] 记录改动前的结果，逐项对照以下预期。进度只归本人；跳过不推断低能力；取消修改保留已交版本；409 保留本地副本供选择，不静默覆盖。
-- [ ] 在服务端保存代号、年级、目标、可用时长、兴趣、困难和偏好。设备上的字号与音色独立。支持跳过偏好、查看用途和重新评估。旧本机草稿按人确认归属后才导入，访客和课堂草稿分开。
-- [ ] 起点检查保留四项。第一批阅读 4 题、词汇 6 词、写作 3 句、口语图片自评。完整分级阅读按 PRD 升级为 3 短篇约 10 分钟并经校审。结果只建议起点，独立测量另走 C06。
-- [ ] **通过条件**　换设备恢复阅读题号、起点回应和偏好。设备退出清理敏感草稿。档案不采集诊断，口语自评不触发录音。
+- [x] 在 `backend/tests/test_learner_profile.py` 中加入验收场景。从设备甲部分完成 2 项，设备乙续做；在共用设备切换到另一学生；离线修改与旧版本并发。
+- [x] 记录改动前的结果，逐项对照以下预期。进度只归本人；跳过不推断低能力；取消修改保留已交版本；409 保留本地副本供选择，不静默覆盖。
+- [x] 在服务端保存代号、年级、目标、可用时长、兴趣、困难和偏好。设备上的字号与音色独立。支持跳过偏好、查看用途和重新评估。旧本机草稿按人确认归属后才导入，访客和课堂草稿分开。
+- [x] 起点检查已实现阅读 4 题、词汇 6 词、写作 3 句、口语图片自评和 3 篇延伸阅读。结果只建议起点，独立测量另走 C06。
+- [ ] 教师校审 3 篇延伸阅读并实测约 10 分钟的目标。
+- [x] **通过条件**　换设备恢复阅读题号、起点回应和偏好。设备退出清理敏感草稿。档案不采集诊断，口语自评不触发录音。
 
 ```sh
 npm run test:python -- backend/tests/test_learner_profile.py
-playwright-cli run-code --filename scripts/check-learner-sync.playwright.js
+PILOT_CHECK=learner-sync npx --offline --package=@playwright/cli -c 'PYTHONPATH=backend .venv/bin/python scripts/check-pilot.py'
 ```
 
 <a id="c06"></a>
@@ -184,15 +187,16 @@ playwright-cli run-code --filename scripts/check-learner-sync.playwright.js
 
 **接口与约束**　`score_probe(events, accommodations) → {num,den,missing,transfer,cohort}`。评理由输出限定 `accepted|needs_step|unsure`；超时或不确定转人工，输入只含授权题文、问题、证据和理由。
 
-- [ ] 在 `backend/tests/test_measurement.py` 中加入验收场景。依次输入独立首次对、先错后对、选前转助、未选退出、获准朗读后答对。
-- [ ] 记录改动前的结果，逐项对照以下预期。主组 1/3，缺测 1，获准安排另列 1/1。首选后转助按当前 check_result 记 0/1 并标 after-pick。重复事件不得扩大分母。
-- [ ] 每名学生的基线、周练和终测锁定题组与技能。只读首次匹配、转助和退出事件。自动提供、主动取提示、中文释义和朗读分别记录。获准辅助另列，缺测不填零。
-- [ ] 把未匹配理由送教师复核，保留原判、复核和原因。先用 ≥50 条仿学生样例覆盖拼写、粵英混合、同义改写、误答和无关输入。模型评理由仅在批准后单独启用，不能回写首选。
-- [ ] **通过条件**　训练与独立分栏。公开误判和待复核数，未通过教学复核时仅用预审规则。两次无法匹配仍允许继续，复核不篡改历史答案。
+- [x] 在 `backend/tests/test_measurement.py` 中加入验收场景。依次输入独立首次对、先错后对、选前转助、未选退出、获准朗读后答对。
+- [x] 记录改动前的结果，逐项对照以下预期。主组 1/3，缺测 1，获准安排另列 1/1。首选后转助按当前 check_result 记 0/1 并标 after-pick。重复事件不得扩大分母。
+- [x] 每名学生的基线、周练和终测锁定题组与技能。只读首次匹配、转助和退出事件。自动提供、主动取提示、中文释义和朗读分别记录。获准辅助另列，缺测不填零。
+- [x] 把未匹配理由送教师复核，保留原判、复核和原因。先用 ≥50 条仿学生样例覆盖拼写、粵英混合、同义改写、误答和无关输入。模型评理由仅在批准后单独启用，不能回写首选。
+- [x] **通过条件**　训练与独立分栏。公开误判和待复核数，未通过教学复核时仅用预审规则。两次无法匹配仍允许继续，复核不篡改历史答案。
 
 ```sh
 npm run test:python -- backend/tests/test_measurement.py
 playwright-cli run-code --filename scripts/check-reading-help.playwright.js
+PILOT_CHECK=measurement npx --offline --package=@playwright/cli -c 'PYTHONPATH=backend .venv/bin/python scripts/check-pilot.py'
 ```
 
 <a id="c07"></a>
@@ -205,14 +209,16 @@ playwright-cli run-code --filename scripts/check-reading-help.playwright.js
 
 **接口与约束**　`TextStyle` 独立于 `Help`；`resolveHelpAudio(lang, voices) → voice|null`。新增模块用相同双语词典，缺翻译在测试中报出键名。
 
-- [ ] 在 `scripts/check-site-accessibility.playwright.js` 中加入验收场景。用无粤语声音设备、最长繁中标签、375px 宽和字号 150% 重跑阅读、写作、课堂和家庭页。
-- [ ] 记录改动前的结果，逐项对照以下预期。正文无横向截断，主操作键盘可达，焦点可见；朗读原词无分隔符。无声音时仍能完成。
-- [ ] 补齐 A04 未覆盖的设置、练习、写作、词汇、课堂表单、错误与空态。分别提供字号、字距、行距、字重、行宽与字体预览及恢复默认。正文可按经审核的标注显示音节、词素或词性。
-- [ ] 支持设备粤语帮助或获准的预录短句。无声音时显示文字与重试。读屏使用未拆分的原词，选择、查词和朗读仍引用原句 ID。独立档关掉学习辅助但保留排版。
-- [ ] **通过条件**　帮助语言与学习内容限制分开。切换排版和音色不增加提示次数，不降低能力估计，无未经批准的外部朗读请求。
+- [x] 在 `scripts/check-site-accessibility.playwright.js` 中加入验收场景。用无粤语声音设备、最长繁中标签、375px 宽和字号 150% 重跑阅读、写作、课堂和家庭页。
+- [x] 记录改动前的结果，逐项对照以下预期。正文无横向截断，主操作键盘可达，焦点可见；朗读原词无分隔符。无声音时仍能完成。
+- [x] 补齐 A04 未覆盖的设置、练习、写作、词汇、课堂表单、错误与空态。分别提供字号、字距、行距、字重、行宽与字体预览及恢复默认。已接入音节、词素和词性标注，独立题关闭。
+- [ ] 校方复核两篇旧文中的 6 处示例标注，并在实体设备核验粤语发音。
+- [x] 支持设备粤语帮助或获准的预录短句。无声音时显示文字与重试。读屏使用未拆分的原词，选择、查词和朗读仍引用原句 ID。独立档关掉学习辅助但保留排版。
+- [x] **通过条件**　帮助语言与学习内容限制分开。切换排版和音色不增加提示次数，不降低能力估计，无未经批准的外部朗读请求。
 
 ```sh
 playwright-cli run-code --filename scripts/check-site-accessibility.playwright.js
+PILOT_CHECK=site-accessibility-pilot npx --offline --package=@playwright/cli -c 'PYTHONPATH=backend .venv/bin/python scripts/check-pilot.py'
 ```
 
 完成每项后，将命令输出、测试环境、失败项和回退方法写入验收记录。只暂存该任务的文件，检查 `git diff --cached --check` 后以简体中文提交。整阶段放行须再通过总计划中的阶段验收。
