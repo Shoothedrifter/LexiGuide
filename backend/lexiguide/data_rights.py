@@ -18,6 +18,8 @@ def erase_learner(db, learner):
         raise ValueError("Erasure not accepted")
     from .assignments import erase_classwork
     erase_classwork(db, learner)
+    db.execute("DELETE FROM probe_exposure WHERE learner_id=?", (learner,))
+    db.execute("DELETE FROM probe_forms WHERE learner_id=?", (learner,))
     from .learner_profile import erase_profile
     erase_profile(db, learner)
     db.execute("DELETE FROM skill_progress WHERE learner_id=?", (learner,))
@@ -120,6 +122,11 @@ def _export(db, actor, learner, now, retention_days):
     if personal:
         from .learner_profile import export_profile
         result.update(export_profile(db, learner, now, retention_days))
+        if has_consent(db, learner, "evaluation", now):
+            result["checkResponses"] = [dict(r) for r in db.execute("""SELECT f.wave, f.cohort, e.seq,
+                e.item, e.action, e.value FROM probe_events e JOIN probe_forms f ON f.id=e.stream
+                WHERE f.learner_id=? AND f.expires_ms>=? AND f.updated_ms>=?
+                ORDER BY f.assigned_ms,e.seq""", (learner, now, now-retention_days*DAY_MS))]
         result["support"] = [dict(r) for r in db.execute("""SELECT skill,level,streak,decision,updated_ms
             FROM skill_progress WHERE learner_id=? AND updated_ms>=?""", (learner, now-retention_days*DAY_MS))]
     return result

@@ -132,7 +132,8 @@ def assess(action, value, events, lesson=CITY, policy=None):
     if action == "pick" and stage == "evidence" and any(s["id"] == value for s in sentences):
         return "matched" if value in question["evidence"] else "retry"
     if action == "reason" and stage == "reason" and value.strip():
-        if normalize_reason(value) in question["reasons"]:
+        from .measurement import reason_verdict
+        if reason_verdict(question, value) == "accepted":
             return "accepted"
         return "review" if reasons else "revise"
     if action == "skip" and not help["independent"] and stage == "evidence" and len(picks) >= 2:
@@ -266,7 +267,9 @@ class ReadingStore:
                 if self.pilot:
                     db.execute("DELETE FROM learning_facts WHERE expires_ms < ?", (now,))
                     db.execute("DELETE FROM measurement_allocations WHERE expires_ms < ?", (now,))
-                    if db.execute("SELECT 1 FROM sqlite_master WHERE name='skill_progress'").fetchone():
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE name='learner_profiles'").fetchone():
+                        from .measurement import cleanup_probes
+                        cleanup_probes(db, now, self.retention_days)
                         from .assignments import cleanup_classwork
                         cleanup_classwork(db, now, self.retention_days)
                         from .learner_profile import cleanup_profile

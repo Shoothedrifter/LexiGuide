@@ -1,0 +1,326 @@
+[
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "He finds it hard to make friends.",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "Leo has trouble making friends",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "他很難交到朋友",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "Leo struggles to make frends",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "佢覺得 make friends 好難",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "He cannot easily meet a friend.",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "Making frends is not easy",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "He says making friends is difficult",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "It is hard for Leo to make new friends",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "He already knows everybody.",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "The man has no friends.",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "He hates making friends",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "唔知",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "My pet is a cat",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "Because",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "The park is too far",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "He cannot see the gate",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 0,
+    "response": "I like rice",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He goes to the park every day.",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "Leo visits the park every day",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "他每天都去公園",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He goes there evry day",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "日日都去 the park",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He makes a daily park trip.",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He keeps going back to the park",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "Every day shows it is a routine",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He visits the park daily.",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He went only once",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He never goes outside",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "The woman took a ferry",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "No",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "He goes to school every day",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "The man is smiling",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "Only on Sundays",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "I do not enjoy football",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 1,
+    "response": "佢冇去過公園",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "Leo is no longer afraid",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "He feels less afraid now",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "他現在不再害怕",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "He isnt scared anymore",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "Leo 冇咁驚啦",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "His fear went away.",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "He was afraid before but now he feels safe",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "He has stopped being scared",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "Now he feels safer.",
+    "valid": true
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "He is even more afraid",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "Leo is angry",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "Yes",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "佢好驚",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "The seed shelf is empty",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "The bench is brown",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "The man is scared",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "Leo has a hat",
+    "valid": false
+  },
+  {
+    "pack": "reading-01.v1",
+    "question": 2,
+    "response": "He was never frightened",
+    "valid": false
+  }
+]

@@ -38,7 +38,7 @@ class PilotDB:
             self.path.touch(mode=0o600, exist_ok=False)
         scripts = sorted(Path(__file__).with_name("migrations").glob("[0-9][0-9][0-9]_*.sql"))
         versions = [int(p.name[:3]) for p in scripts]
-        if len(versions) < 4 or versions != list(range(1, len(scripts) + 1)):
+        if len(versions) < 8 or versions != list(range(1, len(scripts) + 1)):
             raise RuntimeError("Pilot migrations missing or out of sequence")
         with self.transaction(write=True) as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_snapshot_seal'").fetchone():

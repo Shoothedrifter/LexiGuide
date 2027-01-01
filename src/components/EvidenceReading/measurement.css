@@ -1,0 +1,10 @@
+.assessment :is(form,fieldset) { display:grid; grid-template-columns:minmax(0,1fr); gap:1rem; min-width:0; }
+.assessment fieldset { border:0; padding:0; }
+.assessment :is(legend,summary) { font-weight:700; padding-block:.75rem; max-width:100%; }
+.assessment .probe-line { display:flex; align-items:baseline; gap:.65rem; padding-block:.45rem; font-weight:400; cursor:pointer; }
+.assessment .probe-line input { flex:none; width:1.1rem; height:1.1rem; accent-color:var(--forest); }
+.assessment textarea { display:block; width:100%; font:inherit; min-height:5rem; border:1px solid var(--forest); border-radius:.4rem; }
+.assessment :is(button,select) { white-space:normal; max-width:100%; justify-self:start; }
+.assessment ul { display:flex; flex-wrap:wrap; gap:.6rem 1.3rem; list-style:none; padding:0; }
+.assessment, .pilot-shelf details { min-width:0; overflow-wrap:anywhere; }
+.pilot-shelf summary { cursor:pointer; padding:.5rem 0; }

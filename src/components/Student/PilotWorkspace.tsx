@@ -1,5 +1,6 @@
 import { SchoolClassroom } from '../Classroom/SchoolClassroom'
 import { LearnerProfile } from './LearnerProfile'
+import { Assessments, ExplanationReviews } from '../EvidenceReading/Measurement'
 import { SkillSupport } from '../EvidenceReading/SkillSupport'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchPracticePacks, readingLessons } from '../../lib/reading-lessons'
@@ -139,6 +140,8 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     {workspace.learners.map(learner => <section className="pilot-learner" key={learner.id}>
       {!student && <h2>{learner.id}</h2>}
       {role === "teacher" && learner.canRead && <SkillSupport lang={lang} learner={learner.id} />}
+      {learner.canMeasure && <Assessments learner={learner.id} teacher={!student} lang={lang} />}
+      {role === 'teacher' && learner.canRead && <ExplanationReviews learner={learner.id} lang={lang} />}
       {!learner.canRead && <p>{t('Reading needs school and guardian approval.','閱讀須由學校及家長同意。')}</p>}
       {student && learner.canRead && <div className="pilot-shelf">{catalogue.filter(lesson => learner.availablePacks.includes(lesson.pack)).map((lesson, i) => {
         const prior = learner.attempts.find(a => a.pack === lesson.pack)
