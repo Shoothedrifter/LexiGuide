@@ -16,10 +16,10 @@ async currentPage => {
     // Hold a local utterance open so cancellation can be observed without a system voice.
     await context.addInitScript(() => {
       window.testSpeech = { playing: false, cancelled: false }
-      Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {}, configurable: true })
+      Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { constructor(text) { this.text = text } }, configurable: true })
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
         getVoices: () => [{ name: 'Samantha', lang: 'en-US', localService: true }],
-        speak: utterance => { window.testSpeech.playing = true; utterance.onstart?.() },
+        speak: utterance => { window.testSpeech.playing = true; window.testSpeech.text = utterance.text; utterance.onstart?.() },
         cancel: () => { window.testSpeech.cancelled = true; window.testSpeech.playing = false },
       } })
     })
@@ -115,6 +115,9 @@ async currentPage => {
     if (!await selected.isChecked()) throw Error('Support change lost the evidence selection')
     await button(student, 'Listen to the story').click()
     await student.waitForFunction(() => window.testSpeech.playing)
+    const spoken = await student.evaluate(() => window.testSpeech.text)
+    const story = await student.locator('.story-sentence span').allTextContents()
+    if (spoken !== story.join(' ')) throw Error('Read-aloud contains text outside the story')
     await button(student, 'Try an independent question').click()
     await student.getByRole('heading', { name: 'On the Ferry' }).waitFor()
     if (!await student.evaluate(() => window.testSpeech.cancelled && !window.testSpeech.playing)) throw Error('Speech did not stop')
@@ -132,6 +135,11 @@ async currentPage => {
     await teacher.locator('.check-summary').getByText('1 / 1', { exact: true }).waitFor()
     await teacher.locator('.report-stats').getByText('2 / 2', { exact: true }).waitFor()
     await teacher.getByText('Finished the check', { exact: true }).waitFor()
+    await button(teacher, '繁中').click()
+    if (!(await teacher.locator('.report-question h3').last().innerText()).includes('Which sentence shows Mina')) {
+      throw Error('Teacher translated the independent measurement question')
+    }
+    await button(teacher, 'English').click()
 
     const other = await browser.newContext()
     try {

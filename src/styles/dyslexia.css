@@ -327,3 +327,12 @@ input:focus-visible, textarea:focus-visible, select:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* Keep the language control legible as text grows, including inside role headers. */
+.student-home .language-switch {
+  min-height: 44px;
+  border: 1px solid #81938c;
+  border-radius: .5rem;
+  white-space: nowrap;
+}
+.student-home .language-switch:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }

@@ -335,7 +335,7 @@ def test_clarify_permissions_across_four_levels_and_check(lesson):
     act, resume, _ = lesson
     assert not resume().get("clarification")
     assert act("more")["help"]["level"] == 4
-    assert set(act("clarify", "word")["clarification"]["words"]) == {"p1s1", "p2s2", "p4s1"}
+    assert act("clarify", "word")["clarification"]["kind"] == "word"
     assert not act("less").get("clarification")
     act("clarify", "word")
     assert not act("less").get("clarification")
@@ -376,7 +376,7 @@ def test_all_six_questions_offer_scoped_help_without_marking_notes(tmp_path, pac
         rewrite = act("clarify", "question")["clarification"]["text"]
         rewrites.add(rewrite["en"])
         assert rewrite["zh"] and rewrite != question["ask"]
-        assert set(act("clarify", "word")["clarification"]["words"]) == lesson.glosses
+        assert act("clarify", "word")["clarification"]["kind"] == "word"
         step = act("clarify", "step")["clarification"]["text"]
         assert not view["hints"] and step["zh"]
         assert not any(reason in str(view).lower() for reason in question["reasons"])
@@ -429,3 +429,29 @@ def test_pause_choice_rejected_without_eligible_action(lesson, sequence):
         with pytest.raises(ApiError):
             act("pause-choice", choice)
     assert resume() == locked
+
+
+def test_read_only_report_does_not_bypass_independent_question_language(lesson):
+    act, _, report = lesson
+    act("less")
+    act("less")
+    assert all(set(q) == {"en"} for q in report()["questions"])
+    act("more")
+    assert "zh" in report()["questions"][0]
+    act("start-check")
+    assert set(report()["questions"][-1]) == {"en"}
+    act("use-help")
+    assert set(report()["questions"][-1]) == {"en"}
+
+
+def test_glossary_cannot_double_as_an_answer_key(tmp_path):
+    from lexiguide.reading_lessons import LESSONS
+    store = ReadingStore(tmp_path, 30)
+    store.initialize()
+    for lesson in LESSONS.values():
+        answers = set.union(*(q["evidence"] for q in lesson.questions))
+        assert lesson.glosses - answers
+        attempt = str(uuid4())
+        store.open(attempt, lesson.pack)
+        reply = store.submit(attempt, command(0, "clarify", "word"))
+        assert reply["clarification"] == {"kind": "word", "seq": 1}

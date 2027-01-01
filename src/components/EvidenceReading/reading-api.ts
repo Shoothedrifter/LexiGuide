@@ -11,7 +11,7 @@ export type Action = 'pick' | 'hint' | 'reason' | 'skip' | 'next' | 'more' | 'le
   | 'use-help' | 'start-check' | 'skip-check' | 'translate' | 'frame' | 'listen' | 'gloss' | 'clarify' | 'pause-choice'
 export type ClarifyKind = 'question' | 'word' | 'step'
 type Clarification = { seq: number } & (
-  { kind: 'word'; words: string[] } | { kind: 'question' | 'step'; text: Copy }
+  { kind: 'word' } | { kind: 'question' | 'step'; text: Copy }
 )
 export const levelName: Record<Level, Copy> = {
   1: { en: 'Exam-ready', zh: '獨立' }, 2: { en: 'Light', zh: '輕量' },
@@ -77,7 +77,7 @@ export interface Report {
   checkTitle: string | null
   version: number
   sentences: Sentence[]
-  questions: Copy[]
+  questions: { en: string; zh?: string }[]
   check: CheckResult
   practiceTotal: number
   events: ReadingEvent[]
@@ -144,12 +144,14 @@ export function rememberReadingPosition(attempt: string, { stage, index, total, 
   }
 }
 
-export function readingShortcutLabel(lesson: ReadingLesson) {
+export function readingShortcutLabel(lesson: ReadingLesson, lang: Lang = 'en') {
+  const zh = lang === 'zh'
   const attempt = existingAttempt(lesson)
-  if (!attempt) return 'Start reading'
+  if (!attempt) return zh ? '開始閱讀' : 'Start reading'
   const reading = lastReadingPosition(attempt)
-  if (!reading) return 'Continue reading'
-  if (reading.checking) return 'Continue independent question'
+  if (!reading) return zh ? '繼續閱讀' : 'Continue reading'
+  if (reading.checking) return zh ? '繼續獨立題' : 'Continue independent question'
+  if (zh) return reading.stage === 'done' ? '回看已完成的閱讀' : '繼續第 ' + (reading.index + 1) + ' 題'
   return reading.stage === 'done' ? 'View completed reading' : 'Continue question ' + (reading.index + 1)
 }
 

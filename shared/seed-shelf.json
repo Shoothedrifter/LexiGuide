@@ -12,7 +12,11 @@
   ],
   "glosses": {
     "seed1": { "term": "shelf", "meaning": "A flat board for holding things.", "chinese": "架子" },
+    "seed2": { "term": "envelopes", "meaning": "Paper covers for holding letters or small things.", "chinese": "信封" },
+    "seed3": { "term": "alike", "meaning": "Similar to each other.", "chinese": "相似" },
     "seed4": { "term": "label", "meaning": "A small sign that tells you what something is.", "chinese": "標籤" },
-    "seed6": { "term": "notebook", "meaning": "A small book with pages for writing.", "chinese": "筆記簿" }
+    "seed5": { "term": "lunchtime", "meaning": "The time of day when people eat lunch.", "chinese": "午飯時間" },
+    "seed6": { "term": "notebook", "meaning": "A small book with pages for writing.", "chinese": "筆記簿" },
+    "seed7": { "term": "packed", "meaning": "Put things into a bag or container.", "chinese": "裝好" }
   }
 }

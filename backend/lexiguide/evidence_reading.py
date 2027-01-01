@@ -32,7 +32,7 @@ def clarification_available(kind, stage, checking, level):
     return kind in ("question", "step") or (kind == "word" and level >= 3)
 
 
-def current_clarification(rows, lesson, question, stage, checking, level):
+def current_clarification(rows, question, stage, checking, level):
     # A change of step or support level closes the previous explanation, even
     # when a learner later restores that level.
     for event in reversed(rows):
@@ -44,10 +44,8 @@ def current_clarification(rows, lesson, question, stage, checking, level):
         if not clarification_available(kind, stage, checking, level):
             break
         result = {"kind": kind, "seq": event["seq"]}
-        if kind == "word":
-            # Share the same short list on every question, never a target sentence.
-            result["words"] = sorted(lesson.glosses)
-        else:
+        # Word meanings come from the public pack. Never return sentence IDs here.
+        if kind != "word":
             result["text"] = question["rephrase"] if kind == "question" else STEP_INSTRUCTIONS[stage]
         return result
     return None
@@ -173,7 +171,7 @@ def snapshot(events, report, lesson=CITY):
     feedback = next((e["outcome"] for e in reversed(rows) if e["action"] in ("reason", "pick", "skip")), None)
     completed_at = next((e["at"] for e in events if e["question"] == total - 1 and e["action"] == "next"), None)
     return {"pack": lesson.pack, "title": CHECK_TITLE if checking else lesson.title,
-            "clarification": current_clarification(rows, lesson, question, stage, checking, policy["level"]),
+            "clarification": current_clarification(rows, question, stage, checking, policy["level"]),
             "sentences": CHECK_SENTENCES if checking else lesson.sentences, "help": policy,
             "checkAvailable": lesson.has_check, "check": probe, "checking": checking, "frame": frame,
             "version": len(events), "report": report, "stage": stage, "index": index, "total": total,
@@ -311,9 +309,18 @@ class ReadingStore:
         lesson = LESSONS[session["pack"]]
         probe = check_result(events, len(lesson.questions))
         started = probe["status"] != "not-started"
+        # The learner can open this link too. Keep the check in English and
+        # apply the practice policy independently, even while a check is open.
+        total = len(lesson.questions)
+        practice = [e for e in events if e["question"] < total]
+        index, stage, *_ = question_state(practice, lesson)
+        bilingual = help_state(practice, index, stage, total)["chinese"]
+        questions = [q["ask"] if bilingual else {"en": q["ask"]["en"]} for q in lesson.questions]
+        if started:
+            questions.append({"en": CHECK_QUESTION["ask"]["en"]})
         return {"policyVersion": POLICY_VERSION, "pack": lesson.pack, "title": lesson.title, "checkTitle": CHECK_TITLE if lesson.has_check else None, "version": len(events), "check": probe, "practiceTotal": len(lesson.questions),
                 "sentences": lesson.sentences + (CHECK_SENTENCES if started else []),
-                "questions": [q["ask"] for q in lesson.questions] + ([CHECK_QUESTION["ask"]] if started else []),
+                "questions": questions,
                 "events": report_events(events, lesson)}
 
 

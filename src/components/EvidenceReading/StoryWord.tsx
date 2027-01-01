@@ -23,8 +23,8 @@ export function StoryWord({ lang, lesson, word, sentence, chinese, disabled, onL
     }}>{word.term} · {t('word meaning', '詞義')}</button>
     <dialog ref={dialog} aria-label={t('Meaning of ', '詞義 · ') + word.term} onClose={() => { setOpen(false); trigger.current?.focus() }}>
       <h3 lang="en">{word.term}</h3><p lang="en">{word.meaning}</p>{chinese && <p lang="zh-Hant">{word.chinese}</p>}
-      {open && <WordAudio text={word.term} label={t('Hear word', '聆聽單詞')} />}
-      {open && chinese && <WordAudio text={word.chinese} lang="zh-HK" label={t('Hear Cantonese meaning', '聆聽粵語詞義')} />}
+      {open && <WordAudio uiLang={lang} text={word.term} label={t('Hear word', '聆聽單詞')} />}
+      {open && chinese && <WordAudio uiLang={lang} text={word.chinese} lang="zh-HK" label={t('Hear Cantonese meaning', '聆聽粵語詞義')} />}
       <blockquote lang="en">{sentence}</blockquote><p role="status">{notice === 'saved' ? t('Saved to ' + lesson.wordPackTitle + '.', '已儲存至故事詞包。')
         : notice === 'failed' && t('Could not save this word on this device.', '無法在此裝置儲存單詞。')}</p>
       <button onClick={() => dialog.current?.close()}>{t('Back to sentence', '返回句子')}</button>

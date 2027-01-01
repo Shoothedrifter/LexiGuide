@@ -34,10 +34,9 @@ export function QuestionHelp({ reading, lesson, lang, disabled, open, onOpen, on
           {option('step', t('What do I do next?', '下一步怎樣做？'))}
         </div>
         <div role="status" aria-atomic="true">
-          {answer?.kind === 'word' && reading.help.level >= 3 && <dl>{answer.words.map(id => {
-            const word = lesson.glosses[id]
-            return word && <div key={id}><dt lang="en">{word.term}</dt><dd>{t(word.meaning, word.chinese)}</dd></div>
-          })}</dl>}
+          {answer?.kind === 'word' && reading.help.level >= 3 && <dl>{Object.values(lesson.glosses).sort((a, b) => a.term.localeCompare(b.term, 'en')).map(word =>
+            <div key={word.term}><dt lang="en">{word.term}</dt><dd>{t(word.meaning, word.chinese)}</dd></div>
+          )}</dl>}
           {answer && answer.kind !== 'word' && <p>{answer.text[lang]}</p>}
         </div>
         <button type="button" className="lesson-link" onClick={close}>{t('Back to the question', '返回本題')}</button>

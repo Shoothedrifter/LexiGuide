@@ -21,7 +21,8 @@ export interface Work {
   id: string; title: string; prompt: string; due: string; rubric: string; kind: Kind
   pupils: Record<string, TurnIn>
 }
-export interface View { materials?: LibraryItem[]; rubrics?: LibraryItem[]; role: Role; name: string; roster?: Record<string, string>; notes?: Record<string, string>; work: Work[] }
+export interface CheckPreview { pack: string; title: string; content: string }
+export interface View { checkPreview?: CheckPreview; classroomId?: string; materials?: LibraryItem[]; rubrics?: LibraryItem[]; role: Role; name: string; roster?: Record<string, string>; notes?: Record<string, string>; work: Work[] }
 export async function demoRequest<T>(token: string | null, body?: object): Promise<T> {
   const response = await fetch('/api/demo-classrooms' + (token ? '/view' : ''), {
     method: body ? 'POST' : 'GET', cache: 'no-store',

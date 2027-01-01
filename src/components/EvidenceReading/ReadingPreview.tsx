@@ -19,15 +19,15 @@ export function ReadingPreview({ lang, lesson }: { lang: Lang; lesson: ReadingLe
   useEffect(() => heading.current?.focus(), [])
   return <main className="lesson-wrap">
     <button type="button" onClick={() => backTo('#read')}>{t('Back to Read', '返回書架')}</button>
-    <article className="portal-card preview-story" lang="en">
-      <h1 ref={heading} tabIndex={-1}>{lesson.title}</h1>
+    <article className="portal-card preview-story">
+      <h1 lang="en" ref={heading} tabIndex={-1}>{lesson.title}</h1>
       <p>{t('Read the story before you start the questions.', '開始答題前，可以先讀故事。')}</p>
       {settings.ttsEnabled && !attempt && <button onClick={() => playback && playback.phase !== 'unavailable' ? stop() :
         speak({ target: { kind: 'task', id: lesson.id }, text: lesson.content, localSpeechOnly: true, lang: 'en' })}>
         {playback && playback.phase !== 'unavailable' ? t('Stop reading aloud', '停止朗讀') : t('Listen first', '先聆聽原文')}
       </button>}
       {playback?.phase === 'unavailable' && <p role="status">{t('Audio unavailable on this device.', '此裝置暫時無法朗讀。')}</p>}
-      {lesson.content.split('\n').map(line => <p key={line}>{line}</p>)}
+      {lesson.content.split('\n').map(line => <p lang="en" key={line}>{line}</p>)}
       <label htmlFor="preview-prediction">{lesson.prediction[lang]}</label>
       <textarea id="preview-prediction" value={prediction} onChange={e => setPrediction(e.target.value)} maxLength={500} rows={2} />
       <div className="lesson-actions"><PageLink className="lesson-cta" href={lesson.reader}>

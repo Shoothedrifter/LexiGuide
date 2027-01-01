@@ -150,7 +150,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   }
 
   const retry = () => pending.current ? void submit(pending.current.action, pending.current.value) : setReload(n => n + 1)
-  const issue = error && <div role="alert" className="reading-issue">{error} <button onClick={retry} disabled={busy}>{t('Try again','重試')}</button></div>
+  const issue = error && <div role="alert" className="reading-issue">{t(error, '暫時無法連線，請再試一次。')} <button onClick={retry} disabled={busy}>{t('Try again','重試')}</button></div>
   if (!reading) return <main className="lesson-wrap">{issue || <p role="status">{t('Opening the story…','正在開啟故事…')}</p>}</main>
   const startCheck = reading.checkAvailable && reading.check.status === 'not-started' && (reading.stage === 'evidence' || reading.stage === 'done') &&
     <button type="button" disabled={blocked} onClick={() => void submit('start-check')}>{t('Try an independent question','試一道獨立題')}</button>

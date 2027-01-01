@@ -143,3 +143,17 @@ body[data-bg='green'] .student-home { --paper: var(--bg-green-base); }
 .classroom-form { display: grid; gap: .8rem; }
 .classroom-form label { display: grid; gap: .3rem; }
 .classroom-form button, .demo-bar button { border: 1px solid #81938c; justify-self: start; }
+.student-feature .reading-origin { margin-top: .6rem; color: #d7e5da; font-size: .95rem; }
+.classroom-form, .classroom-form label { grid-template-columns: minmax(0, 1fr); }
+.classroom-form :is(input, select, textarea) { min-width: 0; }
+.classroom-form button, .demo-bar button { max-width: 100%; }
+.portal-actions > *, .home-tools > * { min-width: 0; }
+.demo-bar { justify-content: space-between; }
+.pack-preview { border-inline-start: .22rem solid var(--forest); padding-inline-start: .9rem; }
+.pack-preview h3 { margin-top: 0; }
+.pack-preview .draft-text { margin-top: .6rem; }
+@media (max-width: 480px) {
+  .lesson-shell .portal-content:has(> .lesson-wrap) { padding: 0; }
+  .lesson-shell .portal-content:has(> .lesson-wrap) > button { margin: .6rem; }
+  .student-plan li { grid-template-columns: auto minmax(0, 1fr) auto; }
+}

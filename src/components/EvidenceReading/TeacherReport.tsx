@@ -63,10 +63,12 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
   const referred = events.find(e => e.outcome === 'review' || e.outcome === 'skipped')
   const wrong = picks.find(e => e.outcome === 'retry')
   const hint = events.find(e => e.action === 'hint')
-  const example = referred ?? wrong ?? hint
+  const asked = practice.find(e => e.action === 'clarify')
+  const example = referred ?? wrong ?? hint ?? asked
   const nextStep = referred ? t('Read the flagged response together. Ask which words support the learner’s thinking.','一起重看待覆核的作答，請學生指出支持想法的詞。')
     : wrong ? t('Compare the first choice with the question. Ask which words make one sentence a closer match.','把首次選句與問題比較，請學生指出哪個詞令證據更貼切。')
     : hint ? t('Ask which clue helped, then try a similar question with one fewer hint.','問哪個線索有幫助，再用少一個提示試一道相近的題目。')
+    : asked ? t('Ask the learner to restate the question and describe the next step.', '請學生用自己的話重述題意，再說說下一步怎樣做。')
     : picks.length || events.some(e => e.action === 'use-help') ? t('Invite the learner to explain another choice in their own words.','請學生用自己的話解釋另一個選擇。')
     : t('Start the story in the student view. The first action will appear here.','在學生頁開始閱讀，第一次作答會出現在這裏。')
 
@@ -112,7 +114,7 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
   return <main className="lesson-wrap">
     <div className="lesson-heading"><div><p className="lesson-kicker">{t('Teacher report · Demo learner','教師報告 · 示範學生')}</p><h1 lang={report ? 'en' : undefined}>{report?.title ?? t('Reading report', '閱讀報告')}</h1></div>
       <span role="status" className="report-status">{error ? t('Updates paused','更新暫停') : report ? t('● Live report','● 即時報告') : t('Connecting…','連線中…')}</span></div>
-    {error && <div role="alert" className="reading-issue">{error} <button onClick={() => setRetry(v => v + 1)}>{t('Reconnect','重新連線')}</button></div>}
+    {error && <div role="alert" className="reading-issue">{t(error, '暫時無法更新報告，請檢查連線或連結。')} <button onClick={() => setRetry(v => v + 1)}>{t('Reconnect','重新連線')}</button></div>}
     {report && <>
       <section className="teach-next"><h2>{t('What to teach next','下一步教甚麼')}</h2><p>{nextStep}</p>
         {example && <a href={'#event-' + example.seq} onClick={e => { e.preventDefault(); document.getElementById('event-' + example.seq)?.focus() }}>
@@ -128,7 +130,8 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
         {report.questions.map((question, index) => {
           const rows = events.filter(e => e.question === index)
           if (!rows.length) return null
-          return <section key={index} className="report-question"><h3>{index === report.practiceTotal ? report.checkTitle : t('Question','問題') + ' ' + (index + 1)} · {question[lang]}</h3><ol>
+          return <section key={index} className="report-question"><h3>{index === report.practiceTotal ? report.checkTitle : t('Question','問題') + ' ' + (index + 1)} · <span lang={index === report.practiceTotal || !question.zh || lang === 'en' ? 'en' : 'zh-Hant'}>
+            {index === report.practiceTotal ? question.en : question[lang] ?? question.en}</span></h3><ol>
             {rows.map(e => <li key={e.seq} id={'event-' + e.seq} tabIndex={-1}>
               <time dateTime={e.at}>{new Date(e.at).toLocaleTimeString(lang === 'en' ? 'en-GB' : 'zh-HK', {hour:'2-digit', minute:'2-digit', second:'2-digit'})}</time>
               <div><strong>{entry(e)}</strong>

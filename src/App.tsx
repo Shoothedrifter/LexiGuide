@@ -4,6 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { LocaleContext, useLocale, useStoredLocale } from './lib/locale'
 import { useApp, type ChatMessage } from './hooks/useApp'
 import { useTTS } from './hooks/useTTS'
 import { useSTT } from './hooks/useSTT'
@@ -36,6 +37,7 @@ import { SettingsScreen } from './components/Settings/SettingsScreen'
 import { MaterialReader } from './components/MaterialReader/MaterialReader'
 import type { ReaderPosition } from './lib/material-reader'
 
+const wadeDemo = import.meta.env.VITE_WADE_DEMO === '1'
 const readerHash = '#materials'
 const readerPath = '/materials'
 const materialGoals = ['Find the main idea', 'Find a detail that supports my answer']
@@ -50,20 +52,32 @@ function isReaderLocation() {
 
 export default function App() {
   const hash = useSyncExternalStore(subscribeRoute, () => window.location.hash)
-  if (hash === '#demo' || hash.startsWith('#demo/')) return <DemoClassroom route={hash} />
-  if (/^#city-report(?:\/[^/]*)?$/.test(hash)) return <EvidenceWorkspace route={hash} />
-  return <LearningApp route={hash} />
+  const locale = useStoredLocale()
+  const [settings, setSettings] = useState<Settings>(() => loadSettings())
+  useEffect(() => {
+    document.body.dataset.bg = settings.bgColor
+    document.body.dataset.readingLayout = settings.readingLayout ?? 'standard'
+    document.documentElement.style.setProperty('--font-scale', String(settings.fontSize / 18))
+  }, [settings])
+  const changeSettings = useCallback((next: Settings) => { setSettings(next); saveSettings(next) }, [])
+  return <LocaleContext.Provider value={locale}>
+    {hash === '#demo' || hash.startsWith('#demo/') ? <DemoClassroom route={hash} />
+      : /^#city-report(?:\/[^/]*)?$/.test(hash) ? <EvidenceWorkspace route={hash} />
+      : <LearningApp route={hash} settings={settings} handleSettingsChange={changeSettings} />}
+  </LocaleContext.Provider>
 }
 
-function LearningApp({ route }: { route: string }) {
+function LearningApp({ route, settings, handleSettingsChange }: {
+  route: string; settings: Settings; handleSettingsChange: (settings: Settings) => void
+}) {
+  const { t } = useLocale()
   useStudentReturnFocus(route)
   const app = useApp()
-  const [settings, setSettings] = useState<Settings>(() => loadSettings())
-  const readerOpen = isReaderLocation()
+  const readerOpen = !wadeDemo && isReaderLocation()
   const sessionVisible = route === '#session' || (!route && app.screen !== 'welcome')
   const [readerTarget, setReaderTarget] = useState<ReaderPosition>()
   const [materialFeatures, setMaterialFeatures] = useState<{ available: boolean; externalLayout: boolean } | null>(null)
-  const needsMaterialFeatures = readerOpen || !route || route === '#student-home'
+  const needsMaterialFeatures = !wadeDemo && (readerOpen || !route || route === '#student-home')
   const [materialAnswerDraft, setMaterialAnswerDraft] = useState('')
   const { playback, speak, speakAuto, stop: stopSpeech } = useTTS({
     rate: settings.ttsSpeed,
@@ -141,19 +155,6 @@ function LearningApp({ route }: { route: string }) {
     })
   }
 
-  /* 设置 → body 属性（背景色/字号即时生效） */
-  useEffect(() => {
-    document.body.dataset.bg = settings.bgColor
-    document.body.dataset.readingLayout = settings.readingLayout ?? 'standard'
-    document.documentElement.style.setProperty(
-      '--font-scale',
-      String(settings.fontSize / 18)
-    )
-    saveSettings(settings)
-  }, [settings])
-
-  const handleSettingsChange = useCallback((s: Settings) => setSettings(s), [])
-
   const focusMaterialStep = useCallback((element: HTMLElement | null) => element?.focus(), [])
   const openReader = useCallback(() => {
     setReaderTarget(undefined)
@@ -168,14 +169,14 @@ function LearningApp({ route }: { route: string }) {
   const status = <>
     {app.error && <div className="card" role="alert">
       <p>{app.error}</p>
-      <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>Try again</button>
+      <button type="button" className="btn-secondary" disabled={app.working} onClick={() => void app.retry()}>{t('Try again', '重試')}</button>
     </div>}
-    {app.working && <p role="status">Loading session…</p>}
+    {app.working && <p role="status">{t('Loading session…', '正在載入練習…')}</p>}
   </>
   const resumeLink = app.sessionId || app.materialDraft || app.hasPending
-    ? <PageLink href="#session">Continue {app.task?.title ?? 'learning session'}</PageLink> : null
+    ? <PageLink href="#session">{t('Continue ', '繼續')}{app.task?.title ?? t('learning session', '練習')}</PageLink> : null
   const header = (tab: StudentTab) => <StudentHeader active={tab}>
-    {tab === 'Home' && <><PageLink href="#demo">Demo classroom</PageLink><a href="#city-report">Teacher report</a><PageLink href="#me/settings">Settings</PageLink></>}
+    {tab === 'Home' && <><PageLink href="#demo">{t('Demo classroom', '示範課室')}</PageLink><a href="#city-report">{t('Teacher report', '教師報告')}</a><PageLink href="#me/settings">{t('Settings', '設定')}</PageLink></>}
   </StudentHeader>
 
   if (readerOpen) {
@@ -311,10 +312,10 @@ function LearningApp({ route }: { route: string }) {
             onSend={(t) => void app.sendStudent(t)}
             onReplay={replayMessage}
             onPlayTask={replayTask}
-            onOpenMaterial={source ? () => openReaderAt({
+            onOpenMaterial={!wadeDemo && source ? () => openReaderAt({
               materialId: source.materialId, revision: source.revision, pageNumber: source.pageNumber, segmentId: source.segmentIds[0],
             }) : undefined}
-            onOpenCitation={source ? (citation) => openReaderAt(citation) : undefined}
+            onOpenCitation={!wadeDemo && source ? (citation) => openReaderAt(citation) : undefined}
             onStopPlayback={stopSpeech}
             onDontUnderstand={app.dontUnderstand}
             onEnd={() => { stopSpeech(); app.endSession() }}

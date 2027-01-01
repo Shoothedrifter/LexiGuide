@@ -1,4 +1,6 @@
 import { useLayoutEffect, type ComponentProps, type ReactNode } from 'react'
+import { useLocale } from '../../lib/locale'
+import { LanguageSwitch } from './LanguageSwitch'
 import { BrandLogo } from '../Brand/BrandLogo'
 import { isMePage, isPracticePage, navigate, studentRoute } from '../../lib/student-navigation'
 import '../GoalSetter/student-home.css'
@@ -42,12 +44,13 @@ export function PageLink({ href, children, onClick, returnTo, ...props }: Compon
   }}>{children}</a>
 }
 
-export function StudentHeader({ active, children, zh = false }: { active: StudentTab; children?: ReactNode; zh?: boolean }) {
+export function StudentHeader({ active, children }: { active: StudentTab; children?: ReactNode }) {
+  const zh = useLocale().lang === 'zh'
   return <header className="student-home student-bar portal-header">
     <PageLink href="#student-home" aria-label={zh ? '學生首頁' : 'Student home'}><BrandLogo /></PageLink>
     <nav aria-label={zh ? '學生導覽' : 'Student navigation'}>
       {tabs.map(([tab, chinese, hash]) => <PageLink key={tab} href={hash} aria-current={active === tab ? 'page' : undefined}>{zh ? chinese : tab}</PageLink>)}
     </nav>
-    {children && <div className="home-tools">{children}</div>}
+    <div className="home-tools">{children}<LanguageSwitch /></div>
   </header>
 }
