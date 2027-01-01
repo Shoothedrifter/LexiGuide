@@ -61,16 +61,18 @@ def candidate(root, restored):
                 raise RuntimeError("Pilot did not stop")
 
 
-def exercise(root, restored=False):
+def exercise(root, restored=False, check=None):
     with candidate(root, restored) as (pilot, origin):
         counts = {"student-a": 1, "teacher-b": 1} if restored else {
             "student-a": 2, "student-b": 3, "student-c": 1, "student-d": 1, "teacher-a": 1,
             "teacher-b": 1, "guardian-a": 1, "guardian-none": 1,
         }
+        if check:
+            counts = {actor: 4 for actor in counts}
         codes = {actor: [issue_invitation(pilot, actor) for _ in range(n)] for actor, n in counts.items()}
         with subprocess.Popen(["node", "scripts/check-pilot.mjs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               text=True, bufsize=1) as child:
-            child.stdin.write(json.dumps(dict(origin=origin, codes=codes, restored=restored)) + "\n")
+            child.stdin.write(json.dumps(dict(origin=origin, codes=codes, restored=restored, check=check)) + "\n")
             child.stdin.flush()
             for line in child.stdout:
                 if line.strip() == "SNAPSHOT":
@@ -81,6 +83,8 @@ def exercise(root, restored=False):
                     print(line.strip(), flush=True)
             if child.wait():
                 raise SystemExit("Browser rehearsal failed")
+        if check:
+            return
         with pilot.transaction() as db:
             assert not db.execute("SELECT 1 FROM attempt_context WHERE learner_id IN ('student-b','student-c')").fetchone()
             assert db.execute("SELECT 1 FROM erasure_ledger WHERE learner_id='student-b'").fetchone()
@@ -97,5 +101,9 @@ if __name__ == "__main__":
         subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
                         "-subj", "/CN=localhost", "-keyout", "key.pem", "-out", "cert.pem"],
                        cwd=root, stderr=subprocess.DEVNULL, check=True)
-        exercise(root)
-        exercise(root, restored=True)
+        check = os.environ.get("PILOT_CHECK")
+        if check and check not in ("cross-pack-support", "school-classroom", "learner-sync", "measurement", "site-accessibility-pilot"):
+            raise ValueError("Unknown rehearsal")
+        exercise(root, check=check)
+        if not check:
+            exercise(root, restored=True)

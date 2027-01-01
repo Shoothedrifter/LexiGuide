@@ -87,6 +87,37 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
     if (!pilot && reading?.stage === 'reason') sessionStorage.setItem(draftKey, draft)
   }, [draftKey, draft, reading?.stage])
 
+  // Policy changes do not increment the student's answer version. Revalidate even when idle.
+  useEffect(() => {
+    if (!pilot || !reading) return
+    const controller = new AbortController()
+    const recheck = async () => {
+      if (locked.current || document.hidden) return
+      try {
+        const next = await apiRequest<Reading>('/api/pilot/attempts/' + encodeURIComponent(attempt), undefined, controller.signal)
+        if (controller.signal.aborted || locked.current) return
+        if (next.version !== reading.version) setReload(n => n + 1)
+        else if (next.help.supportVersion !== reading.help.supportVersion || next.help.level !== reading.help.level ||
+                 next.help.undo !== reading.help.undo || next.help.suggestion?.target !== reading.help.suggestion?.target) {
+          setReading(next)
+          setHelpOpen(false)
+        }
+      } catch (e) {
+        if (!controller.signal.aborted && e instanceof ReadingError && [401, 403, 404].includes(e.status)) {
+          setReading(null)
+          setError(e.message)
+        }
+      }
+    }
+    const timer = setInterval(recheck, 3000)
+    document.addEventListener('visibilitychange', recheck)
+    return () => {
+      clearInterval(timer)
+      controller.abort()
+      document.removeEventListener('visibilitychange', recheck)
+    }
+  }, [pilot, attempt, reading])
+
   const blocked = busy || Boolean(pending.current)
   const pause = useReadingPause({
     learner: assignment ? 'assigned.' + (assignment.learnerKey ?? attempt) : 'personal.' + workOwner(),
@@ -105,7 +136,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
     try {
       const path = encodeURIComponent(attempt) + '/actions'
       const send = (cmd: Command) => pilot
-        ? apiRequest<Reading>('/api/pilot/attempts/' + path, cmd)
+        ? apiRequest<Reading>('/api/pilot/attempts/' + path, { ...cmd, supportVersion: reading?.help.supportVersion })
         : request<Reading>(path, cmd)
       let updated = await send(command)
       // A retry may return a later snapshot if another window already moved on.
@@ -231,7 +262,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
           {reading.hints.length > 0 && <ol className="lesson-hints" aria-live="polite">{reading.hints.map((hint, i) => <li key={i}>{hint[lang]}</li>)}</ol>}
           <div className="lesson-actions"><button className="lesson-cta" disabled={blocked || !selected} onClick={() => void submit('pick', selected)}>{t('Check my evidence','核對證據')}</button>
             {reading.hints.length < reading.hintLimit && <button disabled={blocked} onClick={() => void submit('hint')}>{reading.offeredHint ? t('Use hint 1','使用提示 1') : reading.hints.length ? t('Next hint','下一個提示') : t('Get a hint','取提示')}</button>}</div>
-          {reading.help.level === 2 && reading.hints.length >= reading.hintLimit &&
+          {reading.help.level === 2 && !reading.help.locked && (reading.help.ceiling ?? 4) > 2 && reading.hints.length >= reading.hintLimit &&
             <button disabled={blocked} onClick={() => void submit('more')}>{t('Switch to Guided for more hints','轉用引導級別取得更多提示')}</button>}
           {!reading.help.independent && reading.picks.length >= 2 && <button className="lesson-link" disabled={blocked} onClick={() => void submit('skip')}>{t('Ask my teacher and move on','請老師跟進並繼續')}</button>}
         </>}

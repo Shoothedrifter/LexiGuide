@@ -25,6 +25,10 @@ export interface CheckResult {
   transfer: 'before-pick' | 'after-pick' | null
 }
 export interface Help {
+  locked?: boolean
+  ceiling?: Level
+  supportVersion?: number
+  skill?: string
   policyVersion: string
   level: Level
   undo: Level | null
@@ -71,6 +75,8 @@ export interface ReadingEvent {
   at: string
 }
 export interface Report {
+  previews?: { question: number; after: number }[]
+  support?: string
   policyVersion: string
   pack: string
   title: string
@@ -170,9 +176,9 @@ export async function request<T>(path: string, body?: unknown, signal?: AbortSig
   return apiRequest<T>('/api/evidence-reading/' + path, body, signal)
 }
 
-export async function apiRequest<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+export async function apiRequest<T>(path: string, body?: unknown, signal?: AbortSignal, method?: 'PUT'): Promise<T> {
   const response = await fetch(path, {
-    method: body === undefined ? 'GET' : 'POST', headers: clientHeaders(body !== undefined),
+    method: method ?? (body === undefined ? 'GET' : 'POST'), headers: clientHeaders(body !== undefined),
     body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal,
   })
   if (!response.ok) {

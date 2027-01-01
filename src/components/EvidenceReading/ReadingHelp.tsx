@@ -17,7 +17,7 @@ export function ReadingHelp({ reading, lang, disabled, onAction }: Props) {
     <p>{t('Read in English and choose evidence on your own. Switch to guided practice for hints, Chinese or read-aloud. Your report records that choice.',
       '先獨立閱讀英文短文並選句。想取提示、查看中文或聆聽故事時可轉用引導練習，報告會記下這次選擇。')}</p>
     {reading.stage !== 'resolved' && <div className="help-controls">
-      {change('use-help', t('Switch to guided practice','轉用引導練習'))}
+      {(help.ceiling ?? 4) > 1 && change('use-help', t('Switch to guided practice','轉用引導練習'))}
       {change('skip-check', t('Leave this check','離開獨立練習'))}
     </div>}
   </aside>
@@ -33,12 +33,13 @@ export function ReadingHelp({ reading, lang, disabled, onAction }: Props) {
         {change('keep', t('Keep my level','保持目前級別'))}
       </div>
     </div>}
+    {help.locked ? <p>{t('Your teacher set this level.', '老師已固定這個支援級別。')}</p> :
     <details><summary>{t('Adjust support','調整支援')}</summary>
       <div className="help-controls">
         {help.level > 1 && change('less', t('One level less','減少一級'))}
-        {help.level < 4 && change('more', t('One level more','增加一級'))}
+        {help.level < (help.ceiling ?? 4) && change('more', t('One level more','增加一級'))}
       </div>
-    </details>
+    </details>}
     {help.undo && change('undo', t('Return to ', '恢復至') + levelName[help.undo][lang])}
     {reading.checking && reading.stage !== 'resolved' && change('skip-check', t('Leave this check','離開獨立練習'))}
   </aside>

@@ -28,3 +28,7 @@
   .pilot-bar { gap:.35rem; }
   .pilot-site .pilot-bar button { padding:.45rem .65rem; }
 }
+.skill-panel { display:grid; gap:.75rem; }
+.skill-panel summary { cursor:pointer; padding:.7rem 0; font-weight:bold; }
+.skill-panel select { display:block; max-width:100%; font:inherit; min-height:44px; background:var(--paper); padding:.45rem; border:1px solid var(--forest); border-radius:.4rem; }
+.skill-panel label, .skill-panel .pilot-row > div { min-width:0; }

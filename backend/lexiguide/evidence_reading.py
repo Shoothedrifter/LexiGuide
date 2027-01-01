@@ -10,10 +10,12 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 
 from .city_lesson import CHECK_QUESTION, CHECK_SENTENCES, CHECK_TITLE, words
+from .pack_catalog import practice_versions
 from .reading_lessons import CITY, LESSONS
 from .contracts import is_integer, is_uuid, iso_time, parse_time
 from .errors import ApiError
-from .learning_facts import discard_provisional_check, record_reading
+from .learning_facts import discard_provisional_check, record_display, record_reading
+from .skill_progress import POLICY, apply_event, attempt_policy
 from .retention import DAY_MS, is_expired, now_ms
 from .reading_help import DECISIONS, LEVEL_CHANGES, POLICY_VERSION, check_result, help_state, transition
 
@@ -81,10 +83,10 @@ def question_state(events, lesson=CITY):
     return index, stage, picks, reasons, hints
 
 
-def assess(action, value, events, lesson=CITY):
+def assess(action, value, events, lesson=CITY, policy=None):
     total = len(lesson.questions)
     index, stage, picks, reasons, hints = question_state(events, lesson)
-    help = help_state(events, index, stage, total)
+    help = policy or help_state(events, index, stage, total)
     level = help["level"]
     if action == "start-check" and lesson.has_check and stage in ("evidence", "done") and check_result(events, total)["status"] == "not-started":
         return f"{level}>1"
@@ -97,8 +99,11 @@ def assess(action, value, events, lesson=CITY):
         return "left-check"
     if action in DECISIONS:
         if action == "use-help" and checking and help["independent"] and stage != "resolved":
-            return "1>3"
-        if help["independent"]:
+            target = min(3, help.get("ceiling", 4))
+            if target == 1:
+                invalid()
+            return f"1>{target}"
+        if help["independent"] or help.get("locked"):
             invalid()
         if action == "undo" and help["undo"] is not None:
             return f"{level}>{help['undo']}"
@@ -106,7 +111,7 @@ def assess(action, value, events, lesson=CITY):
             return f"{level}>{help['suggestion']['target']}"
         if action in ("more", "less"):
             target = level + (1 if action == "more" else -1)
-            if 1 <= target <= 4:
+            if 1 <= target <= help.get("ceiling", 4):
                 return f"{level}>{target}"
         invalid()
     if action == "gloss" and not checking and level >= 3 and value in lesson.glosses:
@@ -150,7 +155,7 @@ def reviewed_questions(events, lesson=CITY):
     return answers
 
 
-def snapshot(events, report, lesson=CITY):
+def snapshot(events, report, lesson=CITY, *, policy=None):
     total = len(lesson.questions)
     index, stage, picks, reasons, hints = question_state(events, lesson)
     probe = check_result(events, total)
@@ -158,7 +163,7 @@ def snapshot(events, report, lesson=CITY):
     question = None
     if stage != "done":
         question = CHECK_QUESTION if checking else lesson.questions[index]
-    policy = help_state(events, index, stage, total)
+    policy = policy or help_state(events, index, stage, total)
     rows = [e for e in events if e["question"] == index] if question else []
     # Content can be shown again at a permitted level, but never leaks via the
     # exam snapshot, even if the learner used it before changing level.
@@ -261,6 +266,8 @@ class ReadingStore:
                 if self.pilot:
                     db.execute("DELETE FROM learning_facts WHERE expires_ms < ?", (now,))
                     db.execute("DELETE FROM measurement_allocations WHERE expires_ms < ?", (now,))
+                    if db.execute("SELECT 1 FROM sqlite_master WHERE name='skill_progress'").fetchone():
+                        db.execute("DELETE FROM skill_progress WHERE updated_ms<?", (now - self.retention_days * DAY_MS,))
 
     def expired(self, updated):
         return is_expired(round(parse_time(updated).timestamp() * 1000), self.clock(), self.retention_days)
@@ -279,12 +286,18 @@ class ReadingStore:
     def events(db, attempt):
         return db.execute("SELECT * FROM events WHERE attempt=? ORDER BY seq", (attempt,)).fetchall()
 
-    def student_snapshot(self, attempt, events, lesson, report=None):
-        result = snapshot(events, report, lesson)
+    def student_snapshot(self, attempt, events, lesson, report=None, *, db=None):
+        policy = None
+        if self.pilot and db is not None:
+            index, stage, *_ = question_state(events, lesson)
+            policy = attempt_policy(db, attempt, events, lesson, index, stage, self.clock())
+        result = snapshot(events, report, lesson, policy=policy)
         if self.pilot:
             result.pop("report")
             result["attemptId"] = attempt
             result["help"]["listen"] = False
+            if policy and policy["policyVersion"] == POLICY:
+                record_display(db, attempt, lesson, result, self.clock(), self.summary_days)
         return result
 
     def open(self, attempt, pack=None):
@@ -297,6 +310,8 @@ class ReadingStore:
             prior = db.execute("SELECT updated FROM attempts WHERE id=?", (attempt,)).fetchone()
             if prior and self.expired(prior["updated"]):
                 db.execute("DELETE FROM attempts WHERE id=?", (attempt,))
+            if (not prior or self.expired(prior["updated"])) and (pack or CITY.pack) not in practice_versions():
+                invalid("This pack is no longer available.")
             db.execute("INSERT INTO attempts VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
                        (attempt, str(uuid4()), pack or CITY.pack, iso_time(self.clock())))
             row = db.execute("SELECT report, pack FROM attempts WHERE id=?", (attempt,)).fetchone()
@@ -323,17 +338,27 @@ class ReadingStore:
             session = db.execute("SELECT report, pack, updated FROM attempts WHERE id=?", (attempt,)).fetchone()
             if not session or self.expired(session["updated"]):
                 raise ApiError(404, "NOT_FOUND", "Reading session has expired.")
+            if session["pack"] not in practice_versions():
+                raise ApiError(409, "PACK_WITHDRAWN", "This version is read-only.")
             lesson = LESSONS[session["pack"]]
             events = self.events(db, attempt)
             prior = next((e for e in events if e["request"] == request), None)
             if prior:
                 if (prior["action"], prior["value"], prior["seq"] - 1) != (action, value, version):
                     raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Request already used.")
-                return self.student_snapshot(attempt, events, lesson, session["report"])
+                return self.student_snapshot(attempt, events, lesson, session["report"], db=db)
             if version != len(events):
                 raise ApiError(409, "VERSION_CONFLICT", "Reading changed in another window.", len(events))
-            outcome = assess(action, value, events, lesson)
             index, stage, *_ = question_state(events, lesson)
+            policy = attempt_policy(db, attempt, events, lesson, index, stage, self.clock()) if self.pilot else None
+            if policy and "supportVersion" in command and (not is_integer(command["supportVersion"], 0)
+                    or command["supportVersion"] != policy["supportVersion"]):
+                raise ApiError(409, "SUPPORT_CHANGED", "Support changed. Refresh this question.", policy["supportVersion"])
+            if index == len(lesson.questions) and stage != "done" and not lesson.has_check:
+                raise ApiError(409, "CHECK_WITHDRAWN", "This check is read-only.")
+            if policy and action == "undo" and not policy["undo"]:
+                raise ApiError(409, "SUPPORT_CHANGED", "This choice cannot be restored.", policy["supportVersion"])
+            outcome = assess(action, value, events, lesson, policy)
             if action == "start-check":
                 index = len(lesson.questions)
             occurred = self.clock()
@@ -342,14 +367,16 @@ class ReadingStore:
                        (attempt, version + 1, request, index, action, value, outcome, now))
             db.execute("UPDATE attempts SET updated=? WHERE id=?", (now, attempt))
             events = self.events(db, attempt)
+            if policy:
+                apply_event(db, attempt, events, lesson, policy, occurred, self.retention_days)
             if record_facts:
                 offered = None
-                if action == "next" or action in LEVEL_CHANGES:
+                if not policy and (action == "next" or action in LEVEL_CHANGES):
                     offered = report_events(events, lesson)[-1].get("offeredOn")
-                record_reading(db, events, lesson, session["updated"], occurred, self.summary_days, offered)
+                record_reading(db, events, lesson, session["updated"], occurred, self.summary_days, offered, policy=policy)
             elif self.pilot and index == len(lesson.questions) and stage != "resolved":
                 discard_provisional_check(db, attempt)
-            result = self.student_snapshot(attempt, events, lesson, session["report"])
+            result = self.student_snapshot(attempt, events, lesson, session["report"], db=db)
         self.notify()
         return result
 
@@ -367,6 +394,29 @@ class ReadingStore:
             events = self.events(db, session["id"])
         return self.render_report(events, LESSONS[session["pack"]])
 
+    def pilot_report(self, db, attempt, events, lesson):
+        """Use the current visibility limits and only actual, version-bound offer receipts."""
+        report = self.render_report(events, lesson)
+        owner = db.execute("SELECT policy_version FROM attempt_context WHERE attempt_id=?", (attempt,)).fetchone()
+        report["policyVersion"] = owner[0]
+        for index, question in enumerate(lesson.questions):
+            policy = attempt_policy(db, attempt, events, lesson, index, "evidence", self.clock())
+            if policy:
+                report["questions"][index] = question["ask"] if policy["chinese"] else {"en": question["ask"]["en"]}
+        if owner[0] != POLICY:
+            return report
+        report["events"] = [{k: row[k] for k in ("seq", "question", "action", "value", "outcome", "at")}
+                            for row in events]
+        report["previews"] = []
+        for row in db.execute("""SELECT * FROM support_displays WHERE attempt_id=? AND after_seq<=?
+                                  ORDER BY after_seq""", (attempt, len(events))):
+            if row["kind"] == "preview":
+                report["previews"].append({"question": row["question"], "after": row["after_seq"]})
+            elif row["after_seq"] and not attempt_policy(db, attempt, events, lesson,
+                    row["question"], "evidence", self.clock())["locked"]:
+                report["events"][row["after_seq"]-1]["suggestion"] = {"target":row["target"], "reason":row["kind"]}
+        return report
+
     @staticmethod
     def render_report(events, lesson):
         probe = check_result(events, len(lesson.questions))
@@ -380,7 +430,7 @@ class ReadingStore:
         questions = [q["ask"] if bilingual else {"en": q["ask"]["en"]} for q in lesson.questions]
         if started:
             questions.append({"en": CHECK_QUESTION["ask"]["en"]})
-        return {"policyVersion": POLICY_VERSION, "pack": lesson.pack, "title": lesson.title, "checkTitle": CHECK_TITLE if lesson.has_check else None, "version": len(events), "check": probe, "practiceTotal": len(lesson.questions),
+        return {"policyVersion": POLICY_VERSION, "pack": lesson.pack, "title": lesson.title, "checkTitle": CHECK_TITLE if lesson.has_check or started else None, "version": len(events), "check": probe, "practiceTotal": len(lesson.questions),
                 "sentences": lesson.sentences + (CHECK_SENTENCES if started else []),
                 "questions": questions,
                 "events": report_events(events, lesson)}

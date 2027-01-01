@@ -28,6 +28,7 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout>
     let version = -1
+    let support = ''
     let key = token
     setReport(null)
     setError('')
@@ -41,9 +42,13 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
         }
         const path = pilot ? '/api/pilot/attempts/' + encodeURIComponent(key) + '/report'
           : '/api/evidence-reading/reports/' + encodeURIComponent(key)
-        const update = await apiRequest<Report | {version: number}>(path + '?after=' + version, undefined, controller.signal)
+        const update = await apiRequest<Report | {version: number}>(path + '?after=' + version + support, undefined, controller.signal)
         if (controller.signal.aborted) return
-        if ('events' in update) { setReport(update); version = update.version }
+        if ('events' in update) {
+          setReport(update)
+          version = update.version
+          support = update.support ? '&support=' + encodeURIComponent(update.support) : ''
+        }
         setError('')
         timer = setTimeout(watch, 20)
       } catch (e) {
@@ -61,7 +66,9 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
   const practice = events.filter(e => report && e.question < report.practiceTotal)
   const practicePicks = practice.filter(e => e.action === 'pick')
   const firstPicks = practicePicks.filter((e, i) => practicePicks.findIndex(p => p.question === e.question) === i)
-  const unhinted = firstPicks.filter(p => p.outcome === 'matched' && !practice.some(e =>
+  const previews = report?.previews ?? practice.flatMap(e => e.offeredOn === undefined ? [] : [{ question: e.offeredOn, after: e.seq }])
+  const unhinted = firstPicks.filter(p => p.outcome === 'matched' &&
+    !previews.some(view => view.question === p.question && view.after < p.seq) && !practice.some(e =>
     e.seq < p.seq && (e.offeredOn === p.question || (e.question === p.question && e.action === 'hint'))))
   const referred = events.find(e => e.outcome === 'review' || e.outcome === 'skipped')
   const wrong = picks.find(e => e.outcome === 'retry')
@@ -125,6 +132,7 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
       <div className="report-stats">
         <div><strong>{unhinted.length} / {firstPicks.length}</strong><span>{t('Practice first picks correct without a hint','練習中未見提示而首次選對')}</span></div>
         <div><strong>{practice.filter(e => e.action === 'hint').length}</strong><span>{t('Practice hints requested','練習中已取提示')}</span></div>
+        <div><strong>{previews.filter(p => p.question < report.practiceTotal).length}</strong><span>{t('Automatic previews','自動預覽')}</span></div>
         <div><strong>{practicePicks.length - firstPicks.length}</strong><span>{t('Practice evidence retries','練習中重新選句次數')}</span></div>
       </div>
       {report.checkTitle && <CheckSummary check={report.check} title={report.checkTitle} lang={lang}/>}

@@ -16,6 +16,8 @@ def erase_learner(db, learner):
     """Run in one transaction, both on the live store and on an isolated recovery copy."""
     if not db.execute("SELECT 1 FROM erasure_ledger WHERE learner_id=?", (learner,)).fetchone():
         raise ValueError("Erasure not accepted")
+    db.execute("DELETE FROM skill_progress WHERE learner_id=?", (learner,))
+    db.execute("DELETE FROM skill_locks WHERE learner_id=?", (learner,))
     db.execute("DELETE FROM learning_facts WHERE learner_id=?", (learner,))
     db.execute("DELETE FROM measurement_allocations WHERE learner_id=?", (learner,))
     # events and attempt_context (including the shared version) cascade from attempts.
@@ -93,7 +95,7 @@ def _export(db, actor, learner, now, retention_days):
     attempts = []
     for row in db.execute("""SELECT a.id, c.pack_version, c.policy_version, c.shared_version
           FROM attempts a JOIN attempt_context c ON c.attempt_id=a.id
-          WHERE c.learner_id=? AND a.pack=c.pack_version AND a.updated>=? AND (? OR c.shared_version IS NOT NULL)
+          WHERE c.learner_id=? AND c.assignment_id IS NULL AND a.pack=c.pack_version AND a.updated>=? AND (? OR c.shared_version IS NOT NULL)
           ORDER BY a.updated, a.id""", (learner, iso_time(now - retention_days * DAY_MS), personal)):
         events = db.execute("""SELECT seq, question, action, value, outcome, at FROM events
             WHERE attempt=? AND (? OR seq<=?) ORDER BY seq""", (row["id"], personal, row["shared_version"]))
@@ -105,11 +107,15 @@ def _export(db, actor, learner, now, retention_days):
             skill_id AS skillId, pack_version AS packVersion, policy_version AS policyVersion,
             purpose, support_level AS supportLevel, first_pick AS firstPick, unassisted_first AS unassistedFirst, transfer, elapsed_ms AS elapsedMs,
             occurred_ms AS occurredMs, outcome_code AS outcomeCode FROM learning_facts
-            WHERE learner_id=? AND expires_ms>=? ORDER BY occurred_ms, stream_id, seq, source""", (learner, now))]
+            WHERE learner_id=? AND expires_ms>=? AND activity_id=pack_version ORDER BY occurred_ms, stream_id, seq, source""", (learner, now))]
         allocations = [dict(row) for row in db.execute("""SELECT wave, item_version AS itemVersion, purpose, status
             FROM measurement_allocations WHERE learner_id=? AND expires_ms>=? ORDER BY wave, item_version""",
                                                        (learner, now))]
-    return {"exportedAt": iso_time(now), "attempts": attempts, "facts": facts, "allocations": allocations}
+    result = {"exportedAt": iso_time(now), "attempts": attempts, "facts": facts, "allocations": allocations}
+    if personal:
+        result["support"] = [dict(r) for r in db.execute("""SELECT skill,level,streak,decision,updated_ms
+            FROM skill_progress WHERE learner_id=? AND updated_ms>=?""", (learner, now-retention_days*DAY_MS))]
+    return result
 
 
 def _invalid():

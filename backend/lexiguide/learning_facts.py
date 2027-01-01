@@ -1,6 +1,7 @@
-"""Write v1 reading facts using the open event transaction and its server-side context."""
+"""Write reading facts using the open event transaction and its server-side context."""
 from .city_lesson import CHECK_QUESTION, SKILL
 from .contracts import parse_time
+from .skill_progress import skill_at
 from .reading_help import help_state
 from .retention import DAY_MS
 
@@ -26,10 +27,12 @@ def append_fact(db, fact):
     return True
 
 
-def question_id(lesson, index):
+def question_id(lesson, index, version="reading-v2"):
     if index == len(lesson.questions):
         return CHECK_QUESTION["id"]
     # Both the pack version and ordinal are pinned for the older seed-shelf pack.
+    if version == "reading-v1" and lesson.pack == "seed-shelf.v1":
+        return f"q{index + 1}"
     return lesson.questions[index].get("id", f"q{index + 1}")
 
 
@@ -55,12 +58,12 @@ def discard_provisional_check(db, stream):
                   AND unassisted_first=1 AND outcome_code='matched'""", (stream,))
 
 
-def record_reading(db, events, lesson, previous_at, occurred_ms, summary_days, offered):
+def record_reading(db, events, lesson, previous_at, occurred_ms, summary_days, offered, *, policy=None):
     event = events[-1]
     stream = event["attempt"]
     context = db.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (stream,)).fetchone()
     index = event["question"]
-    item = question_id(lesson, index)
+    item = question_id(lesson, index, context["policy_version"])
     total = len(lesson.questions)
     purpose = "practice" if index < total else "self-check"
     cohort = "self"
@@ -87,9 +90,9 @@ def record_reading(db, events, lesson, previous_at, occurred_ms, summary_days, o
         transfer = "after-pick" if picked else "before-pick"
     fact = dict(
         source=context["source"], stream_id=stream, seq=event["seq"], learner_id=context["learner_id"],
-        activity_id=context["assignment_id"] or lesson.pack, kind=kind, question_id=item, skill_id=SKILL,
+        activity_id=context["assignment_id"] or lesson.pack, kind=kind, question_id=item, skill_id=skill_at(lesson, index) if policy else SKILL,
         pack_version=context["pack_version"], policy_version=context["policy_version"],
-        purpose=purpose, cohort=cohort, support_level=help_state(events, index, "evidence", total)["level"],
+        purpose=purpose, cohort=cohort, support_level=(policy["level"] if policy and kind != "start-check" else help_state(events, index, "evidence", total)["level"]),
         first_pick=first_pick, transfer=transfer,
         unassisted_first=_unassisted_first(db, events, item, total, occurred_ms) if first_pick else None,
         elapsed_ms=max(0, occurred_ms - round(parse_time(previous_at).timestamp() * 1000)),
@@ -98,5 +101,32 @@ def record_reading(db, events, lesson, previous_at, occurred_ms, summary_days, o
     append_fact(db, fact)
     if offered is not None:
         append_fact(db, {**fact, "source": "reading-offer", "kind": "hint-offered",
-                         "question_id": question_id(lesson, offered), "outcome_code": "offered",
-                         "first_pick": None, "transfer": None, "elapsed_ms": None})
+                         "skill_id": skill_at(lesson, offered) if policy else SKILL, "question_id": question_id(lesson, offered, context["policy_version"]), "outcome_code": "offered",
+                         "first_pick": None, "unassisted_first": None, "transfer": None, "elapsed_ms": None})
+
+
+def record_display(db, attempt, lesson, state, now, summary_days):
+    """Capture the first actual display. Polls and repeated level changes do not count twice."""
+    from .consents import has_consent
+    index, seq = state["index"], state["version"]
+    suggestion = state["help"]["suggestion"]
+    if suggestion:
+        db.execute("INSERT OR IGNORE INTO support_displays VALUES (?,?,?,?,?)",
+                   (attempt, index, seq, suggestion["reason"], suggestion["target"]))
+    if not state["offeredHint"]:
+        return
+    fresh = db.execute("INSERT OR IGNORE INTO support_displays VALUES (?,?,?,'preview',NULL)",
+                       (attempt, index, seq))
+    if not fresh.rowcount:
+        return
+    context = db.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (attempt,)).fetchone()
+    if not has_consent(db, context["learner_id"], "evaluation", now):
+        return
+    # The offer stream uses its own positive item ordinal and is independent of answer receipts.
+    append_fact(db, dict(source="reading-offer", stream_id=attempt, seq=index+1,
+        learner_id=context["learner_id"], activity_id=context["assignment_id"] or lesson.pack,
+        kind="hint-offered", question_id=question_id(lesson, index), skill_id=skill_at(lesson,index),
+        pack_version=lesson.pack, policy_version=context["policy_version"],
+        purpose="practice" if index < len(lesson.questions) else "self-check", cohort="self", support_level=4,
+        first_pick=None, unassisted_first=None, transfer=None, elapsed_ms=None, occurred_ms=now,
+        expires_ms=now + summary_days*DAY_MS, outcome_code="offered"))

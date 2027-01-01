@@ -128,6 +128,13 @@ def _replay_authority(db, now):
     for row in db.execute("SELECT learner_id FROM main.erasure_ledger").fetchall():
         erase_learner(db, row[0])
     db.execute("UPDATE main.data_requests SET status='done', updated_ms=? WHERE status!='done'", (now,))
+    # Never reinstate a superseded preference or a weaker, historical teacher restriction.
+    db.execute("""DELETE FROM main.skill_progress WHERE (learner_id,skill,policy) IN
+               (SELECT learner_id,skill,policy FROM (SELECT * FROM main.skill_progress EXCEPT SELECT * FROM live.skill_progress))""")
+    db.execute("DELETE FROM main.skill_locks")
+    db.execute("""INSERT INTO main.skill_locks SELECT l.* FROM live.skill_locks l
+        JOIN main.users u ON l.learner_id=u.id JOIN main.users t ON l.teacher_id=t.id
+        WHERE u.active=1 AND t.active=1""")
     db.execute("DELETE FROM main.pilot_backups")
     db.execute("INSERT INTO main.pilot_backups SELECT * FROM live.pilot_backups WHERE expires_ms>=?", (now,))
 

@@ -1,5 +1,6 @@
+import { SkillSupport } from '../EvidenceReading/SkillSupport'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { readingLessons } from '../../lib/reading-lessons'
+import { fetchPracticePacks, readingLessons } from '../../lib/reading-lessons'
 import { apiRequest, ReadingError, type Lang } from '../EvidenceReading/reading-api'
 import { StudentReading } from '../EvidenceReading/StudentReading'
 import { TeacherReport } from '../EvidenceReading/TeacherReport'
@@ -7,12 +8,12 @@ import { PhotoReview } from '../MaterialReader/PhotoReview'
 import { DataRights } from './DataRights'
 import type { Principal } from './SignIn'
 
-type Item = { attemptId: string; pack: string }
+type Item = { attemptId: string; pack: string; classwork?: boolean }
 type Attempt = Item & { version: number; sharedVersion: number | null }
 type Approval = { id: string; version: string; purpose: 'reading' | 'evaluation' | 'photos' }
-type Learner = { id: string; canRead: boolean; canPhoto: boolean; attempts: Attempt[]; summaries: Item[]; approvals: Approval[] }
+type Learner = { id: string; availablePacks: string[]; canMeasure: boolean; canRead: boolean; canPhoto: boolean; attempts: Attempt[]; summaries: Item[]; approvals: Approval[] }
 type Workspace = { userId: string; learners: Learner[]; photoMode: 'off' | 'synthetic' | 'approved-photo' }
-type Score = { numerator: number; denominator: number; hints: number; clarifications: number }
+type Score = { numerator: number; denominator: number; offers: number; hints: number; clarifications: number }
 type Summary = { practice: Score; check: Score }
 type View = { kind: 'reading' | 'report'; item: Item } | { kind: 'summary'; item: Item; data: Summary }
 type Props = { user: Principal; lang: Lang; onExpired: () => void; onErased: () => void }
@@ -24,6 +25,14 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   const role = user.roles[0]
   const student = role === 'student'
   const guardian = role === 'guardian'
+  const [catalogue, setCatalogue] = useState<typeof readingLessons>([])
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchPracticePacks(controller.signal).then(setCatalogue).catch(() => {
+      if (!controller.signal.aborted) setProblem(true)
+    })
+    return () => controller.abort()
+  }, [])
   const [workspace, setWorkspace] = useState<Workspace>()
   const [view, setView] = useState<View>()
   const [photo, setPhoto] = useState(location.hash === '#pilot-photo')
@@ -40,14 +49,18 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
       setWorkspace(data)
       setView(previous => {
         if (!previous) return
+        if (previous.item.classwork) return data.learners.some(l => l.canRead) ? previous : undefined
         const list = previous.kind === 'summary' ? 'summaries' : 'attempts'
         return data.learners.some(l => l[list].some(i => i.attemptId === previous.item.attemptId)) ? previous : undefined
       })
       return data
     } catch (error) {
       if (request !== generation.current) return
-      setWorkspace(undefined)
-      setView(undefined)
+      // Transient disconnects must not discard an unsynced profile or a pending conflict.
+      if (error instanceof ReadingError && [401, 403, 404].includes(error.status)) {
+        setWorkspace(undefined)
+        setView(undefined)
+      }
       setProblem(true)
       if (error instanceof ReadingError && error.status === 401) onExpired()
     }
@@ -107,7 +120,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
         const score = view.data[key]
         return <section key={key} className="pilot-paper"><h2>{key === 'practice' ? t('Practice','練習') : t('Independent check','獨立練習')}</h2>
           <p>{t('Correct independent first choices','首次獨立選對')} · {score.denominator ? score.numerator + ' / ' + score.denominator : t('No attempts','尚未作答')}</p>
-          <p>{t('Hints','提示')} · {score.hints}　{t('Clarifications','提問')} · {score.clarifications}</p>
+          <p>{t('Automatic previews','自動預覽')} · {score.offers}　{t('Hints','提示')} · {score.hints}　{t('Clarifications','提問')} · {score.clarifications}</p>
         </section>
       })}</main></>
   }
@@ -121,12 +134,16 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     {!workspace.learners.length && <p>{t('No linked learners.','未有連結的學生。')}</p>}
     {workspace.learners.map(learner => <section className="pilot-learner" key={learner.id}>
       {!student && <h2>{learner.id}</h2>}
+      {role === "teacher" && learner.canRead && <SkillSupport lang={lang} learner={learner.id} />}
       {!learner.canRead && <p>{t('Reading needs school and guardian approval.','閱讀須由學校及家長同意。')}</p>}
-      {student && learner.canRead && <div className="pilot-shelf">{readingLessons.map((lesson, i) => {
+      {student && learner.canRead && <div className="pilot-shelf">{catalogue.filter(lesson => learner.availablePacks.includes(lesson.pack)).map((lesson, i) => {
         const prior = learner.attempts.find(a => a.pack === lesson.pack)
         return <article key={lesson.pack} className="pilot-paper">
           <p className="lesson-kicker">{t('Story','故事')} 0{i + 1}</p><h2 lang="en">{lesson.title}</h2>
           <p>{t(lesson.description, lesson.descriptionZh)}</p>
+          <details><summary>{t('Preview story','預覽故事')}</summary>
+            {lesson.content.split('\n').map((line, index) => <p key={index} lang="en">{line}</p>)}
+          </details>
           <button className="pilot-primary" disabled={busy} onClick={() => perform(() => open(lesson.pack))}>
             {prior ? t('Continue reading','繼續閱讀') : t('Start reading','開始閱讀')}</button>
         </article>
@@ -134,9 +151,9 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
       {allowPhoto && <a className="pilot-photo" href="#pilot-photo">{t('Review a photo','核對相片')}</a>}
       {!student && learner.canRead && !learner.attempts.length && <p>{guardian ? t('No reports shared yet.','尚未有分享的報告。') : t('No readings yet.','尚未開始閱讀。')}</p>}
       {learner.attempts.map(item => <div className="pilot-row" key={item.attemptId}>
-        <strong lang="en">{lessonFor(item)?.title}</strong>
+        <strong lang="en">{lessonFor(item)?.title ?? item.pack}</strong>
         <button onClick={() => setView({ kind: 'report', item })}>{guardian ? t('View shared report','查看分享報告') : t('View report','查看報告')}</button>
-        {student && item.version > 0 && (item.version === item.sharedVersion
+        {student && learner.availablePacks.includes(item.pack) && item.version > 0 && (item.version === item.sharedVersion
           ? <span role="status">{t('Shared version ','已分享版本 ')}{item.version}</span>
           : <button disabled={busy} onClick={() => perform(async () => {
             await apiRequest(path(item) + '/share', { version: item.version })
@@ -144,7 +161,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
           })}>{t('Share with guardian','與家長分享')}</button>)}
       </div>)}
       {learner.summaries.map(item => <div className="pilot-row" key={item.attemptId}>
-        <strong lang="en">{lessonFor(item)?.title}</strong>
+        <strong lang="en">{lessonFor(item)?.title ?? item.pack}</strong>
         <button disabled={busy} onClick={() => perform(async () => {
           const data = await apiRequest<Summary>(path(item) + '/summary')
           setView({ kind: 'summary', item, data })

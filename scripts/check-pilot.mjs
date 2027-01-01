@@ -7,18 +7,18 @@ import login from './check-pilot-login.playwright.js'
 import boundaries from './check-pilot-boundaries.playwright.js'
 
 const input = createInterface({ input: process.stdin })[Symbol.asyncIterator]()
-const { origin, codes, restored } = JSON.parse((await input.next()).value)
+const { origin, codes, restored, check } = JSON.parse((await input.next()).value)
 const require = createRequire(import.meta.url)
 const paths = process.env.PATH.split(delimiter).filter(p => p.endsWith('node_modules/.bin')).map(p => dirname(dirname(p)))
 const { chromium } = require(require.resolve('playwright', { paths: [process.cwd(), ...paths] }))
 const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' })
 const assert = (condition, message) => { if (!condition) throw new Error(message) }
 const button = (page, name) => page.getByRole('button', { name, exact: true })
-const api = (page, url, body) => page.evaluate(async ({ url, body }) => {
-  const response = await fetch(url, { method: body ? 'POST' : 'GET', body: JSON.stringify(body),
+const api = (page, url, body, method) => page.evaluate(async ({ url, body, method }) => {
+  const response = await fetch(url, { method: method || (body ? 'POST' : 'GET'), body: JSON.stringify(body),
     headers: { 'X-LexiGuide-Client': 'web', 'Content-Type': 'application/json' } })
   return { status: response.status, body: await response.json() }
-}, { url, body })
+}, { url, body, method })
 let external = 0
 async function signIn(actor) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true })
@@ -44,7 +44,11 @@ async function snapshot() {
   assert((await input.next()).value === 'OK', 'Snapshot failed')
 }
 try {
-  if (restored) {
+  if (check) {
+    const { default: exercise } = await import('./check-' + check + '.playwright.js')
+    await exercise({ signIn, assert, api, button, codes, origin, browser })
+    console.log('PASS', check)
+  } else if (restored) {
     const learner = await signIn('student-a')
     await learner.getByText('Reading needs school and guardian approval.').waitFor()
     assert((await api(learner, '/api/health')).body.materialModes.photo === 'off', 'Unapproved feature enabled')

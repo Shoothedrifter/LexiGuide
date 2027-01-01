@@ -4,6 +4,7 @@ from fastapi import APIRouter, Request
 from .consents import has_consent, is_guardian, is_teacher
 from .errors import ApiError
 from .identity import principal_for
+from .pack_catalog import pilot_versions
 from .retention import DAY_MS
 from .contracts import iso_time
 
@@ -67,7 +68,7 @@ def workspace_router():
                 if can_read:
                     for attempt in db.execute("""SELECT a.id,a.pack,c.shared_version,
                         (SELECT COUNT(*) FROM events WHERE attempt=a.id) AS version FROM attempts a
-                        JOIN attempt_context c ON c.attempt_id=a.id WHERE c.learner_id=? AND a.updated>=?
+                        JOIN attempt_context c ON c.attempt_id=a.id WHERE c.learner_id=? AND c.assignment_id IS NULL AND a.updated>=?
                         ORDER BY a.updated DESC""", (learner, cutoff)):
                         if "guardian" in p.roles and not attempt["shared_version"]:
                             continue
@@ -77,12 +78,14 @@ def workspace_router():
                 summaries = []
                 if "guardian" not in p.roles and has_consent(db, learner, "evaluation", now):
                     summaries = [dict(r) for r in db.execute("""SELECT DISTINCT stream_id AS attemptId,pack_version AS pack
-                        FROM learning_facts WHERE learner_id=? AND source='reading' AND expires_ms>=?
+                        FROM learning_facts WHERE learner_id=? AND source='reading' AND activity_id=pack_version AND expires_ms>=?
                         ORDER BY stream_id""", (learner, now))]
                 approvals = [dict(r) for r in db.execute("""SELECT id,purpose,version FROM consents
                     WHERE issuer_id=? AND learner_id=? AND revoked_ms IS NULL AND expires_ms>?""",
                     (p.user_id, learner, now))]
-                learners.append({"id": learner, "canRead": can_read, "attempts": attempts, "approvals": approvals, "summaries": summaries,
+                learners.append({"id": learner, "availablePacks": pilot_versions(pilot, db, learner) if can_read else [],
+                                 "canMeasure": can_read and "guardian" not in p.roles
+                                 and has_consent(db, learner, "evaluation", now), "canRead": can_read, "attempts": attempts, "approvals": approvals, "summaries": summaries,
                                  "canPhoto": "student" in p.roles and pilot.settings.pilot_material_mode != "off"
                                  and has_consent(db, learner, "photos", now)})
         return {"userId": p.user_id, "learners": learners, "photoMode": pilot.settings.pilot_material_mode}
