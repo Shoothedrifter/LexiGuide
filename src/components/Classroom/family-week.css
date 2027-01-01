@@ -1,0 +1,19 @@
+.family-week, .family-item {
+  display:grid;
+  gap:.85rem;
+  min-width:0;
+  overflow-wrap:anywhere;
+}
+.family-week :is(div,article,button) { min-width:0; max-width:100%; }
+.family-week :focus-visible { outline:3px solid #855307; outline-offset:3px; }
+.family-week :is(h3,h4) { font-size:1.2em; color:var(--forest); }
+.family-period { font-variant-numeric:tabular-nums; }
+.family-prompt { background:#e6efe9; color:var(--forest); border-radius:.7rem; padding:1rem; }
+.family-prompt [lang=yue-Hant] { font-size:1.1em; margin-block:.4rem; }
+.family-item { border-top:1px solid var(--line); padding-top:1rem; }
+.family-item dl, .family-item dd { margin:0; }
+.family-item dl > div { display:flex; flex-wrap:wrap; column-gap:1rem; margin-top:.5rem; }
+.family-item dt { font-weight:700; min-width:4rem; }
+.family-item dd { flex:1 1 10rem; }
+.school-version .school-member { display:flex; align-items:center; gap:.75rem; min-height:44px; }
+.school-version .school-member input { flex:none; width:1.35rem; height:1.35rem; padding:0; margin:0; }

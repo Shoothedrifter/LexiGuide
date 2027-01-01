@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiRequest, ReadingError, levelName, type Lang, type Level } from '../EvidenceReading/reading-api'
 import { fetchPracticePacks, type ReadingLesson } from '../../lib/reading-lessons'
+import { useFamilyRelease } from './FamilyWeek'
 import './school-classroom.css'
 
 const root = '/api/pilot/assignments'
 type Group = { id: string; name: string; members: string[] }
 type Class = { id: string; members: string[]; groups: Group[] }
 type Revision = {
-  version: number; reflection: string; shared: boolean; feedback: string | null
+  version: number; reflection: string; shared: boolean; shareRevision?: number; feedback: string | null
   evidence: { number: number; question: string; sentence: string; reason: string; hints: number }[]
 }
 type Recipient = {
@@ -190,21 +191,22 @@ function StudentWork({ row, work, onRead, t, busy, save }: Controls & { row: Rec
   </div>
 }
 
-function Version({ item, path, learnerId, canReview, t, busy, save }: Controls & {
-  item: Revision; path: string; learnerId: string; canReview: boolean
+function Version({ item, path, learnerId, teacher, available, t, busy, save }: Controls & {
+  item: Revision; path: string; learnerId: string; teacher: boolean; available: boolean
 }) {
   const target = { learnerId, version: item.version }
+  const release = { ...target, shareRevision: item.shareRevision }
   return <details className="school-version">
     <summary>{t('Version ', '版本 ')}{item.version}</summary>
     {item.reflection && <p>{item.reflection}</p>}
     {item.feedback && <blockquote><strong>{t('Teacher feedback', '教師評語')}</strong><p>{item.feedback}</p></blockquote>}
-    <ol>{item.evidence.map(line => <li key={line.number}>
+    {item.evidence.length > 0 && <ol>{item.evidence.map(line => <li key={line.number} value={line.number}>
       <strong lang="en">{line.question}</strong>
       <p lang="en">{line.sentence}</p>
       <p>{line.reason || t('No explanation recorded.', '未有記錄解釋。')}</p>
-    </li>)}</ol>
-    {canReview && <>
-      {!item.feedback && <form onSubmit={event => {
+    </li>)}</ol>}
+    {teacher && <>
+      {available && !item.feedback && <form onSubmit={event => {
         event.preventDefault()
         const feedback = new FormData(event.currentTarget).get('feedback')
         void save(path + '/return', { ...target, feedback })
@@ -212,24 +214,55 @@ function Version({ item, path, learnerId, canReview, t, busy, save }: Controls &
         <label>{t('Teacher feedback', '教師評語')}<textarea name="feedback" required maxLength={1000} /></label>
         <button disabled={busy}>{t('Return version ', '批回版本 ')}{item.version}</button>
       </form>}
-      {item.shared ? <p>{t('Shared with family', '已與家長分享')}</p> : <>
-        <p>{t('The family will see this version, including its evidence and any feedback already returned.',
-          '家長將看到此版本的閱讀證據及已批回的評語。')}</p>
-        <button disabled={busy} onClick={() => void save(path + '/share', target)}>
+      {item.shared ? <div className="pilot-row">
+        <p>{t('Shared with family', '已與家長分享')}</p>
+        <button disabled={busy} onClick={() => void save(path + '/unshare', release)}>
+          {t('Withdraw version ' + item.version + ' from family', '撤回家長分享版本 ' + item.version)}</button>
+      </div> : available && <form onSubmit={event => {
+        event.preventDefault()
+        const data = new FormData(event.currentTarget)
+        const family = { example: Number(data.get('example')), words: data.has('words'), scene: data.get('scene') }
+        void save(path + '/share', { ...release, family })
+      }}>
+        <p>{t('Share this version’s reflection and feedback already returned. Only the question you select will include the learner’s answer in classwork.',
+          '分享此版本的閱讀心得及已批回的評語。家長只會在作業中看到所選例題的作答。')}</p>
+        <label>{t('Question example', '例題')}
+          <select name="example" defaultValue="0">
+            <option value="0">{t('No example', '不分享例題')}</option>
+            {item.evidence.map(line => <option key={line.number} value={line.number}>
+              {t('Question', '第')} {line.number}{t('', ' 題')}
+            </option>)}
+          </select>
+        </label>
+        <label className="school-member"><input type="checkbox" name="words" />
+          {t('Include the story word list', '附上故事詞語表')}</label>
+        <label>{t('Home activity', '家庭活動')}
+          <select name="scene" defaultValue="">
+            <option value="">{t('No activity', '不附活動')}</option>
+            <option value="journey">{t('Read a sign on the way home', '回家途中讀路牌')}</option>
+            <option value="meal">{t('Tell a story over dinner', '晚餐時說故事')}</option>
+            <option value="shopping">{t('Compare labels at the shop', '購物時比較標籤')}</option>
+          </select>
+        </label>
+        <button disabled={busy}>
           {t('Share version ' + item.version + ' with family', '與家長分享版本 ' + item.version)}</button>
-      </>}
+      </form>}
     </>}
   </details>
 }
 
 export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
-  const [desk, setDesk] = useState<Desk>()
+  const [ownDesk, setDesk] = useState<Desk>()
+  const guardian = role === 'guardian'
+  const { data: familyDesk, error: familyError, retry } = useFamilyRelease<Desk>(guardian ? root : undefined)
+  const desk = guardian ? (!userId || familyDesk?.userId === userId ? familyDesk : undefined) : ownDesk
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(0)
   const pending = useRef<{ payload: string; requestId: string }>()
   const generation = useRef(0)
   const refresh = useCallback(async () => {
+    if (guardian) { retry(); return }
     const order = ++generation.current
     try {
       const result = await apiRequest<Desk>(root)
@@ -241,8 +274,9 @@ export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props)
       if (cause instanceof ReadingError && [401, 403, 404].includes(cause.status)) setDesk(undefined)
       setError(1)
     }
-  }, [userId])
+  }, [userId, guardian, retry])
   useEffect(() => {
+    if (guardian) return
     const verify = () => { if (!document.hidden) void refresh() }
     void refresh()
     const timer = setInterval(verify, 15000)
@@ -252,7 +286,7 @@ export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props)
       clearInterval(timer)
       document.removeEventListener('visibilitychange', verify)
     }
-  }, [refresh])
+  }, [refresh, guardian])
   async function save(route: string, data: object, done?: () => void) {
     if (busy) return
     setBusy(true)
@@ -281,7 +315,7 @@ export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props)
       <h2>{role === 'guardian' ? t('Shared classwork', '已分享的作業') : t('Classwork', '班級作業')}</h2>
       <button disabled={busy} onClick={() => { setError(0); void refresh() }}>{t('Refresh classwork', '重新整理作業')}</button>
     </div>
-    {error !== 0 && <p role="alert">{error === 409 ? t('This work changed. Check the latest version before retrying.',
+    {(error !== 0 || !!familyError) && <p role="alert">{error === 409 ? t('This work changed. Check the latest version before retrying.',
       '作業已更新，請查看最新版本再試。') : t('Could not update classwork. Check access and try again.', '未能更新作業，請檢查權限再試。')}</p>}
     {desk && role === 'teacher' && desk.classes.length > 0 && <Publish classes={desk.classes} learners={learners} lang={lang} {...controls} />}
     {desk && !desk.assignments.length && <p>{role === 'guardian' ?
@@ -306,7 +340,7 @@ export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props)
         {role === 'student' && row.versions[0]?.feedback && <p>{row.versions[0].feedback}</p>}
         {role === 'student' && available && <StudentWork {...controls} row={row} work={work} onRead={onRead} />}
         {row.versions.map(item => <Version {...controls} key={item.version} item={item}
-          canReview={role === 'teacher' && available} learnerId={row.learnerId} path={'/' + work.id} />)}
+          teacher={role === 'teacher'} available={available} learnerId={row.learnerId} path={'/' + work.id} />)}
       </section>
       })}
     </article>)}

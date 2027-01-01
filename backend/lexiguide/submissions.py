@@ -57,9 +57,37 @@ def submit(db, row, data, now):
     return {"version": version}
 
 
+def _advance_release(db, key, expected):
+    # All release changes run under the assignment write transaction. The
+    # revision survives withdrawal and is independent of the student's version.
+    current = db.execute("""SELECT revision FROM family_release_revisions
+        WHERE assignment_id=? AND learner_id=? AND version=?""", key).fetchone()
+    revision = current[0] if current else 0
+    if expected != revision:
+        conflict(revision)
+    db.execute("""INSERT INTO family_release_revisions VALUES (?,?,?,?)
+        ON CONFLICT (assignment_id, learner_id, version) DO UPDATE SET revision=excluded.revision""",
+        (*key, revision + 1))
+
+
 def review(db, row, actor, data, now, *, share):
     """A return and a share each reference one specific revision, never 'latest'."""
     fields = {"learnerId", "version"} if share else {"learnerId", "version", "feedback"}
+    # Only rows migrated from C04 carry a NULL (full-version) example selection.
+    example, words, scene = 0, False, ""
+    if share and "shareRevision" in data:
+        fields.add("shareRevision")
+        if not is_integer(data["shareRevision"], 0, 2**31 - 1):
+            invalid()
+    if share and "family" in data:
+        fields.add("family")
+        options = data["family"]
+        if not isinstance(options, dict) or set(options) != {"example", "words", "scene"}:
+            invalid()
+        example, words, scene = options["example"], options["words"], options["scene"]
+        if (not is_integer(example, 0, len(LESSONS[row["pack_version"]].questions))
+                or not isinstance(words, bool) or scene not in ("", "journey", "meal", "shopping")):
+            invalid()
     if set(data) != fields or not is_integer(data.get("version"), 1, 2**31 - 1):
         invalid()
     key = (row["assignment_id"], row["learner_id"], data["version"])
@@ -74,10 +102,23 @@ def review(db, row, actor, data, now, *, share):
                      if is_guardian(db, g[0], key[1], now)]
         if not guardians:
             deny()
-        # A later edit, return or new guardian cannot change an existing share.
-        db.executemany("""INSERT INTO assignment_shares VALUES (?,?,?,?,?,?,?)
-            ON CONFLICT(assignment_id, learner_id, version, guardian_id) DO NOTHING""",
-                       [(*key, actor.user_id, guardian, int(bool(prior)), now) for guardian in guardians])
+        # A new binding for the same ID must not inherit or be blocked by the
+        # earlier grant, even before the next scheduled retention sweep.
+        db.execute("""DELETE FROM assignment_shares AS h WHERE assignment_id=? AND learner_id=? AND version=?
+            AND NOT EXISTS (SELECT 1 FROM guardians g JOIN users u ON u.id=g.guardian_id
+                WHERE g.guardian_id=h.guardian_id AND g.learner_id=h.learner_id AND g.granted_ms<=h.shared_ms
+                AND g.revoked_ms IS NULL AND u.active=1 AND u.role='guardian')""", key)
+        # Freeze the entire audience as well as the selected fields on the first
+        # release. An explicit withdrawal is required before widening either.
+        if db.execute("""SELECT 1 FROM assignment_shares
+                WHERE assignment_id=? AND learner_id=? AND version=?""", key).fetchone():
+            return {"version": key[2]}
+        _advance_release(db, key, data.get("shareRevision", 0))
+        db.executemany("""INSERT INTO assignment_shares
+            (assignment_id, learner_id, version, teacher_id, guardian_id, with_feedback, shared_ms,
+             example_number, with_words, home_scene) VALUES (?,?,?,?,?,?,?,?,?,?)""",
+                       [(*key, actor.user_id, guardian, int(bool(prior)), now, example, words, scene)
+                        for guardian in guardians])
     else:
         feedback = data["feedback"]
         if not isinstance(feedback, str) or not feedback.strip() or len(feedback) > 1000:
@@ -89,14 +130,32 @@ def review(db, row, actor, data, now, *, share):
     return {"version": key[2]}
 
 
-def versions(db, row, guardian=None):
+def unshare(db, row, data):
+    # Older clients can only withdraw the initial release.
+    expected = data.get("shareRevision", 1)
+    if (set(data) - {"learnerId", "version", "shareRevision"} or not is_integer(data.get("version"), 1, 2**31 - 1)
+            or not is_integer(expected, 1, 2**31 - 1)):
+        invalid()
+    key = (row["assignment_id"], row["learner_id"], data["version"])
+    if not db.execute("""SELECT 1 FROM assignment_submissions
+            WHERE assignment_id=? AND learner_id=? AND version=?""", key).fetchone():
+        deny()
+    if db.execute("DELETE FROM assignment_shares WHERE assignment_id=? AND learner_id=? AND version=?", key).rowcount:
+        _advance_release(db, key, expected)
+    return {"version": key[2]}
+
+
+def versions(db, row, guardian=None, *, teacher=False):
     """No raw activity log, live draft or unshared teacher notes reach a family."""
     rows = db.execute("""SELECT s.*, r.feedback,
-            EXISTS (SELECT 1 FROM assignment_shares h WHERE h.assignment_id=s.assignment_id
-                AND h.learner_id=s.learner_id AND h.version=s.version) AS shared,
-            h.with_feedback FROM assignment_submissions s
+            EXISTS (SELECT 1 FROM assignment_shares h JOIN guardians g USING(guardian_id,learner_id)
+                JOIN users u ON u.id=g.guardian_id AND u.active=1 AND u.role='guardian'
+                WHERE h.assignment_id=s.assignment_id AND h.learner_id=s.learner_id AND h.version=s.version
+                AND g.granted_ms<=h.shared_ms AND g.revoked_ms IS NULL) AS shared,
+            h.with_feedback, h.example_number, coalesce(f.revision,0) AS share_revision FROM assignment_submissions s
         JOIN attempts a ON a.id=s.attempt_id AND a.pack=? AND a.updated>=?
         LEFT JOIN assignment_returns r USING (assignment_id,learner_id,version)
+        LEFT JOIN family_release_revisions f USING (assignment_id,learner_id,version)
         LEFT JOIN assignment_shares h ON h.assignment_id=s.assignment_id AND h.learner_id=s.learner_id
             AND h.version=s.version AND h.guardian_id=?
         WHERE s.assignment_id=? AND s.learner_id=? AND (? IS NULL OR EXISTS (
@@ -110,8 +169,13 @@ def versions(db, row, guardian=None):
                             (revision["attempt_id"], revision["reading_version"])).fetchall()
         if len(events) != revision["reading_version"]:
             continue
+        evidence = reviewed_questions(events, LESSONS[row["pack_version"]])
+        if guardian and revision["example_number"] is not None:
+            evidence = [line for line in evidence if line["number"] == revision["example_number"]]
         result.append({"version": revision["version"], "reflection": revision["reflection"],
                        "feedback": revision["feedback"] if not guardian or revision["with_feedback"] else None,
                        "shared": bool(revision["shared"]), "submittedAt": revision["submitted_ms"],
-                       "evidence": reviewed_questions(events, LESSONS[row["pack_version"]])})
+                       "evidence": evidence})
+        if teacher:
+            result[-1]["shareRevision"] = revision["share_revision"]
     return result

@@ -206,7 +206,7 @@ def _list(db, actor, now, days, learner=None):
     if "student" in actor.roles:
         learner = actor.user_id
     for row in _rows(db, actor, now, days, learner):
-        versions = submissions.versions(db, row, guardian)
+        versions = submissions.versions(db, row, guardian, teacher="teacher" in actor.roles)
         if guardian and not versions:
             continue
         item = {"learnerId": row["learner_id"], "versions": versions}
@@ -260,7 +260,7 @@ def restore_classwork(db, now):
     revision = "assignment_id,learner_id,version"
     for table, keys in (("class_groups", "id"), ("class_group_members", "group_id,learner_id"),
                         ("assignments", "id"), ("assignment_submissions", revision),
-                        ("assignment_returns", revision), ("assignment_shares", revision + ",guardian_id")):
+                        ("assignment_returns", revision)):
         db.execute(f"""DELETE FROM main.{table} WHERE ({keys}) IN (
             SELECT {keys} FROM (SELECT * FROM main.{table} EXCEPT SELECT * FROM live.{table}))""")
     db.execute("""DELETE FROM main.assignment_recipients AS old WHERE NOT EXISTS (
@@ -276,11 +276,12 @@ def assignment_router():
 
     @router.get("")
     async def listing(request: Request):
-        pilot = request.app.state.pilot
-        with pilot.transaction() as db:
-            actor, now, days = principal_for(request, db), pilot.now_ms(), pilot.settings.retention_days
+        from .family_reports import watch_releases
+
+        def project(db, actor, now, days):
             return {"userId": actor.user_id, "classes": _classes(db, actor, now, days),
                     "assignments": _list(db, actor, now, days)}
+        return await watch_releases(request, project)
 
     async def change(request, operation, work=None):
         data, pilot = await read_json(request), request.app.state.pilot
@@ -290,10 +291,12 @@ def assignment_router():
                 return _group(db, actor, data, now, days)
             if operation == "publish":
                 return _publish(pilot, db, actor, data, now, days)
-            if operation in ("share", "return"):
+            if operation in ("share", "unshare", "return"):
                 if "teacher" not in actor.roles:
                     deny()
                 row = _recipient(db, actor, now, days, _text(data, "learnerId", 64), work)
+                if operation == "unshare":
+                    return submissions.unshare(db, row, data)
                 if row["pack_version"] not in pilot_versions(pilot, db, row["learner_id"]):
                     deny()
                 return submissions.review(db, row, actor, data, now, share=operation == "share")
@@ -328,6 +331,14 @@ def assignment_router():
 
     @router.post("/{work}/share")
     async def share(work: str, request: Request):
-        return await change(request, "share", work)
+        result = await change(request, "share", work)
+        request.app.state.reading.notify()
+        return result
+
+    @router.post("/{work}/unshare")
+    async def unshare(work: str, request: Request):
+        result = await change(request, "unshare", work)
+        request.app.state.reading.notify()
+        return result
 
     return router

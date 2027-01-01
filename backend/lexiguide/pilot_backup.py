@@ -136,6 +136,8 @@ def _replay_authority(db, now):
     restore_plan(db, now)
     from .teacher_reports import restore_teacher_records
     restore_teacher_records(db, now)
+    from .family_reports import restore_family_records
+    restore_family_records(db, now)
     from .assignments import restore_classwork
     restore_classwork(db, now)
     from .learner_profile import restore_profile

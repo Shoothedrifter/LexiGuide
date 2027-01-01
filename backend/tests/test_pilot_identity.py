@@ -75,7 +75,7 @@ def test_repeated_migration_and_upgrade(tmp_path, through):
         assert conn.execute("SELECT id FROM schools").fetchone()[0] == "first"
         assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert not conn.execute("PRAGMA foreign_key_check").fetchall()
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 11
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 12
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("INSERT INTO users(id,school_id,role) VALUES ('x','absent','student')")
     with pytest.raises(ValueError):

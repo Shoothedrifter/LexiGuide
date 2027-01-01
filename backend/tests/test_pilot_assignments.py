@@ -105,10 +105,11 @@ async def test_submission_is_frozen_idempotent_and_shared_by_version(pilot_env):
     await post(teacher, path + "/return", feedback)
     returned = (await work(student))[0]["recipients"][0]
     assert returned["status"] == "returned" and returned["versions"][0]["feedback"] == feedback["feedback"]
-    await post(teacher, path + "/share", target)
+    await post(teacher, path + "/share", target | {"family": {"example": 1, "words": False, "scene": ""}})
     shared = await work(family)
     assert feedback["feedback"] in str(shared) and data["reflection"] in str(shared)
     assert "He finds it hard to make friends" in str(shared)
+    assert "He goes to the park every day" not in str(shared)
     assert "requestId" not in str(shared) and attempt not in str(shared)
     assert (await family.get(f"{ATTEMPTS}/{attempt}/report")).status_code == 404
     assert (await post(student, submit, data | {"requestId": str(uuid4()), "expectedVersion": 1,
@@ -272,5 +273,5 @@ async def test_raw_classwork_follows_learner_erasure_and_retention(pilot_env, ac
         assert not await work(await pilot_env.client("guardian-a"))
         pilot_env.app.state.reading.cleanup()
     for table in ("assignments", "assignment_recipients", "assignment_submissions", "assignment_returns",
-                  "assignment_shares", "class_groups", "class_group_members"):
+                  "assignment_shares", "family_release_revisions", "class_groups", "class_group_members"):
         assert not pilot_env.rows(f"SELECT * FROM {table}")

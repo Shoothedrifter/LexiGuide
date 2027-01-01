@@ -276,6 +276,8 @@ class ReadingStore:
                         cleanup_plan(db, now, self.retention_days)
                         from .teacher_reports import cleanup_teacher_records
                         cleanup_teacher_records(db, now, self.retention_days)
+                        from .family_reports import cleanup_family_records
+                        cleanup_family_records(db, now, self.retention_days)
                         from .assignments import cleanup_classwork
                         cleanup_classwork(db, now, self.retention_days)
                         from .learner_profile import cleanup_profile

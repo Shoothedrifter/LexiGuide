@@ -71,7 +71,7 @@ def exercise(root, restored=False, check=None):
             with pilot.transaction(write=True) as db:
                 db.execute("INSERT INTO memberships VALUES ('class-a', 'student-b', ?, NULL)", (pilot.now_ms(),))
         if check:
-            counts = {actor: 4 for actor in counts}
+            counts = {actor: 4 for actor in [*counts,"guardian-b"]}
         codes = {actor: [issue_invitation(pilot, actor) for _ in range(n)] for actor, n in counts.items()}
         with subprocess.Popen(["node", "scripts/check-pilot.mjs"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                               text=True, bufsize=1) as child:
@@ -106,7 +106,7 @@ if __name__ == "__main__":
                        cwd=root, stderr=subprocess.DEVNULL, check=True)
         check = os.environ.get("PILOT_CHECK")
         if check and check not in ("cross-pack-support", "school-classroom", "learner-sync", "measurement", "site-accessibility-pilot",
-                                   "daily-progress", "plan-reasons", "teacher-intervention"):
+                                   "daily-progress", "plan-reasons", "teacher-intervention", "family-release"):
             raise ValueError("Unknown rehearsal")
         exercise(root, check=check)
         if not check:
