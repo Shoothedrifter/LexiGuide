@@ -1,0 +1,54 @@
+.mock-practice, .mock-practice :is(.exam-form, .exam-item, .exam-question, .exam-note) {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+}
+.mock-practice :is(header, nav, div, label, form, legend) { min-width: 0; max-width: 100%; }
+.mock-practice h2, .mock-practice h3 { color: var(--forest); }
+.mock-practice header > * + * { margin-top: .4rem; }
+.mock-practice .exam-actions, .mock-practice .exam-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .65rem;
+}
+.mock-practice .exam-actions > :is(h2, span, p):first-child { margin-inline-end: auto; }
+.mock-practice .exam-tabs button {
+  border: 1px solid var(--line);
+  background: #fffdf7;
+  color: var(--forest);
+  padding: .55em .8em;
+  font-weight: 700;
+  border-radius: .6rem;
+}
+.mock-practice .exam-tabs button[aria-pressed=true] { background: var(--forest); color: white; }
+.mock-practice .exam-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: 1rem;
+}
+.mock-practice :is(.exam-form, .exam-item, .exam-question) { border-top: 1px solid var(--line); padding-top: 1rem; }
+.mock-practice .exam-item { gap: .6rem; align-content: start; }
+.mock-practice fieldset { padding: .65rem 1rem; border-radius: .75rem; border: 1px solid var(--line); }
+.mock-practice legend { font-weight: 700; white-space: normal; padding: 0 .3rem; }
+.mock-practice :is(select, input[type=date], textarea) { display: block; width: 100%; margin-top: .4rem; }
+.mock-practice .exam-pick { display: flex; align-items: center; gap: .8rem; min-height: 46px; font-weight: 500; }
+.mock-practice .exam-pick input { flex: none; width: 1.3rem; height: 1.3rem; padding: 0; margin: 0; accent-color: var(--forest); }
+.mock-practice .exam-passage { max-width: 62ch; font-size: 1.12em; line-height: 1.85; }
+.mock-practice .exam-note { border-left: .3rem solid var(--forest); background: #e4efe8; padding: .8rem 1rem; gap: .4rem; }
+.mock-practice .exam-warning, .mock-practice .exam-clock {
+  background: #ffedc1;
+  color: #653b00;
+  border-radius: .5rem;
+  padding: .35rem .65rem;
+  font-variant-numeric: tabular-nums;
+}
+.mock-practice ul { padding-inline-start: 1.3rem; }
+.mock-practice li + li { margin-top: .7rem; }
+.mock-practice .exam-sheet textarea { resize: vertical; }
+.mock-practice .exam-sheet :disabled { opacity: 1; -webkit-text-fill-color: currentColor; }
+@media (max-width: 30rem) {
+  .mock-practice .exam-tabs { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .mock-practice .exam-tabs button { height: 100%; padding-inline: .45rem; }
+  .mock-practice .exam-sheet { padding-inline: .9rem; }
+}

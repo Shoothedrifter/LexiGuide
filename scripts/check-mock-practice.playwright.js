@@ -1,0 +1,105 @@
+// PILOT_CHECK=mock-practice with scripts/check-pilot.py. Disposable synthetic school only.
+import { randomUUID } from 'node:crypto'
+
+export default async function mockPractice({ signIn, button, assert, api }) {
+  const teacher = await signIn('teacher-a')
+  const student = await signIn('student-a')
+  const other = await signIn('student-b')
+  const root = '/api/me/exams'
+  for (const page of [teacher, student]) {
+    await page.setViewportSize({ width: 375, height: 812 })
+    await button(page, 'Exam practice').press('Enter')
+    await page.locator('.mock-practice').waitFor()
+  }
+  const enter = async (scope, name) => {
+    const control = button(scope, name)
+    await control.click({ trial: true })
+    await control.press('Enter')
+  }
+  const checkWidth = async page => {
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'Exam page overflows at 375px')
+  }
+  const panel = student.locator('.mock-practice')
+  const title = 'Club English review'
+  await enter(teacher, 'Add a class test')
+  await teacher.getByLabel('Test name').fill(title)
+  await teacher.getByRole('combobox', { name: 'Class', exact: true }).selectOption('class-a')
+  await teacher.getByLabel('Story grammar', { exact: true }).check()
+  await checkWidth(teacher)
+  await enter(teacher, 'Publish test')
+  await teacher.getByText(title, { exact: true }).waitFor()
+  assert(!JSON.stringify((await api(other, root)).body).includes(title), 'Another class saw the schedule')
+  await enter(panel, 'Refresh schedule')
+  await panel.getByText(title, { exact: true }).waitFor()
+  await enter(panel, 'Add my own test')
+  await panel.getByLabel('Test name').fill('My second test')
+  await panel.getByLabel('Inference', { exact: true }).check()
+  await enter(panel, 'Save test')
+  await panel.getByText('My second test', { exact: true }).waitFor()
+  await panel.getByText('Another test on this day', { exact: true }).first().waitFor()
+  await checkWidth(student)
+  for (const name of ['My road', 'Paper practice', 'Topics', 'Tips', 'The papers', 'Exam help', 'Mini mock']) {
+    await enter(panel, name)
+    await panel.getByRole('heading', { name, exact: true }).waitFor()
+    await checkWidth(student)
+  }
+  assert(await panel.getByLabel('No timer').isChecked(), 'Timer was opt-out')
+  await panel.getByLabel('25 minutes').press('Space')
+  const starting = student.waitForResponse(r => r.url().endsWith(root + '/attempts') && r.request().method() === 'POST')
+  await enter(panel, 'Start mini mock')
+  const attempt = await (await starting).json()
+  assert(attempt.minutes === 25 && !attempt.allowedTools.length, 'Wrong clock or tools')
+  const path = root + '/attempts/' + attempt.id
+  await panel.getByRole('timer').waitFor()
+  await panel.getByLabel('To find people who could share a skill').press('Space')
+  await panel.getByRole('textbox').fill('Please join the skill swap.')
+  await enter(panel, 'Save progress')
+  await panel.getByText('Progress saved.', { exact: true }).waitFor()
+  await student.reload()
+  await panel.getByRole('timer').waitFor()
+  assert(await panel.getByRole('textbox').inputValue() === 'Please join the skill swap.', 'Lost writing on reload')
+  const resumed = (await api(student, path)).body
+  assert(resumed.startedMs === attempt.startedMs && resumed.deadlineMs === attempt.deadlineMs, 'Reload reset the clock')
+  for (const action of ['listen', 'chinese']) {
+    const result = await api(student, path, { requestId: randomUUID(), action, expectedVersion: resumed.version })
+    assert(result.status === 404, 'Restricted action was accepted')
+  }
+  const secondDevice = await signIn('student-a')
+  const next = resumed.answers.map(value => value === 'Please join the skill swap.' ? 'Second device saved this.' : value)
+  assert((await api(secondDevice, path, { requestId: randomUUID(), action: 'save', expectedVersion: resumed.version, answers: next })).status === 200,
+    'Could not make a second-device revision')
+  await panel.getByRole('textbox').fill('Conflicting local draft')
+  await enter(panel, 'Save progress')
+  await enter(panel, 'Load saved version')
+  await panel.getByRole('alert').waitFor({ state: 'detached' })
+  await panel.getByRole('textbox').waitFor()
+  await button(panel, 'Save progress').click({ trial: true })
+  assert(await panel.getByRole('textbox').inputValue() === 'Second device saved this.', 'Local input survived explicit reload')
+  await enter(student, '繁體中文')
+  assert(!await panel.locator('textarea').evaluate(e => e.spellcheck), 'Spellcheck enabled')
+  assert(!await panel.getByRole('button', { name: '中文提示' }).count(), 'Hint enabled in mock')
+  await checkWidth(student)
+  await enter(student, 'English')
+  await panel.getByLabel('A boy showed adults how to fix a zip').press('Space')
+  await enter(panel, 'Submit practice')
+  await panel.getByText('This attempt only', { exact: true }).waitFor()
+  await panel.getByText('Self-review', { exact: true }).waitFor()
+  await enter(panel, 'Back to practice')
+  await enter(panel, 'School tests')
+  await enter(panel, 'Start inference')
+  await enter(panel, 'Chinese hint')
+  await panel.locator('[lang="zh-Hant"]').waitFor()
+  await panel.getByLabel('Visit the library again').press('Space')
+  await enter(panel, 'Submit practice')
+  await panel.getByText('This attempt only', { exact: true }).waitFor()
+  await enter(panel, 'Back to practice')
+  await enter(teacher, 'Withdraw test')
+  await enter(teacher, 'Confirm withdrawal')
+  await teacher.getByText(title, { exact: true }).waitFor({ state: 'detached' })
+  await enter(panel, 'Refresh schedule')
+  await panel.getByText(title, { exact: true }).waitFor({ state: 'detached' })
+  await checkWidth(student)
+  await enter(student, 'Back to workspace')
+  await button(student, 'Exam practice').waitFor()
+  assert(await student.evaluate(() => !localStorage.length && !sessionStorage.length), 'Exam work persisted on device')
+}
