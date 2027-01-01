@@ -157,7 +157,7 @@ function Versions({ work, role, ...controls }: Controls & { work: Work; role: Pr
       {!v.feedback && v.version === work.version && <Mark v={v} work={work} {...controls} />}
       {!v.shared && <p>{v.feedback ? t('Includes the final text and returned feedback.', '分享定稿和已發還的評語。')
         : t('Shares the final text only. Later feedback stays private.', '只分享定稿，之後的評語會保密。')}</p>}
-      <button disabled={busy} onClick={() => void save(root + '/' + work.id + '/share', {
+      <button key={v.shareRevision} disabled={busy} onClick={() => void save(root + '/' + work.id + '/share', {
         submissionVersion: v.version, shareRevision: v.shareRevision, shared: !v.shared,
       })}>{v.shared ? t(`Withdraw version ${v.version} from family`, `撤回家庭分享第 ${v.version} 版`)
         : t(`Share version ${v.version} with family`, `與家庭分享第 ${v.version} 版`)}</button>

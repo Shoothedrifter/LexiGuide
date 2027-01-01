@@ -300,8 +300,12 @@ def _review(db, row, data, cutoff):
     for key in ("strength", "nextStep"):
         _text(data[key], 500)
     feedback = {k: data[k] for k in ("lines", "strength", "nextStep")}
-    db.execute("UPDATE er_versions SET feedback=? WHERE work_id=? AND version=?",
-               (json.dumps(feedback), row["id"], current["version"]))
+    # A return changes the preview for an unpublished version. Invalidate pending
+    # text-only confirmations, but keep an active release frozen and withdrawable.
+    key = (row["id"], current["version"])
+    changed_preview = not _releases(db, *key)
+    db.execute("""UPDATE er_versions SET feedback=?,share_revision=share_revision+?
+                  WHERE work_id=? AND version=?""", (json.dumps(feedback), int(changed_preview), *key))
     return {"version": current["version"]}
 
 
@@ -408,9 +412,12 @@ def router():
                     conflict(0)
                 result = json.loads(prior["result"])
                 if action == "share":
-                    current = db.execute("SELECT share_revision FROM er_versions WHERE work_id=? AND version=?",
-                                         (work_id, data["submissionVersion"])).fetchone()
-                    if not current or current[0] != result["shareRevision"]:
+                    key = (work_id, data["submissionVersion"])
+                    current = db.execute("""SELECT share_revision FROM er_versions
+                                            WHERE work_id=? AND version=? AND submitted_ms>=?""",
+                                         (*key, cutoff)).fetchone()
+                    if (not current or current[0] != result["shareRevision"]
+                            or bool(_releases(db, *key)) != data["shared"]):
                         conflict(current[0] if current else 0)
                 return result
             if action in ("personal", "publish"):

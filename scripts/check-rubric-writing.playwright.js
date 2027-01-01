@@ -59,6 +59,7 @@ export default async function rubricWriting({ signIn, button, api, assert }) {
   await field(card, 'One next step').fill('Tell Kit where to get a ticket.')
   await press(card, 'Return feedback')
   await student.getByText('Tell Kit where to get a ticket.', { exact: true }).waitFor()
+  await card.getByText('Includes the final text and returned feedback.', { exact: true }).waitFor()
   await press(card, 'Share version 2 with family')
   await family.getByText('Friday concert', { exact: true }).waitFor()
   await family.getByText('Tell Kit where to get a ticket.', { exact: true }).waitFor()

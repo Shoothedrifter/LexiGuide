@@ -125,12 +125,14 @@ async def test_family_projection_frozen_withdrawal_rebinding_and_consent(worksho
     await send(teacher, path + "/share", undo)
     assert (await teacher.post(path + "/share", json=share)).status_code == 409
     assert not (await desk(family))["works"]
-    await send(teacher, path + "/share", command(submissionVersion=1, shareRevision=2, shared=True))
+    renewed = command(submissionVersion=1, shareRevision=2, shared=True)
+    await send(teacher, path + "/share", renewed)
     assert "Add a start time." in str(await desk(family))
     pilot_env.advance(1)
     with pilot_env.pilot.transaction(write=True) as db:
         db.execute("UPDATE guardians SET granted_ms=? WHERE guardian_id='guardian-a'", (pilot_env.time,))
     assert not (await desk(family))["works"]
+    assert (await teacher.post(path + "/share", json=renewed)).status_code == 409
     with pilot_env.pilot.transaction(write=True) as db:
         db.execute("UPDATE consents SET revoked_ms=? WHERE learner_id='student-a' AND purpose='evaluation'", (pilot_env.time,))
     assert (await student.get(ROOT)).status_code == 404
@@ -249,3 +251,58 @@ async def test_download_excludes_no_longer_authorised_class(workshop, pilot_env)
     response = await student.post(f"{REQUESTS}/{receipt['id']}/download",json={'code':pilot_env.invite('student-a')})
     assert response.is_success
     assert 'Withdrawal sensitive text' not in response.text and work['id'] not in response.text
+
+
+async def test_text_only_preview_cannot_release_feedback_returned_on_another_device(workshop, pilot_env):
+    teacher, student, family = workshop
+    second_device = await pilot_env.client("teacher-a")
+    work = await assign(teacher, student)
+    path = ROOT + "/" + work["id"]
+    await send(student, path + "/submit", writing())
+    preview, = (await desk(teacher))["works"][0]["versions"]
+    assert preview["feedback"] is None
+    old = command(submissionVersion=1, shareRevision=preview["shareRevision"], shared=True)
+    note = feedback()
+    review = "/api/pilot/submissions/" + work["id"] + "/feedback"
+    # Hold the first device's text-only confirmation until device two commits a return.
+    await send(second_device, review, note)
+    assert (await teacher.post(path + "/share", json=old)).status_code == 409
+    assert not (await desk(family))["works"]
+    confirmed, = (await desk(teacher))["works"][0]["versions"]
+    assert confirmed["feedback"]["nextStep"] == "Add a start time."
+    fresh = command(submissionVersion=1, shareRevision=confirmed["shareRevision"], shared=True)
+    release = await send(teacher, path + "/share", fresh)
+    assert "Add a start time." in str(await desk(family))
+    await send(second_device, review, note)
+    assert await send(teacher, path + "/share", fresh) == release
+    undo = command(submissionVersion=1, shareRevision=release["shareRevision"], shared=False)
+    await send(teacher, path + "/share", undo)
+    assert (await second_device.post(path + "/share", json=fresh)).status_code == 409
+    assert not (await desk(family))["works"]
+
+
+async def test_publishing_teacher_revises_class_criteria_without_altering_another_submission(workshop, pilot_env):
+    teacher, student, _ = workshop
+    peer = await pilot_env.client("student-b")
+    other_teacher = await pilot_env.client("teacher-b")
+    with pilot_env.pilot.transaction(write=True) as db:
+        db.executemany("INSERT INTO memberships VALUES ('class-a',?,?,NULL)",
+                       [("student-b", pilot_env.time), ("teacher-b", pilot_env.time)])
+    work = await assign(teacher, student)
+    other, = (await desk(peer))["works"]
+    assert other["taskId"] == work["taskId"] and other["id"] != work["id"]
+    peer_path = ROOT + "/" + other["id"]
+    await send(peer, peer_path + "/submit", writing(subject="Peer's own concert"))
+    await send(teacher, "/api/pilot/submissions/" + other["id"] + "/feedback", feedback())
+    original = (await desk(peer))["works"][0]["versions"][0]
+    dimensions = work["task"]["dimensions"]
+    dimensions[0]["max"] = 1
+    change = command(expectedVersion=1, dimensions=dimensions)
+    for stranger in (other_teacher, student):
+        assert (await stranger.post(peer_path + "/rubric", json=change)).status_code == 404
+    assert not (await desk(other_teacher))["works"]
+    await send(teacher, ROOT + "/" + work["id"] + "/rubric", change)
+    updated, = (await desk(peer))["works"]
+    assert updated["rubricVersion"] == 2 and updated["task"]["dimensions"][0]["max"] == 1
+    assert updated["versions"] == [original] and original["feedback"]["lines"][0]["score"] == 2
+    assert "Peer's own concert" not in str(await desk(student))
