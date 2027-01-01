@@ -21,6 +21,7 @@ export interface CheckResult {
   transfer: 'before-pick' | 'after-pick' | null
 }
 export interface Help {
+  policyVersion: string
   level: Level
   undo: Level | null
   suggestion: { target: Level; reason: 'more-support' | 'two-successes' } | null
@@ -65,6 +66,7 @@ export interface ReadingEvent {
   at: string
 }
 export interface Report {
+  policyVersion: string
   pack: string
   title: string
   checkTitle: string | null

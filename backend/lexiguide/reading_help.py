@@ -1,6 +1,8 @@
 """Replay the learner's choices independently of the question/marking state."""
 from .city_lesson import CHECK_INDEX, SKILL
 
+# Both v1 packs, including events saved before policy labels, use these rules.
+POLICY_VERSION = "reading-v1"
 LEVEL_CHANGES = {"more", "less", "accept", "undo", "use-help"}
 DECISIONS = LEVEL_CHANGES | {"keep"}
 HINT_LIMIT = {1: 0, 2: 2, 3: 4, 4: 4}
@@ -39,7 +41,7 @@ def help_state(events, index, stage, check_index=CHECK_INDEX):
         elif stage == "resolved" and level > 1 and index >= 1:
             if all(successful_question(history, q, cutoff) for q in (index - 1, index)):
                 suggestion = {"target": level - 1, "reason": "two-successes"}
-    return {"level": level, "undo": undo, "suggestion": suggestion, "skill": SKILL,
+    return {"policyVersion": POLICY_VERSION, "level": level, "undo": undo, "suggestion": suggestion, "skill": SKILL,
             "hintLimit": HINT_LIMIT[level], "listen": level > 1, "chinese": level > 1,
             "frame": level >= 3, "independent": check and not any(e["action"] == "use-help" for e in rows)}
 

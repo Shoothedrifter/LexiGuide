@@ -14,7 +14,7 @@ from .city_lesson import CHECK_QUESTION, CHECK_SENTENCES, CHECK_TITLE, words
 from .reading_lessons import CITY, LESSONS
 from .contracts import is_integer, is_uuid, iso_time
 from .errors import ApiError
-from .reading_help import DECISIONS, LEVEL_CHANGES, check_result, help_state, transition
+from .reading_help import DECISIONS, LEVEL_CHANGES, POLICY_VERSION, check_result, help_state, transition
 
 
 def invalid(message="This action is not available here."):
@@ -269,7 +269,7 @@ class ReadingStore:
         lesson = LESSONS[session["pack"]]
         probe = check_result(events, len(lesson.questions))
         started = probe["status"] != "not-started"
-        return {"pack": lesson.pack, "title": lesson.title, "checkTitle": CHECK_TITLE if lesson.has_check else None, "version": len(events), "check": probe, "practiceTotal": len(lesson.questions),
+        return {"policyVersion": POLICY_VERSION, "pack": lesson.pack, "title": lesson.title, "checkTitle": CHECK_TITLE if lesson.has_check else None, "version": len(events), "check": probe, "practiceTotal": len(lesson.questions),
                 "sentences": lesson.sentences + (CHECK_SENTENCES if started else []),
                 "questions": [q["ask"] for q in lesson.questions] + ([CHECK_QUESTION["ask"]] if started else []),
                 "events": report_events(events, lesson)}

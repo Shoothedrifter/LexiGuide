@@ -273,3 +273,39 @@ def test_two_stories_keep_separate_evidence_help_and_reports(tmp_path):
     assert seed["reviewed"][1]["sentence"] == report["sentences"][3]["text"]
     assert [row["value"] for row in report["events"] if row["action"] == "pick"] == ["seed1", "seed4", "seed6"]
     assert store.open(city_id)["index"] == 0 and len(store.report(city["report"])["events"]) == 1
+
+
+@pytest.mark.parametrize("decision,expected", [("keep", 3), ("accept", 2)])
+def test_reading_v1_replays_review_then_two_accepted(lesson, decision, expected):
+    act, resume, report = lesson
+    act("pick", "p3s2")
+    act("reason", "My first idea")
+    assert act("reason", "My revised idea")["outcome"] == "review"
+    act("next")
+    act("pick", "p4s1")
+    assert act("reason", "他每天都去公園")["help"]["suggestion"] is None
+    act("next")
+    act("hint")
+    act("pick", "p4s2")
+    final = act("reason", "Leo is no longer afraid!")
+    assert final == resume()
+    assert final["help"]["suggestion"] == {"target": 2, "reason": "two-successes"}
+    assert act(decision)["help"]["level"] == expected
+    if decision == "accept":
+        assert act("undo")["help"]["level"] == 3
+    assert resume()["help"]["policyVersion"] == report()["policyVersion"] == "reading-v1"
+
+
+def test_unversioned_events_replay_as_v1(tmp_path):
+    from lexiguide.evidence_reading import snapshot
+    from lexiguide.reading_lessons import CITY
+    store = ReadingStore(tmp_path, 30)
+    store.initialize()
+    attempt = str(uuid4())
+    token = store.open(attempt)["report"]
+    store.submit(attempt, command(0, "less"))
+    legacy = [dict(question=0, seq=1, action="less", value="", outcome="3>2")]
+    reopened = ReadingStore(tmp_path, 30).open(attempt)
+    assert snapshot(legacy, token, CITY) == reopened
+    assert reopened["help"]["policyVersion"] == "reading-v1"
+    assert reopened["help"]["level"] == reopened["hintLimit"] == 2
