@@ -4,11 +4,13 @@ import sqlite3
 import time
 from contextlib import closing
 from datetime import date
+from itertools import groupby
 from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Request
 
+from .city_lesson import CHECK_SENTENCES, CHECK_TITLE
 from .errors import ApiError
 from .reading_lessons import CITY, LESSONS
 
@@ -189,7 +191,16 @@ class DemoClassrooms:
     def project(self, state, who):
         role, pupil = who["role"], who["pupil"]
         result = {"role": role, "name": PUPILS.get(pupil, "Ms Lee"), "work": []}
+        if role == "student":
+            # Group this pupil's reading history without using the role link as an identifier.
+            result["classroomId"] = who["room"]
         if role == "teacher":
+            # The independent passage stays out of the shared student bundle.
+            result["checkPreview"] = {
+                "pack": CITY.pack, "title": CHECK_TITLE,
+                "content": "\n".join(" ".join(s["text"] for s in sentences)
+                                     for _, sentences in groupby(CHECK_SENTENCES, key=lambda s: s["paragraph"])),
+            }
             result.update(roster=PUPILS, notes=state["notes"], materials=state.get("materials", []), rubrics=state.get("rubrics", []))
         for work in state["work"]:
             item = ({k: work[k] for k in ("id", "title", "kind", "due")} if role == "parent"

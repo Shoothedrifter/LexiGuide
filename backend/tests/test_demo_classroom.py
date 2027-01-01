@@ -56,6 +56,48 @@ def test_classroom_submission_and_family_projections(tmp_path):
         change(pupil, "submit", work=task["id"], text="finished")
 
 
+def test_student_classroom_id_groups_assignments_without_granting_access(tmp_path):
+    db = DemoClassrooms(tmp_path, 30)
+    db.path.parent.mkdir()
+    db.initialize()
+
+    def views():
+        return [db.operate(link["token"], None, None) for link in db.create()["links"]]
+
+    room = views()
+    ids = {view["classroomId"] for view in room if view["role"] == "student"}
+    assert len(ids) == 1
+    assert all("classroomId" not in view for view in room if view["role"] != "student")
+    assert ids.isdisjoint(view["classroomId"] for view in views() if view["role"] == "student")
+    with pytest.raises(ApiError):
+        db.operate(ids.pop(), None, None)
+
+
+def test_only_teacher_can_preview_the_independent_passage_without_marking_notes(tmp_path):
+    reading = ReadingStore(tmp_path, 30)
+    reading.initialize()
+    db = DemoClassrooms(tmp_path, 30)
+    db.initialize()
+    seats = {(s["role"], s["name"]): s["token"] for s in db.create()["links"]}
+    teacher = seats["teacher", "Ms Lee"]
+    preview = db.operate(teacher, None, reading)["checkPreview"]
+    assert set(preview) == {"pack", "title", "content"}
+    assert preview["pack"] == "reading-01.v1"
+    assert preview["title"] == "On the Ferry"
+    for role in ("parent", "student"):
+        assert "checkPreview" not in db.operate(seats[role, "Robin"], None, reading)
+
+    db.operate(teacher, dict(action="publish", requestId=str(uuid4()), kind="check", pack=preview["pack"],
+                             pupil="robin", title="Friday check", prompt="Read independently.",
+                             rubric="Choose evidence.", due="2027-01-15"), reading)
+    pupil = db.operate(seats["student", "Robin"], None, reading)
+    assert "checkPreview" not in pupil
+    attempt = pupil["work"][0]["pupils"]["robin"]["attempt"]
+    check = reading.submit(attempt, dict(action="start-check", requestId=str(uuid4()), version=0, value=""))
+    assert check["title"] == preview["title"]
+    assert preview["content"].split() == " ".join(s["text"] for s in check["sentences"]).split()
+
+
 def test_material_and_rubric_versions_are_frozen_on_publish(tmp_path):
     reading = ReadingStore(tmp_path, 30)
     reading.initialize()
@@ -82,7 +124,10 @@ def test_assigned_story_keeps_its_pack_when_the_teacher_renames_work(tmp_path):
     db.initialize()
     seats = {(s["role"], s["name"]): s["token"] for s in db.create()["links"]}
     teacher = seats["teacher", "Ms Lee"]
+    reference = db.operate(teacher, dict(action="material", requestId=str(uuid4()), title="班級野餐",
+                                         text="Meet in the park at noon."), reading)["materials"][0]
     command = dict(action="publish", requestId=str(uuid4()), kind="reading", pack="seed-shelf.v1",
+                   materialId=reference["id"],
                    pupil="all", title="Friday reading", prompt="Choose evidence.", rubric="Explain why.", due="2027-01-15")
     work = db.operate(teacher, command, reading)["work"][0]
     assert work["pack"] == "seed-shelf.v1"
@@ -92,7 +137,12 @@ def test_assigned_story_keeps_its_pack_when_the_teacher_renames_work(tmp_path):
         row = pupil_work["pupils"][name.lower()]
         view = reading.open(row["attempt"])
         tokens.append(view["report"])
+        assert work["material"] == pupil_work["material"] == reference
+        assert pupil_work["title"] == "Friday reading"
+        assert pupil_work["pack"] == view["pack"] == work["pack"]
         assert view["title"] == "The Seed Shelf"
+        assert view["sentences"][0]["text"] == "Bea and Tom put a seed shelf outside their classroom."
+        assert reference["text"] not in str(view["sentences"])
         assert reading.report(work["pupils"][name.lower()]["report"])["pack"] == work["pack"]
     assert tokens[0] != tokens[1]
     for kind, pack in [("reading", "unknown"), ("check", "seed-shelf.v1")]:
