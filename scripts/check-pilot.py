@@ -103,7 +103,7 @@ if __name__ == "__main__":
                        cwd=root, stderr=subprocess.DEVNULL, check=True)
         check = os.environ.get("PILOT_CHECK")
         if check and check not in ("cross-pack-support", "school-classroom", "learner-sync", "measurement", "site-accessibility-pilot",
-                                   "daily-progress"):
+                                   "daily-progress", "plan-reasons"):
             raise ValueError("Unknown rehearsal")
         exercise(root, check=check)
         if not check:

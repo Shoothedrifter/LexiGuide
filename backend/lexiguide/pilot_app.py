@@ -19,6 +19,7 @@ from .identity import RosterAuthentication, auth_router
 from .pilot_db import PilotDB
 from .measurement import measurement_router, review_router
 from .assignments import assignment_router
+from .daily_plan import daily_plan_router
 from .activity_log import activity_router
 from .learning_summary import summary_router
 from .pack_catalog import pack_router
@@ -135,6 +136,7 @@ def create_pilot_app(settings, limiter, log):
 
     for factory in (
         activity_router, summary_router, measurement_router, review_router,
+        daily_plan_router,
         assignment_router, pack_router, profile_router, support_router, auth_router,
         consent_router, workspace_router, pilot_reading_router, data_rights_router, pilot_material_router,
     ):

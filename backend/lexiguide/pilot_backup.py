@@ -132,6 +132,8 @@ def _replay_authority(db, now):
     restore_probes(db, now)
     from .activity_log import restore_activities
     restore_activities(db, now)
+    from .daily_plan import restore_plan
+    restore_plan(db, now)
     from .assignments import restore_classwork
     restore_classwork(db, now)
     from .learner_profile import restore_profile

@@ -18,6 +18,8 @@ def erase_learner(db, learner):
         raise ValueError("Erasure not accepted")
     from .activity_log import erase_activities
     erase_activities(db, learner)
+    from .daily_plan import erase_plan
+    erase_plan(db, learner)
     from .assignments import erase_classwork
     erase_classwork(db, learner)
     db.execute("DELETE FROM probe_exposure WHERE learner_id=?", (learner,))
@@ -126,8 +128,10 @@ def _export(db, actor, learner, now, retention_days):
         result.update(export_profile(db, learner, now, retention_days))
         if has_consent(db, learner, "evaluation", now):
             from .learning_summary import hk_day, learner_summary
+            from .daily_plan import export_plan
             from .activity_log import export_activities
             result["summary"] = learner_summary(db, learner, now, hk_day(now), hk_day(now))
+            result["plan"] = export_plan(db, learner, now, retention_days)
             result["activities"] = export_activities(db, learner, now, retention_days)
             result["checkResponses"] = [dict(r) for r in db.execute("""SELECT f.wave, f.cohort, e.seq,
                 e.item, e.action, e.value FROM probe_events e JOIN probe_forms f ON f.id=e.stream

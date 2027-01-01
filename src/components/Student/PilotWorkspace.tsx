@@ -1,4 +1,5 @@
 import { DailyProgress } from './DailyProgress'
+import { TodayPlan } from './TodayPlan'
 import { SchoolClassroom } from '../Classroom/SchoolClassroom'
 import { LearnerProfile } from './LearnerProfile'
 import { Assessments, ExplanationReviews } from '../EvidenceReading/Measurement'
@@ -138,6 +139,22 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     <p className="lesson-kicker">{student ? t('Student','學生') : guardian ? t('Guardian','家長') : t('Teacher','教師')} · {user.userId}</p>
     <h1>{student ? t('My reading','我的閱讀') : guardian ? t('Shared with me','與我分享的報告') : t('Class reading','班級閱讀')}</h1>
     {issue}
+    {student && workspace.learners[0]?.canRead && <TodayPlan lang={lang} learner={user.userId} onOpen={item => {
+      if (editing) {
+        document.querySelector<HTMLTextAreaElement>('.daily-exercise textarea')?.focus()
+        return
+      }
+      if (item.assignmentId) {
+        void perform(async () => {
+          const work = await apiRequest<Item>('/api/pilot/assignments/' + encodeURIComponent(item.assignmentId!) + '/start', {})
+          setView({ kind: 'reading', item: { ...work, classwork: true } })
+        })
+      } else if (item.pack) {
+        const prior = workspace.learners[0].attempts.find(a => a.attemptId === item.activityId && a.pack === item.pack)
+        if (prior) setView({ kind: 'reading', item: prior })
+        else void perform(() => open(item.pack!))
+      } else setActivity(item.kind)
+    }} />}
     {student && workspace.learners[0]?.canMeasure && <DailyProgress lang={lang} learner={user.userId} active={activity} choose={setActivity} onEditing={setEditing} />}
     <SchoolClassroom learners={workspace.learners} role={role} lang={lang} userId={user.userId}
       onRead={item => !editing && setView({ kind: 'reading', item: { ...item, classwork: true } })} />
