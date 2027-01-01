@@ -1,1 +1,807 @@
-{}
+{
+  "rain-box.v1": {
+    "title": "The Rain Box",
+    "sentences": [
+      { "id": "rain-box-s1", "paragraph": 1, "text": "On Monday, Jo left a box by the school gate." },
+      { "id": "rain-box-s2", "paragraph": 1, "text": "She placed three dry towels inside." },
+      { "id": "rain-box-s3", "paragraph": 1, "text": "A dark cloud covered the sun." },
+      { "id": "rain-box-s4", "paragraph": 2, "text": "By noon the path was damp." },
+      { "id": "rain-box-s5", "paragraph": 2, "text": "Drops of water shone on the stones." },
+      { "id": "rain-box-s6", "paragraph": 2, "text": "A small dog waited at the gate." },
+      { "id": "rain-box-s7", "paragraph": 3, "text": "Jo took one towel and bent down." },
+      { "id": "rain-box-s8", "paragraph": 3, "text": "She rubbed the dog's wet back until it stopped shaking." }
+    ],
+    "glosses": {
+      "rain-box-s3": {
+        "term": "cloud",
+        "meaning": "A group of tiny drops high in the sky.",
+        "chinese": "雲"
+      }
+    },
+    "questions": [
+      {
+        "id": "rain-box-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence tells you where Jo left the box?", "zh": "哪一句說明 Jo 把箱子放在哪裏？" },
+        "rephrase": { "en": "Where was the box at the start?", "zh": "開始時箱子放在哪裏？" },
+        "evidence": [
+          "rain-box-s1"
+        ],
+        "reasons": [
+          "jo left the box by the school gate",
+          "她把箱子放在學校門旁"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Look for a place at school.", "zh": "找找學校裏的地點。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "rain-box-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which detail helps you understand “damp”?", "zh": "哪個細節幫助你理解「damp」？" },
+        "rephrase": { "en": "How can you tell what the path was like?", "zh": "怎樣看出小路的狀況？" },
+        "evidence": [
+          "rain-box-s5"
+        ],
+        "reasons": [
+          "drops on the stones show the path was a little wet",
+          "石上的水珠顯示小路有點濕"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "What could you see on the ground?", "zh": "你會在地面看見甚麼？" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "rain-box-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests that Jo cared about the dog's comfort?", "zh": "哪一句暗示 Jo 在意小狗是否舒服？" },
+        "rephrase": { "en": "How can you tell Jo wanted the dog to feel better?", "zh": "怎樣看出 Jo 希望小狗好過一點？" },
+        "evidence": [
+          "rain-box-s8"
+        ],
+        "reasons": [
+          "she dried the dog until it stopped shaking",
+          "她替狗抹身直到牠不再發抖"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Compare getting ready to help with actually helping.", "zh": "比較準備幫忙和真正幫忙的動作。" },
+          { "en": "In another story, Pat saves two seats. You might guess Pat expects company. Which action supports your idea here?", "zh": "另一篇故事裏，Pat 留起兩個座位。你可以推想有人要來。這裏哪個行動支持你的想法？" }
+        ]
+      }
+    ]
+  },
+  "green-ticket.v1": {
+    "title": "A Green Ticket",
+    "sentences": [
+      { "id": "green-ticket-s1", "paragraph": 1, "text": "Yan and Dad waited at a bus stop." },
+      { "id": "green-ticket-s2", "paragraph": 1, "text": "Their bus would leave at ten." },
+      { "id": "green-ticket-s3", "paragraph": 1, "text": "Yan held two green tickets." },
+      { "id": "green-ticket-s4", "paragraph": 2, "text": "One ticket slipped under a seat." },
+      { "id": "green-ticket-s5", "paragraph": 2, "text": "The space was tight." },
+      { "id": "green-ticket-s6", "paragraph": 2, "text": "Dad could fit only two fingers into the gap." },
+      { "id": "green-ticket-s7", "paragraph": 3, "text": "Yan found a long ruler in her bag." },
+      { "id": "green-ticket-s8", "paragraph": 3, "text": "She pushed one end under the seat and pulled the ticket out." }
+    ],
+    "glosses": {
+      "green-ticket-s3": {
+        "term": "ticket",
+        "meaning": "A piece of paper that lets you travel.",
+        "chinese": "車票"
+      }
+    },
+    "questions": [
+      {
+        "id": "green-ticket-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence tells you when the bus would leave?", "zh": "哪一句告訴你巴士何時開出？" },
+        "rephrase": { "en": "What time was the bus due to go?", "zh": "巴士預計幾時開車？" },
+        "evidence": [
+          "green-ticket-s2"
+        ],
+        "reasons": [
+          "the bus would leave at ten",
+          "巴士會在十時開出"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Decide which number tells the time.", "zh": "想想哪個數字表示時間。" },
+          { "en": "In a different notice, “after lunch” tells you when to come. What kind of detail do you need here?", "zh": "另一張通告用「午飯後」說明時間。這裏要找哪一類資料？" }
+        ]
+      },
+      {
+        "id": "green-ticket-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which detail explains the word “tight” here?", "zh": "哪個細節說明這裏的「tight」是甚麼意思？" },
+        "rephrase": { "en": "How can you tell how much space there was?", "zh": "怎樣看出空隙有多大？" },
+        "evidence": [
+          "green-ticket-s6"
+        ],
+        "reasons": [
+          "only two fingers could fit so there was little room",
+          "只容得下兩隻手指所以空間很小"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Focus on what could fit in the space.", "zh": "留意空隙可以容納甚麼。" },
+          { "en": "In “The cup was empty. Not a drop was left,” the second sentence explains “empty”. Try that link here.", "zh": "在「杯是空的。一滴水也沒有剩下」中，後句說明「空」的意思。試找類似的線索。" }
+        ]
+      },
+      {
+        "id": "green-ticket-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which action shows why a ruler was useful to Yan?", "zh": "哪個行動顯示尺子為何對 Yan 有用？" },
+        "rephrase": { "en": "How did the ruler help solve the problem?", "zh": "尺子怎樣幫她解決問題？" },
+        "evidence": [
+          "green-ticket-s8"
+        ],
+        "reasons": [
+          "it could reach the ticket under the seat",
+          "尺子能伸到座位下碰到車票"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Which part shows what the tool could reach?", "zh": "哪部分顯示工具能伸到哪裏？" },
+          { "en": "In another story, Pat saves two seats. You might guess Pat expects company. Which action supports your idea here?", "zh": "另一篇故事裏，Pat 留起兩個座位。你可以推想有人要來。這裏哪個行動支持你的想法？" }
+        ]
+      }
+    ]
+  },
+  "quiet-drum.v1": {
+    "title": "One Quiet Drum",
+    "sentences": [
+      { "id": "quiet-drum-s1", "paragraph": 1, "text": "Sam played a drum in the hall." },
+      { "id": "quiet-drum-s2", "paragraph": 1, "text": "His sister drew a bird at a small table." },
+      { "id": "quiet-drum-s3", "paragraph": 1, "text": "She put her hands over her ears." },
+      { "id": "quiet-drum-s4", "paragraph": 2, "text": "Sam laid a cloth on the drum." },
+      { "id": "quiet-drum-s5", "paragraph": 2, "text": "The next sound was faint." },
+      { "id": "quiet-drum-s6", "paragraph": 2, "text": "His sister had to lean closer to hear it." },
+      { "id": "quiet-drum-s7", "paragraph": 3, "text": "She picked up her pencil again." },
+      { "id": "quiet-drum-s8", "paragraph": 3, "text": "Sam kept the cloth in place for the rest of the song." }
+    ],
+    "glosses": {
+      "quiet-drum-s2": {
+        "term": "bird",
+        "meaning": "An animal with wings and feathers.",
+        "chinese": "鳥"
+      }
+    },
+    "questions": [
+      {
+        "id": "quiet-drum-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence says where Sam played his drum?", "zh": "哪一句說明 Sam 在哪裏打鼓？" },
+        "rephrase": { "en": "Where did Sam play music?", "zh": "Sam 在哪裏演奏？" },
+        "evidence": [
+          "quiet-drum-s1"
+        ],
+        "reasons": [
+          "sam played in the hall",
+          "他在大堂打鼓"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Find the place connected with the musician.", "zh": "找找和演奏者有關的地點。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "quiet-drum-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which sentence helps you decide what “faint” means?", "zh": "哪一句幫你判斷「faint」的意思？" },
+        "rephrase": { "en": "What shows you how loud the sound was?", "zh": "甚麼能顯示聲音有多響？" },
+        "evidence": [
+          "quiet-drum-s6"
+        ],
+        "reasons": [
+          "she had to move closer so the sound was very soft",
+          "她要靠近才聽得到所以聲音很輕"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Think about what the listener needed to do.", "zh": "想想聆聽的人要做甚麼。" },
+          { "en": "In “The cup was empty. Not a drop was left,” the second sentence explains “empty”. Try that link here.", "zh": "在「杯是空的。一滴水也沒有剩下」中，後句說明「空」的意思。試找類似的線索。" }
+        ]
+      },
+      {
+        "id": "quiet-drum-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests the new sound bothered Sam's sister less?", "zh": "哪一句暗示新的鼓聲較少打擾 Sam 的妹妹？" },
+        "rephrase": { "en": "What shows that his sister could get back to drawing?", "zh": "甚麼顯示妹妹可以繼續畫畫？" },
+        "evidence": [
+          "quiet-drum-s7"
+        ],
+        "reasons": [
+          "she picked up her pencil again to draw",
+          "她再次拿起鉛筆畫畫"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Compare what her hands were doing earlier and later.", "zh": "比較她的雙手前後在做甚麼。" },
+          { "en": "Jo packs an umbrella on a sunny morning. Perhaps Jo expects rain later. Find an action that lets you make a guess.", "zh": "Jo 在晴朗的早上帶傘，可能預計稍後會下雨。找一個能讓你作出推想的行動。" }
+        ]
+      }
+    ]
+  },
+  "blue-roof.v1": {
+    "title": "Under a Blue Roof",
+    "sentences": [
+      { "id": "blue-roof-s1", "paragraph": 1, "text": "Kai sold fruit with his aunt at the Saturday market." },
+      { "id": "blue-roof-s2", "paragraph": 1, "text": "Their stall stood opposite the fish shop." },
+      { "id": "blue-roof-s3", "paragraph": 1, "text": "A blue roof shaded the baskets of pears." },
+      { "id": "blue-roof-s4", "paragraph": 2, "text": "At noon a wind lifted the price cards off the table." },
+      { "id": "blue-roof-s5", "paragraph": 2, "text": "The cards were scattered." },
+      { "id": "blue-roof-s6", "paragraph": 2, "text": "One landed near the road and two fell into a basket." },
+      { "id": "blue-roof-s7", "paragraph": 3, "text": "Kai collected the cards before the next customer arrived." },
+      { "id": "blue-roof-s8", "paragraph": 3, "text": "He clipped each one to a basket with a wooden peg." },
+      { "id": "blue-roof-s9", "paragraph": 3, "text": "When the wind returned, all the prices stayed in view." }
+    ],
+    "glosses": {
+      "blue-roof-s3": {
+        "term": "roof",
+        "meaning": "The covering over the top of a building or stall.",
+        "chinese": "屋頂"
+      }
+    },
+    "questions": [
+      {
+        "id": "blue-roof-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence locates the stall in relation to another shop?", "zh": "哪一句說明攤檔和另一家店舖的相對位置？" },
+        "rephrase": { "en": "Which shop was across from their stall?", "zh": "哪家店舖在攤檔對面？" },
+        "evidence": [
+          "blue-roof-s2"
+        ],
+        "reasons": [
+          "the stall was opposite the fish shop",
+          "攤檔在魚店對面"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Look for a detail about two places.", "zh": "找找連繫兩個地點的細節。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "blue-roof-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which detail helps explain the word “scattered”?", "zh": "哪個細節幫助你理解「scattered」？" },
+        "rephrase": { "en": "What shows where the cards ended up?", "zh": "甚麼說明價錢牌最後落在哪裏？" },
+        "evidence": [
+          "blue-roof-s6"
+        ],
+        "reasons": [
+          "the cards landed in different places",
+          "價錢牌落在不同地方"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "What do the different landing places tell you?", "zh": "想想各個落點說明了甚麼。" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "blue-roof-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests Kai expected more wind?", "zh": "哪一句暗示 Kai 預計風會再吹來？" },
+        "rephrase": { "en": "What did Kai do to prevent the same problem?", "zh": "Kai 做了甚麼防止同一問題再發生？" },
+        "evidence": [
+          "blue-roof-s8"
+        ],
+        "reasons": [
+          "he clipped the cards down so they would not blow away",
+          "他夾好價錢牌免得再被吹走"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Find an action that changes how the cards are held.", "zh": "找找改變價錢牌固定方式的行動。" },
+          { "en": "Jo packs an umbrella on a sunny morning. Perhaps Jo expects rain later. Find an action that lets you make a guess.", "zh": "Jo 在晴朗的早上帶傘，可能預計稍後會下雨。找一個能讓你作出推想的行動。" }
+        ]
+      }
+    ]
+  },
+  "bike-clinic.v1": {
+    "title": "Saturday Bike Clinic",
+    "sentences": [
+      { "id": "bike-clinic-s1", "paragraph": 1, "text": "Bring your bicycle to the covered playground this Saturday." },
+      { "id": "bike-clinic-s2", "paragraph": 1, "text": "The repair desk opens at nine and closes at noon." },
+      { "id": "bike-clinic-s3", "paragraph": 1, "text": "Put your name on the waiting list at the desk." },
+      { "id": "bike-clinic-s4", "paragraph": 2, "text": "There are spare lights in the green box." },
+      { "id": "bike-clinic-s5", "paragraph": 2, "text": "Each one fits a standard bicycle handlebar." },
+      { "id": "bike-clinic-s6", "paragraph": 2, "text": "You can take a light without paying if yours is broken." },
+      { "id": "bike-clinic-s7", "paragraph": 3, "text": "Please bring your own bag for small parts." },
+      { "id": "bike-clinic-s8", "paragraph": 3, "text": "Volunteers will check every brake twice before returning a bike." },
+      { "id": "bike-clinic-s9", "paragraph": 3, "text": "Our next clinic will take place in May." }
+    ],
+    "glosses": {
+      "bike-clinic-s3": {
+        "term": "list",
+        "meaning": "Names or items written one after another.",
+        "chinese": "名單"
+      }
+    },
+    "questions": [
+      {
+        "id": "bike-clinic-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence gives both opening and closing times?", "zh": "哪一句同時列出開始和結束時間？" },
+        "rephrase": { "en": "When can a cyclist use the repair desk?", "zh": "單車使用者可以在甚麼時段到維修處？" },
+        "evidence": [
+          "bike-clinic-s2"
+        ],
+        "reasons": [
+          "the desk is open from nine to noon",
+          "維修處由九時開放至中午"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Look for two times in the same line.", "zh": "找找同一句內的兩個時間。" },
+          { "en": "In a different notice, “after lunch” tells you when to come. What kind of detail do you need here?", "zh": "另一張通告用「午飯後」說明時間。這裏要找哪一類資料？" }
+        ]
+      },
+      {
+        "id": "bike-clinic-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which sentence is a clue to the meaning of “spare” in the notice?", "zh": "哪一句有助理解通告中「spare」的意思？" },
+        "rephrase": { "en": "What shows the use of the extra lights?", "zh": "甚麼說明額外車燈的用途？" },
+        "evidence": [
+          "bike-clinic-s6"
+        ],
+        "reasons": [
+          "you can get another light to replace a broken one",
+          "車燈壞了可另取一個更換"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Look at what happens when a cyclist's own light fails.", "zh": "留意使用者原有的車燈壞了會怎樣。" },
+          { "en": "In “The cup was empty. Not a drop was left,” the second sentence explains “empty”. Try that link here.", "zh": "在「杯是空的。一滴水也沒有剩下」中，後句說明「空」的意思。試找類似的線索。" }
+        ]
+      },
+      {
+        "id": "bike-clinic-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which action suggests that volunteers take safety seriously?", "zh": "哪個行動暗示義工很重視安全？" },
+        "rephrase": { "en": "What do the volunteers do to make riding safer?", "zh": "義工做甚麼來確保騎車更安全？" },
+        "evidence": [
+          "bike-clinic-s8"
+        ],
+        "reasons": [
+          "they check the brakes twice before giving bikes back",
+          "他們交還單車前會檢查兩次煞車掣"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Which detail concerns stopping a moving bicycle?", "zh": "哪個細節跟停下行駛中的單車有關？" },
+          { "en": "In another story, Pat saves two seats. You might guess Pat expects company. Which action supports your idea here?", "zh": "另一篇故事裏，Pat 留起兩個座位。你可以推想有人要來。這裏哪個行動支持你的想法？" }
+        ]
+      }
+    ]
+  },
+  "night-count.v1": {
+    "title": "Counting the Night Visitors",
+    "sentences": [
+      { "id": "night-count-s1", "paragraph": 1, "text": "Tonight I joined my cousin to count moths in our garden." },
+      { "id": "night-count-s2", "paragraph": 1, "text": "We began at half past eight." },
+      { "id": "night-count-s3", "paragraph": 1, "text": "My cousin held a torch near a white sheet." },
+      { "id": "night-count-s4", "paragraph": 2, "text": "For a while the air was still." },
+      { "id": "night-count-s5", "paragraph": 2, "text": "Not a single leaf moved on the lemon tree." },
+      { "id": "night-count-s6", "paragraph": 2, "text": "Then a grey moth landed on the sheet." },
+      { "id": "night-count-s7", "paragraph": 3, "text": "I had just written down the number one when a brown moth arrived." },
+      { "id": "night-count-s8", "paragraph": 3, "text": "I drew its dark stripes beside the number two." },
+      { "id": "night-count-s9", "paragraph": 3, "text": "By bedtime my page was full of tiny drawings." }
+    ],
+    "glosses": {
+      "night-count-s3": {
+        "term": "torch",
+        "meaning": "A small light that you carry in your hand.",
+        "chinese": "電筒"
+      }
+    },
+    "questions": [
+      {
+        "id": "night-count-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence tells you when the count began?", "zh": "哪一句說明點算何時開始？" },
+        "rephrase": { "en": "What time did the cousins start counting?", "zh": "兩人幾時開始點算？" },
+        "evidence": [
+          "night-count-s2"
+        ],
+        "reasons": [
+          "they started at half past eight",
+          "他們八時半開始"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Find a clock time rather than a time of day.", "zh": "找出具體鐘點，留意它和一段時間的分別。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "night-count-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "What detail helps you understand “still” in this diary?", "zh": "日記中哪個細節幫你理解「still」？" },
+        "rephrase": { "en": "Which detail shows whether the air was moving?", "zh": "哪個細節顯示空氣有沒有流動？" },
+        "evidence": [
+          "night-count-s5"
+        ],
+        "reasons": [
+          "the leaves did not move because there was no wind",
+          "樹葉沒有動表示沒有風"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Think about what you would see on a windy night.", "zh": "想想刮風的晚上會看見甚麼。" },
+          { "en": "In “The cup was empty. Not a drop was left,” the second sentence explains “empty”. Try that link here.", "zh": "在「杯是空的。一滴水也沒有剩下」中，後句說明「空」的意思。試找類似的線索。" }
+        ]
+      },
+      {
+        "id": "night-count-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which action suggests the writer wanted to remember how two moths differed?", "zh": "哪個行動暗示作者想記住兩隻飛蛾有何不同？" },
+        "rephrase": { "en": "What did the writer record besides a number?", "zh": "除了數字，作者還記下了甚麼？" },
+        "evidence": [
+          "night-count-s8"
+        ],
+        "reasons": [
+          "the drawing of the stripes records what the second moth looked like",
+          "條紋圖案記下了第二隻飛蛾的樣子"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Which mark on the page describes one visitor in particular?", "zh": "紙上哪個記號專門描述其中一隻飛蛾？" },
+          { "en": "Jo packs an umbrella on a sunny morning. Perhaps Jo expects rain later. Find an action that lets you make a guess.", "zh": "Jo 在晴朗的早上帶傘，可能預計稍後會下雨。找一個能讓你作出推想的行動。" }
+        ]
+      }
+    ]
+  },
+  "sound-map.v1": {
+    "title": "A Map You Can Hear",
+    "sentences": [
+      { "id": "sound-map-s1", "paragraph": 1, "text": "Our class wanted visitors to notice the quieter corners of the neighbourhood." },
+      { "id": "sound-map-s2", "paragraph": 1, "text": "Instead of drawing another street plan, we collected short recordings." },
+      { "id": "sound-map-s3", "paragraph": 1, "text": "Three teams set out from the library after the morning rush." },
+      { "id": "sound-map-s4", "paragraph": 2, "text": "At the first crossing, a drilling machine drowned out the other sounds." },
+      { "id": "sound-map-s5", "paragraph": 2, "text": "Even with our headphones on, we could no longer hear the nearby fountain." },
+      { "id": "sound-map-s6", "paragraph": 2, "text": "We returned later that afternoon, when the workers had gone home." },
+      { "id": "sound-map-s7", "paragraph": 3, "text": "The final map has a button for every recording." },
+      { "id": "sound-map-s8", "paragraph": 3, "text": "Beside each button we added a short description for people who cannot hear the clip." },
+      { "id": "sound-map-s9", "paragraph": 3, "text": "Several visitors found a hidden courtyard by following the sound of a bamboo gate." },
+      { "id": "sound-map-s10", "paragraph": 4, "text": "Next term we hope to add recordings made before sunrise." },
+      { "id": "sound-map-s11", "paragraph": 4, "text": "Our caretaker has offered to unlock the school gate early." }
+    ],
+    "glosses": {
+      "sound-map-s11": {
+        "term": "caretaker",
+        "meaning": "A person who looks after a building.",
+        "chinese": "管理員"
+      }
+    },
+    "questions": [
+      {
+        "id": "sound-map-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence identifies the teams’ starting point?", "zh": "哪一句指出各小組的出發地點？" },
+        "rephrase": { "en": "Where did the three teams begin their trip?", "zh": "三個小組從哪裏開始行程？" },
+        "evidence": [
+          "sound-map-s3"
+        ],
+        "reasons": [
+          "the teams set out from the library",
+          "各組從圖書館出發"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Distinguish the starting point from the area being studied.", "zh": "分清出發地點和考察的地區。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "sound-map-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "What detail clarifies the phrase “drowned out”?", "zh": "哪個細節幫助你理解「drowned out」？" },
+        "rephrase": { "en": "Which detail explains the effect of the noise?", "zh": "哪個細節說明噪音的影響？" },
+        "evidence": [
+          "sound-map-s5"
+        ],
+        "reasons": [
+          "they could not hear the fountain over the drilling",
+          "鑽探聲蓋過了噴泉聲"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Think about what changed for the listeners.", "zh": "想想聆聽的人察覺到甚麼變化。" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "sound-map-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests the class wanted to include visitors with different hearing needs?", "zh": "哪一句暗示同學希望照顧有不同聽力需要的訪客？" },
+        "rephrase": { "en": "What makes the map usable without listening?", "zh": "甚麼讓訪客不用聆聽也能使用地圖？" },
+        "evidence": [
+          "sound-map-s8"
+        ],
+        "reasons": [
+          "the descriptions let visitors read about each sound",
+          "文字描述讓訪客可以讀到每種聲音的資料"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Compare the two ways to get information from a button.", "zh": "比較從按鈕附近取得資料的兩個途徑。" },
+          { "en": "In another story, Pat saves two seats. You might guess Pat expects company. Which action supports your idea here?", "zh": "另一篇故事裏，Pat 留起兩個座位。你可以推想有人要來。這裏哪個行動支持你的想法？" }
+        ]
+      }
+    ]
+  },
+  "lunch-trial.v1": {
+    "title": "A Shorter Lunch Queue",
+    "sentences": [
+      { "id": "lunch-trial-s1", "paragraph": 1, "text": "For one week the student council tested a change to the lunch queue." },
+      { "id": "lunch-trial-s2", "paragraph": 1, "text": "The trial involved only the two classes on the top floor." },
+      { "id": "lunch-trial-s3", "paragraph": 1, "text": "They left their classrooms five minutes before the usual bell." },
+      { "id": "lunch-trial-s4", "paragraph": 2, "text": "On Monday a crowd gathered around a single counter." },
+      { "id": "lunch-trial-s5", "paragraph": 2, "text": "By Wednesday, two more counters had opened and the crowd had dispersed." },
+      { "id": "lunch-trial-s6", "paragraph": 2, "text": "Small groups of students now stood in separate lines across the hall." },
+      { "id": "lunch-trial-s7", "paragraph": 3, "text": "At the end of the week the average wait had dropped from twelve minutes to seven." },
+      { "id": "lunch-trial-s8", "paragraph": 3, "text": "Several students asked the council to keep the new timetable." },
+      { "id": "lunch-trial-s9", "paragraph": 3, "text": "The chair asked for another week of records with all three counters open but no early bell." },
+      { "id": "lunch-trial-s10", "paragraph": 4, "text": "The kitchen agreed to help gather the figures." },
+      { "id": "lunch-trial-s11", "paragraph": 4, "text": "The council will share its decision once the second set of figures is ready." }
+    ],
+    "glosses": {
+      "lunch-trial-s10": {
+        "term": "figures",
+        "meaning": "Numbers that give information.",
+        "chinese": "數據"
+      }
+    },
+    "questions": [
+      {
+        "id": "lunch-trial-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence states exactly who took part in the first trial?", "zh": "哪一句明確說明哪些班別參加首次試驗？" },
+        "rephrase": { "en": "Which classes tried the change?", "zh": "哪些班別試行新安排？" },
+        "evidence": [
+          "lunch-trial-s2"
+        ],
+        "reasons": [
+          "only the two classes on the top floor took part",
+          "只有頂樓的兩班參加"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Look for a limit on the number of groups.", "zh": "留意有關組別數量的限制。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "lunch-trial-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which sentence illustrates the meaning of “dispersed”?", "zh": "哪一句展示「dispersed」的意思？" },
+        "rephrase": { "en": "How was the crowd arranged after the change?", "zh": "改動後人群怎樣分布？" },
+        "evidence": [
+          "lunch-trial-s6"
+        ],
+        "reasons": [
+          "students spread out into separate lines",
+          "學生分散到不同隊伍"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Compare the scene with the one on Monday.", "zh": "把這個情景和星期一的比較。" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "lunch-trial-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which request suggests the chair was unsure why the wait fell?", "zh": "哪個要求暗示主席未能確定輪候時間縮短的原因？" },
+        "rephrase": { "en": "What would help the chair test which change made a difference?", "zh": "甚麼能幫主席測試哪項改動起了作用？" },
+        "evidence": [
+          "lunch-trial-s9"
+        ],
+        "reasons": [
+          "the chair wanted to test extra counters without the early bell",
+          "主席想單獨測試增加櫃枱的效果"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Which proposal keeps one change and removes another?", "zh": "哪個提議保留一項改動並撤去另一項？" },
+          { "en": "In another story, Pat saves two seats. You might guess Pat expects company. Which action supports your idea here?", "zh": "另一篇故事裏，Pat 留起兩個座位。你可以推想有人要來。這裏哪個行動支持你的想法？" }
+        ]
+      }
+    ]
+  },
+  "folding-stage.v1": {
+    "title": "The Stage That Folds Away",
+    "sentences": [
+      { "id": "folding-stage-s1", "paragraph": 1, "text": "The drama club shares a hall with the badminton team." },
+      { "id": "folding-stage-s2", "paragraph": 1, "text": "Until last term, six people spent nearly an hour moving the wooden stage after every show." },
+      { "id": "folding-stage-s3", "paragraph": 1, "text": "A request for a second hall was turned down in April." },
+      { "id": "folding-stage-s4", "paragraph": 2, "text": "Instead, two students designed a stage made of low platforms on wheels." },
+      { "id": "folding-stage-s5", "paragraph": 2, "text": "Each platform is compact when folded." },
+      { "id": "folding-stage-s6", "paragraph": 2, "text": "Four of them fit inside the narrow cupboard that once held a single chair." },
+      { "id": "folding-stage-s7", "paragraph": 3, "text": "During the first rehearsal a wheel rolled forward as an actor stepped onto the platform." },
+      { "id": "folding-stage-s8", "paragraph": 3, "text": "The students stopped the rehearsal and fitted a lock to every wheel." },
+      { "id": "folding-stage-s9", "paragraph": 3, "text": "They invited the school caretaker to test the locks before anyone performed again." },
+      { "id": "folding-stage-s10", "paragraph": 4, "text": "The badminton team can now set up its nets just ten minutes after a show." },
+      { "id": "folding-stage-s11", "paragraph": 4, "text": "Other clubs have asked to borrow the platforms for their events." }
+    ],
+    "glosses": {
+      "folding-stage-s1": {
+        "term": "hall",
+        "meaning": "A large room used for group events.",
+        "chinese": "禮堂"
+      }
+    },
+    "questions": [
+      {
+        "id": "folding-stage-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence states how long clearing the old stage took?", "zh": "哪一句說明過去搬走舞台要用多少時間？" },
+        "rephrase": { "en": "How much time did the original stage take to move?", "zh": "舊舞台要花多久才能搬走？" },
+        "evidence": [
+          "folding-stage-s2"
+        ],
+        "reasons": [
+          "it took nearly an hour to move the old stage",
+          "搬走舊舞台要差不多一小時"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Look for a duration linked to work after a show.", "zh": "找找與表演後工作有關的一段時間。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "folding-stage-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which detail helps you infer the meaning of “compact”?", "zh": "哪個細節讓你推想「compact」的意思？" },
+        "rephrase": { "en": "What detail shows how much storage space the platforms need?", "zh": "哪個細節顯示台板需要多少存放空間？" },
+        "evidence": [
+          "folding-stage-s6"
+        ],
+        "reasons": [
+          "four fit into a small cupboard so they take up little space",
+          "小櫃放得下四塊所以它們佔用的空間很少"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Compare the objects stored in the same space.", "zh": "比較在同一空間存放的物件。" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "folding-stage-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests the students wanted a second opinion on safety?", "zh": "哪一句暗示學生希望多找一人評估安全？" },
+        "rephrase": { "en": "What shows they asked someone else to check their work?", "zh": "甚麼顯示他們請別人檢查作品？" },
+        "evidence": [
+          "folding-stage-s9"
+        ],
+        "reasons": [
+          "they asked the caretaker to test the locks",
+          "他們請校工測試鎖掣"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Distinguish improving a design from asking for an independent check.", "zh": "分清改良設計和請別人檢查的行動。" },
+          { "en": "In another story, Pat saves two seats. You might guess Pat expects company. Which action supports your idea here?", "zh": "另一篇故事裏，Pat 留起兩個座位。你可以推想有人要來。這裏哪個行動支持你的想法？" }
+        ]
+      }
+    ]
+  },
+  "ink-letter.v1": {
+    "title": "The Letter in the Drawer",
+    "sentences": [
+      { "id": "ink-letter-s1", "paragraph": 1, "text": "While packing for a move, Alice found a letter beneath the lining of a desk drawer." },
+      { "id": "ink-letter-s2", "paragraph": 1, "text": "It was addressed to her grandfather at the bakery where he had once worked." },
+      { "id": "ink-letter-s3", "paragraph": 1, "text": "A neighbour had written it in the summer of 1972." },
+      { "id": "ink-letter-s4", "paragraph": 2, "text": "The ink on the envelope was clear, but the first line inside was barely legible." },
+      { "id": "ink-letter-s5", "paragraph": 2, "text": "Alice could make out just two words even under a bright lamp." },
+      { "id": "ink-letter-s6", "paragraph": 2, "text": "She carried the page to the window and tilted it towards the sun." },
+      { "id": "ink-letter-s7", "paragraph": 3, "text": "A sketch of a loaf appeared in the bottom corner." },
+      { "id": "ink-letter-s8", "paragraph": 3, "text": "Her grandfather traced its outline with his finger and began to laugh." },
+      { "id": "ink-letter-s9", "paragraph": 3, "text": "Without opening a cookbook, he wrote down the exact amounts of flour and water he had used for that loaf." },
+      { "id": "ink-letter-s10", "paragraph": 4, "text": "That evening they baked together in the half-empty kitchen." },
+      { "id": "ink-letter-s11", "paragraph": 4, "text": "Alice slipped the new recipe into the envelope beside the letter." }
+    ],
+    "glosses": {
+      "ink-letter-s7": {
+        "term": "sketch",
+        "meaning": "A quick drawing with a few lines.",
+        "chinese": "速寫"
+      }
+    },
+    "questions": [
+      {
+        "id": "ink-letter-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence gives the season and year when the letter was written?", "zh": "哪一句交代寫信的季節和年份？" },
+        "rephrase": { "en": "When did the neighbour write the letter?", "zh": "鄰居甚麼時候寫這封信？" },
+        "evidence": [
+          "ink-letter-s3"
+        ],
+        "reasons": [
+          "the neighbour wrote it in the summer of 1972",
+          "鄰居在1972年夏天寫信"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Separate the time of writing from the time of discovery.", "zh": "分清寫信和發現信件的時間。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "ink-letter-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which sentence best explains “barely legible”?", "zh": "哪一句最能說明「barely legible」的意思？" },
+        "rephrase": { "en": "Which detail tells you how hard the line was to read?", "zh": "哪個細節說明這行字有多難讀？" },
+        "evidence": [
+          "ink-letter-s5"
+        ],
+        "reasons": [
+          "she could read only two words even with a bright light",
+          "即使燈光充足她也只看得清兩個字"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Think about how much Alice could recognise.", "zh": "想想 Alice 能認出多少內容。" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "ink-letter-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests the recipe was still clear in Grandfather’s memory?", "zh": "哪一句暗示祖父仍清楚記得食譜？" },
+        "rephrase": { "en": "What shows he remembered the ingredients in detail?", "zh": "甚麼顯示他記得材料的詳細分量？" },
+        "evidence": [
+          "ink-letter-s9"
+        ],
+        "reasons": [
+          "he wrote the exact amounts without looking them up",
+          "他不用翻查就能寫出準確分量"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Look for an action that would be hard without a good memory.", "zh": "找找需要良好記憶才能做到的事。" },
+          { "en": "Jo packs an umbrella on a sunny morning. Perhaps Jo expects rain later. Find an action that lets you make a guess.", "zh": "Jo 在晴朗的早上帶傘，可能預計稍後會下雨。找一個能讓你作出推想的行動。" }
+        ]
+      }
+    ]
+  }
+}

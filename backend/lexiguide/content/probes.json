@@ -1,1 +1,224 @@
-{}
+{
+  "harbour-bell.v1": {
+    "title": "Before the First Boat",
+    "sentences": [
+      { "id": "harbour-bell-s1", "paragraph": 1, "text": "Nora helped at the harbour café before school." },
+      { "id": "harbour-bell-s2", "paragraph": 1, "text": "The first boat was due at seven." },
+      { "id": "harbour-bell-s3", "paragraph": 1, "text": "She set six cups on the counter." },
+      { "id": "harbour-bell-s4", "paragraph": 2, "text": "The queue outside was tiny." },
+      { "id": "harbour-bell-s5", "paragraph": 2, "text": "Only two people stood by the door." },
+      { "id": "harbour-bell-s6", "paragraph": 2, "text": "Nora switched on the kettle." },
+      { "id": "harbour-bell-s7", "paragraph": 3, "text": "A man in a blue coat stepped inside." },
+      { "id": "harbour-bell-s8", "paragraph": 3, "text": "Before he spoke, Nora brought him tea with no sugar." },
+      { "id": "harbour-bell-s9", "paragraph": 3, "text": "He smiled and took his usual seat." }
+    ],
+    "glosses": {},
+    "questions": [
+      {
+        "id": "harbour-bell-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence gives the arrival time of the first boat?", "zh": "哪一句說明首班船的預計到達時間？" },
+        "rephrase": { "en": "When was the first boat expected?", "zh": "預計第一班船何時到達？" },
+        "evidence": [
+          "harbour-bell-s2"
+        ],
+        "reasons": [
+          "the first boat was due at seven",
+          "首班船預計七時到達"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Look for the time of a journey, not a part of the school day.", "zh": "找找交通班次的時間，留意它和上學時間的分別。" },
+          { "en": "In another story, “under the steps” gives a location. Look for the kind of detail your question needs.", "zh": "另一篇故事用「梯級下」交代位置。找找這道題需要的資料。" }
+        ]
+      },
+      {
+        "id": "harbour-bell-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which sentence helps you work out what “tiny” means here?", "zh": "哪一句幫助你理解這裏的「tiny」是甚麼意思？" },
+        "rephrase": { "en": "What detail tells you how large the queue was?", "zh": "哪個細節告訴你隊伍有多長？" },
+        "evidence": [
+          "harbour-bell-s5"
+        ],
+        "reasons": [
+          "only two people were waiting so the queue was very small",
+          "只有兩個人在等所以隊伍很短"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Look for a number that describes the group.", "zh": "找找形容人群大小的數字。" },
+          { "en": "In “The cup was empty. Not a drop was left,” the second sentence explains “empty”. Try that link here.", "zh": "在「杯是空的。一滴水也沒有剩下」中，後句說明「空」的意思。試找類似的線索。" }
+        ]
+      },
+      {
+        "id": "harbour-bell-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests that Nora already knew the man’s order?", "zh": "哪一句暗示 Nora 早已知道那位男士要點甚麼？" },
+        "rephrase": { "en": "What did Nora do that suggests she knew his choice?", "zh": "Nora 做了甚麼，令人推想她知道男士的選擇？" },
+        "evidence": [
+          "harbour-bell-s8"
+        ],
+        "reasons": [
+          "she served his tea before he asked",
+          "他還沒開口她就送上茶"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Consider what happened before a request could be made.", "zh": "想想客人提出要求之前發生了甚麼。" },
+          { "en": "Jo packs an umbrella on a sunny morning. Perhaps Jo expects rain later. Find an action that lets you make a guess.", "zh": "Jo 在晴朗的早上帶傘，可能預計稍後會下雨。找一個能讓你作出推想的行動。" }
+        ]
+      }
+    ]
+  },
+  "lantern-shed.v1": {
+    "title": "The Last Tour",
+    "sentences": [
+      { "id": "lantern-shed-s1", "paragraph": 1, "text": "Ben helped at the lantern workshop on Saturdays." },
+      { "id": "lantern-shed-s2", "paragraph": 1, "text": "He placed five brushes on the table." },
+      { "id": "lantern-shed-s3", "paragraph": 1, "text": "The last tour was due at four." },
+      { "id": "lantern-shed-s4", "paragraph": 2, "text": "The box of paper was nearly full." },
+      { "id": "lantern-shed-s5", "paragraph": 2, "text": "The stack of card beside it was thin." },
+      { "id": "lantern-shed-s6", "paragraph": 2, "text": "Just three sheets of card were left." },
+      { "id": "lantern-shed-s7", "paragraph": 3, "text": "A girl in a yellow hat walked in." },
+      { "id": "lantern-shed-s8", "paragraph": 3, "text": "Before she spoke, Ben put a left-handed brush beside her stool." },
+      { "id": "lantern-shed-s9", "paragraph": 3, "text": "She thanked him and sat down." }
+    ],
+    "glosses": {},
+    "questions": [
+      {
+        "id": "lantern-shed-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence gives the starting time of the last tour?", "zh": "哪一句說明最後一次導賞的預計開始時間？" },
+        "rephrase": { "en": "When was the last tour expected to begin?", "zh": "預計最後一次導賞何時開始？" },
+        "evidence": [
+          "lantern-shed-s3"
+        ],
+        "reasons": [
+          "the last tour was due at four",
+          "最後一次導賞預計四時開始"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Find a time for an event rather than a day of the week.", "zh": "找找活動的具體時間，留意它和星期幾的分別。" },
+          { "en": "In a different notice, “after lunch” tells you when to come. What kind of detail do you need here?", "zh": "另一張通告用「午飯後」說明時間。這裏要找哪一類資料？" }
+        ]
+      },
+      {
+        "id": "lantern-shed-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which sentence helps you work out what “thin” means here?", "zh": "哪一句幫助你理解這裏的「thin」是甚麼意思？" },
+        "rephrase": { "en": "Which detail shows the size of the stack of card?", "zh": "哪個細節說明那疊卡紙有多厚？" },
+        "evidence": [
+          "lantern-shed-s6"
+        ],
+        "reasons": [
+          "only three sheets remained so the stack was not thick",
+          "只剩下三張所以那疊卡紙很薄"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Look for a number describing the card, not the other paper.", "zh": "找找說明卡紙數量的數字，留意它和其他紙張的分別。" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "lantern-shed-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests that Ben already knew what the girl needed?", "zh": "哪一句暗示 Ben 早已知道女孩需要甚麼？" },
+        "rephrase": { "en": "What did Ben do that suggests he knew her needs?", "zh": "Ben 做了甚麼，令人推想他知道女孩的需要？" },
+        "evidence": [
+          "lantern-shed-s8"
+        ],
+        "reasons": [
+          "he put out a special brush before she asked",
+          "她還沒開口他已放好特別的畫筆"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Consider which action came before the visitor could ask for help.", "zh": "想想訪客求助之前有甚麼事情發生。" },
+          { "en": "Jo packs an umbrella on a sunny morning. Perhaps Jo expects rain later. Find an action that lets you make a guess.", "zh": "Jo 在晴朗的早上帶傘，可能預計稍後會下雨。找一個能讓你作出推想的行動。" }
+        ]
+      }
+    ]
+  },
+  "hill-post.v1": {
+    "title": "A Note on the Trail",
+    "sentences": [
+      { "id": "hill-post-s1", "paragraph": 1, "text": "A hiking club met beside the clock tower on Sunday." },
+      { "id": "hill-post-s2", "paragraph": 1, "text": "Kit carried a roll of tape." },
+      { "id": "hill-post-s3", "paragraph": 1, "text": "The group followed a path towards the hill." },
+      { "id": "hill-post-s4", "paragraph": 2, "text": "A wooden sign stood at a bend." },
+      { "id": "hill-post-s5", "paragraph": 2, "text": "Its writing was faded." },
+      { "id": "hill-post-s6", "paragraph": 2, "text": "Only the first letter was still dark enough to read." },
+      { "id": "hill-post-s7", "paragraph": 3, "text": "Kit studied the map and took out a pen." },
+      { "id": "hill-post-s8", "paragraph": 3, "text": "She taped a large arrow below the sign for the next group." },
+      { "id": "hill-post-s9", "paragraph": 3, "text": "Then she hurried after her friends." }
+    ],
+    "glosses": {},
+    "questions": [
+      {
+        "id": "hill-post-fact",
+        "skillId": "explicit-evidence",
+        "ask": { "en": "Which sentence tells you where the club met?", "zh": "哪一句告訴你行山隊在哪裏集合？" },
+        "rephrase": { "en": "Where did the walk begin?", "zh": "行程在哪裏開始？" },
+        "evidence": [
+          "hill-post-s1"
+        ],
+        "reasons": [
+          "they met beside the clock tower",
+          "他們在鐘樓旁集合"
+        ],
+        "hints": [
+          { "en": "Look for the exact detail the question asks for.", "zh": "先看看問題要求你找哪個細節。" },
+          { "en": "Read paragraph 1 again.", "zh": "重讀第 1 段。" },
+          { "en": "Separate the meeting point from the place they headed towards.", "zh": "分清集合地點和前往的方向。" },
+          { "en": "In a different notice, “after lunch” tells you when to come. What kind of detail do you need here?", "zh": "另一張通告用「午飯後」說明時間。這裏要找哪一類資料？" }
+        ]
+      },
+      {
+        "id": "hill-post-word",
+        "skillId": "context-meaning",
+        "ask": { "en": "Which sentence best explains “faded” in the passage?", "zh": "哪一句最能說明文中「faded」的意思？" },
+        "rephrase": { "en": "What detail helps you picture the writing?", "zh": "哪個細節幫助你想像字跡的樣子？" },
+        "evidence": [
+          "hill-post-s6"
+        ],
+        "reasons": [
+          "most letters were too pale to read",
+          "大部分字母的顏色太淺看不清楚"
+        ],
+        "hints": [
+          { "en": "Read the words around the unfamiliar word.", "zh": "留意陌生詞語前後的內容。" },
+          { "en": "Read paragraph 2 again.", "zh": "重讀第 2 段。" },
+          { "en": "Look for a detail about how much writing could be seen.", "zh": "找找說明能看清多少字的細節。" },
+          { "en": "In “The road was narrow. Only one bike could pass,” the second sentence helps explain “narrow”. Find a clue like that.", "zh": "在「路很窄。只容一輛單車通過」中，後句解釋了「窄」。試找相似線索。" }
+        ]
+      },
+      {
+        "id": "hill-post-infer",
+        "skillId": "inference",
+        "ask": { "en": "Which sentence suggests Kit thought other walkers might get lost?", "zh": "哪一句暗示 Kit 覺得其他行山人士可能會迷路？" },
+        "rephrase": { "en": "What did Kit do to help the walkers behind her?", "zh": "Kit 做了甚麼來幫助後面的行山人士？" },
+        "evidence": [
+          "hill-post-s8"
+        ],
+        "reasons": [
+          "she added an arrow to show the way",
+          "她加上箭嘴指示方向"
+        ],
+        "hints": [
+          { "en": "Think about what an action can tell you.", "zh": "想想一個行動可以說明甚麼。" },
+          { "en": "Read paragraph 3 again.", "zh": "重讀第 3 段。" },
+          { "en": "Which action would still help after Kit left?", "zh": "哪個行動在 Kit 離開後仍能幫到人？" },
+          { "en": "Jo packs an umbrella on a sunny morning. Perhaps Jo expects rain later. Find an action that lets you make a guess.", "zh": "Jo 在晴朗的早上帶傘，可能預計稍後會下雨。找一個能讓你作出推想的行動。" }
+        ]
+      }
+    ]
+  }
+}
