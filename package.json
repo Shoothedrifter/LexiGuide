@@ -10,6 +10,7 @@
     "dev": "node scripts/dev.mjs",
     "dev:next": "node scripts/dev.mjs",
     "build": "tsc -b && vite build",
+    "build:pilot": "tsc -b && vite build --mode pilot --outDir dist-pilot",
     "preview": "vite preview",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "start:next": "node --env-file-if-exists=.env scripts/start.mjs",

@@ -7,11 +7,15 @@ COPY src ./src
 COPY shared ./shared
 COPY server ./server
 COPY test ./test
-RUN npm run build
+ARG APP_PROFILE=demo
+RUN if [ "$APP_PROFILE" = pilot ]; then npm run build:pilot && mv dist-pilot dist; \
+    elif [ "$APP_PROFILE" = demo ]; then npm run build; else exit 1; fi
 
 FROM python:3.11-slim-bookworm
 WORKDIR /app
-ENV UV_PYTHON_DOWNLOADS=never \
+ARG APP_PROFILE=demo
+ENV APP_PROFILE=${APP_PROFILE} \
+    UV_PYTHON_DOWNLOADS=never \
     PYTHONPATH=/app/backend \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1

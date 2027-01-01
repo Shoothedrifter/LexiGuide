@@ -1,0 +1,163 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { readingLessons } from '../../lib/reading-lessons'
+import { apiRequest, ReadingError, type Lang } from '../EvidenceReading/reading-api'
+import { StudentReading } from '../EvidenceReading/StudentReading'
+import { TeacherReport } from '../EvidenceReading/TeacherReport'
+import { PhotoReview } from '../MaterialReader/PhotoReview'
+import { DataRights } from './DataRights'
+import type { Principal } from './SignIn'
+
+type Item = { attemptId: string; pack: string }
+type Attempt = Item & { version: number; sharedVersion: number | null }
+type Approval = { id: string; version: string; purpose: 'reading' | 'evaluation' | 'photos' }
+type Learner = { id: string; canRead: boolean; canPhoto: boolean; attempts: Attempt[]; summaries: Item[]; approvals: Approval[] }
+type Workspace = { userId: string; learners: Learner[]; photoMode: 'off' | 'synthetic' | 'approved-photo' }
+type Score = { numerator: number; denominator: number; hints: number; clarifications: number }
+type Summary = { practice: Score; check: Score }
+type View = { kind: 'reading' | 'report'; item: Item } | { kind: 'summary'; item: Item; data: Summary }
+type Props = { user: Principal; lang: Lang; onExpired: () => void; onErased: () => void }
+const lessonFor = (item: Item) => readingLessons.find(l => l.pack === item.pack)
+const path = (item: Item) => '/api/pilot/attempts/' + encodeURIComponent(item.attemptId)
+
+export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
+  const t = (en: string, zh: string) => lang === 'en' ? en : zh
+  const role = user.roles[0]
+  const student = role === 'student'
+  const guardian = role === 'guardian'
+  const [workspace, setWorkspace] = useState<Workspace>()
+  const [view, setView] = useState<View>()
+  const [photo, setPhoto] = useState(location.hash === '#pilot-photo')
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState(false)
+  const generation = useRef(0)
+
+  const refresh = useCallback(async () => {
+    const request = ++generation.current
+    try {
+      const data = await apiRequest<Workspace>('/api/pilot/workspace')
+      if (request !== generation.current) return
+      if (data.userId !== user.userId) { onExpired(); return }
+      setWorkspace(data)
+      setView(previous => {
+        if (!previous) return
+        const list = previous.kind === 'summary' ? 'summaries' : 'attempts'
+        return data.learners.some(l => l[list].some(i => i.attemptId === previous.item.attemptId)) ? previous : undefined
+      })
+      return data
+    } catch (error) {
+      if (request !== generation.current) return
+      setWorkspace(undefined)
+      setView(undefined)
+      setProblem(true)
+      if (error instanceof ReadingError && error.status === 401) onExpired()
+    }
+  }, [user.userId, onExpired])
+
+  useEffect(() => {
+    const change = () => { setPhoto(location.hash === '#pilot-photo'); setView(undefined); void refresh() }
+    const verify = () => { if (!document.hidden) void refresh() }
+    void refresh()
+    const timer = window.setInterval(verify, 15000)
+    window.addEventListener('hashchange', change)
+    document.addEventListener('visibilitychange', verify)
+    return () => {
+      generation.current++
+      window.clearInterval(timer)
+      window.removeEventListener('hashchange', change)
+      document.removeEventListener('visibilitychange', verify)
+    }
+  }, [refresh])
+
+  function home() {
+    history.replaceState(null, '', '/')
+    setView(undefined)
+    setPhoto(false)
+    setProblem(false)
+    void refresh()
+  }
+  async function perform(operation: () => Promise<void>) {
+    if (busy) return
+    setBusy(true)
+    setProblem(false)
+    try { await operation() }
+    catch {
+      setProblem(true)
+      await refresh()
+    } finally { setBusy(false) }
+  }
+  async function open(pack: string) {
+    const item = await apiRequest<Item>('/api/pilot/attempts', { pack })
+    const data = await refresh()
+    if (data?.learners.some(l => l.attempts.some(a => a.attemptId === item.attemptId))) setView({ kind: 'reading', item })
+  }
+  const issue = problem && <div className="lesson-wrap" role="alert">
+    {t('Unable to update. Check your access and connection.', '未能更新。請檢查權限及網絡連線。')}
+    <button onClick={home}>{t('Try again','重試')}</button></div>
+  if (!workspace) return issue || <p className="lesson-wrap" role="status">{t('Opening workspace…','正在開啟…')}</p>
+  const back = <div className="pilot-return"><button onClick={home}>{t('Back to workspace','返回工作區')}</button></div>
+  const allowPhoto = student && workspace.photoMode !== 'off' && workspace.learners.some(l => l.canPhoto)
+  if (photo && allowPhoto) return <>{back}<PhotoReview mode={workspace.photoMode} lang={lang} /></>
+  if (view) {
+    const lesson = lessonFor(view.item)
+    if (view.kind === 'reading' && lesson) return <>{back}<StudentReading lang={lang} lesson={lesson}
+      assignment={{ attempt: view.item.attemptId, back: '#', pilot: true }} /></>
+    if (view.kind === 'report') return <>{back}<TeacherReport lang={lang} pilot={role} token={view.item.attemptId} /></>
+    if (view.kind === 'summary') return <>{back}<main className="pilot-desk"><h1>{lesson?.title}</h1>
+      {(['practice', 'check'] as const).map(key => {
+        const score = view.data[key]
+        return <section key={key} className="pilot-paper"><h2>{key === 'practice' ? t('Practice','練習') : t('Independent check','獨立練習')}</h2>
+          <p>{t('Correct independent first choices','首次獨立選對')} · {score.denominator ? score.numerator + ' / ' + score.denominator : t('No attempts','尚未作答')}</p>
+          <p>{t('Hints','提示')} · {score.hints}　{t('Clarifications','提問')} · {score.clarifications}</p>
+        </section>
+      })}</main></>
+  }
+  const labels = {
+    reading: t('reading','閱讀'), evaluation: t('evaluation','評估'), photos: t('photo','相片'),
+  }
+  return <main className="pilot-desk">
+    <p className="lesson-kicker">{student ? t('Student','學生') : guardian ? t('Guardian','家長') : t('Teacher','教師')} · {user.userId}</p>
+    <h1>{student ? t('My reading','我的閱讀') : guardian ? t('Shared with me','與我分享的報告') : t('Class reading','班級閱讀')}</h1>
+    {issue}
+    {!workspace.learners.length && <p>{t('No linked learners.','未有連結的學生。')}</p>}
+    {workspace.learners.map(learner => <section className="pilot-learner" key={learner.id}>
+      {!student && <h2>{learner.id}</h2>}
+      {!learner.canRead && <p>{t('Reading needs school and guardian approval.','閱讀須由學校及家長同意。')}</p>}
+      {student && learner.canRead && <div className="pilot-shelf">{readingLessons.map((lesson, i) => {
+        const prior = learner.attempts.find(a => a.pack === lesson.pack)
+        return <article key={lesson.pack} className="pilot-paper">
+          <p className="lesson-kicker">{t('Story','故事')} 0{i + 1}</p><h2 lang="en">{lesson.title}</h2>
+          <p>{t(lesson.description, lesson.descriptionZh)}</p>
+          <button className="pilot-primary" disabled={busy} onClick={() => perform(() => open(lesson.pack))}>
+            {prior ? t('Continue reading','繼續閱讀') : t('Start reading','開始閱讀')}</button>
+        </article>
+      })}</div>}
+      {allowPhoto && <a className="pilot-photo" href="#pilot-photo">{t('Review a photo','核對相片')}</a>}
+      {!student && learner.canRead && !learner.attempts.length && <p>{guardian ? t('No reports shared yet.','尚未有分享的報告。') : t('No readings yet.','尚未開始閱讀。')}</p>}
+      {learner.attempts.map(item => <div className="pilot-row" key={item.attemptId}>
+        <strong lang="en">{lessonFor(item)?.title}</strong>
+        <button onClick={() => setView({ kind: 'report', item })}>{guardian ? t('View shared report','查看分享報告') : t('View report','查看報告')}</button>
+        {student && item.version > 0 && (item.version === item.sharedVersion
+          ? <span role="status">{t('Shared version ','已分享版本 ')}{item.version}</span>
+          : <button disabled={busy} onClick={() => perform(async () => {
+            await apiRequest(path(item) + '/share', { version: item.version })
+            await refresh()
+          })}>{t('Share with guardian','與家長分享')}</button>)}
+      </div>)}
+      {learner.summaries.map(item => <div className="pilot-row" key={item.attemptId}>
+        <strong lang="en">{lessonFor(item)?.title}</strong>
+        <button disabled={busy} onClick={() => perform(async () => {
+          const data = await apiRequest<Summary>(path(item) + '/summary')
+          setView({ kind: 'summary', item, data })
+        })}>{t('View summary','查看統計')}</button></div>)}
+      {learner.approvals.map(a => <div className="pilot-row" key={a.id}>
+        <span>{t('Approval','同意書')} · {a.version}</span>
+        <button disabled={busy} onClick={() => {
+          if (window.confirm(t('Withdraw this approval? Access for this purpose will stop.', '確定撤回同意？該用途的存取權會即時停止。'))) {
+            void perform(async () => { await apiRequest('/api/consents/' + a.id + '/revoke', {}); await refresh() })
+          }
+        }}>{t('Withdraw ' + labels[a.purpose] + ' approval', '撤回' + labels[a.purpose] + '同意')}</button>
+      </div>)}
+      {(guardian || student) && <DataRights canRead={learner.canRead} lang={lang} guardian={guardian} learnerId={learner.id} onErased={guardian ? home : onErased} />}
+    </section>)}
+  </main>
+}

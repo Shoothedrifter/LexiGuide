@@ -3,10 +3,22 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig(({ mode }) => {
   const demo = loadEnv(mode, process.cwd()).VITE_WADE_DEMO === '1'
+  const pilot = mode === 'pilot'
+  if (pilot && demo) throw new Error('Pilot and demo builds must be separate')
   const backendHost = process.env.LEXIGUIDE_API_HOST ?? '127.0.0.1'
   const backendAuthority = backendHost.includes(':') ? `[${backendHost}]` : backendHost
   return {
-    plugins: [react(), demo && {
+    publicDir: pilot ? false : 'public',
+    plugins: [react(), pilot && {
+      name: 'school-pilot',
+      transformIndexHtml: {
+        order: 'pre',
+        handler: html => html.replace('/src/main.tsx', '/src/pilot.tsx'),
+      },
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'pilot.json', source: '{"profile":"pilot"}' })
+      },
+    }, demo && {
       name: 'wade-demo',
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'wade-demo.json', source: '{"demo":true}' })

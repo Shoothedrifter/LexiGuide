@@ -1,0 +1,87 @@
+import { createRoot } from 'react-dom/client'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import './styles/dyslexia.css'
+import './components/GoalSetter/student-home.css'
+import './components/EvidenceReading/evidence.css'
+import { LocaleContext } from './lib/locale'
+import { BrandLogo } from './components/Brand/BrandLogo'
+import { SignIn, type Principal } from './components/Student/SignIn'
+import { PilotWorkspace } from './components/Student/PilotWorkspace'
+import { apiRequest, ReadingError, type Lang } from './components/EvidenceReading/reading-api'
+import './components/Student/pilot.css'
+
+const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('pilot-session') : null
+
+function Portal() {
+  const [lang, setLang] = useState<Lang>('en')
+  const [user, setUser] = useState<Principal | null>()
+  const [offline, setOffline] = useState(false)
+  const [logoutFailed, setLogoutFailed] = useState(false)
+  const generation = useRef(0)
+  const t = (en: string, zh: string) => lang === 'en' ? en : zh
+  const refresh = useCallback(async () => {
+    const id = ++generation.current
+    try {
+      const current = await apiRequest<Principal>('/api/me')
+      if (id !== generation.current) return
+      setUser(current)
+      setOffline(false)
+    } catch (error) {
+      if (id !== generation.current) return
+      setOffline(!(error instanceof ReadingError && error.status === 401))
+      setUser(null)
+    }
+  }, [])
+
+  useEffect(() => { document.documentElement.lang = lang === 'en' ? 'en' : 'zh-Hant' }, [lang])
+  useEffect(() => {
+    const invalidate = () => { setUser(undefined); void refresh() }
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) invalidate() }
+    channel?.addEventListener('message', invalidate)
+    window.addEventListener('pageshow', restore)
+    void refresh()
+    return () => {
+      channel?.removeEventListener('message', invalidate)
+      window.removeEventListener('pageshow', restore)
+    }
+  }, [refresh])
+  async function logout() {
+    generation.current++
+    setUser(undefined)
+    setLogoutFailed(false)
+    try {
+      await apiRequest('/api/auth/logout', {})
+      history.replaceState(null, '', '/')
+      channel?.postMessage('changed')
+      setUser(null)
+      setOffline(false)
+    } catch {
+      setLogoutFailed(true)
+    }
+  }
+
+  return <LocaleContext.Provider value={{ lang, setLang }}>
+    <div className="student-home lesson-shell pilot-site">
+      <header className="pilot-bar">
+        <BrandLogo compactOnMobile />
+        <button onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} lang={lang === 'en' ? 'zh-Hant' : 'en'}>
+          {t('繁體中文', 'English')}</button>
+        {user && <button onClick={logout}>{t('Sign out', '登出')}</button>}
+      </header>
+      {logoutFailed ? <main className="lesson-wrap" role="alert">
+        {t('Sign-out failed. Reconnect and try again before leaving this device.', '登出失敗。離開前請重新連線並再次登出。')}
+        <button onClick={logout}>{t('Retry sign out','重試登出')}</button></main>
+        : offline ? <main className="lesson-wrap" role="alert">{t('Connection lost.','連線中斷。')}
+          <button onClick={refresh}>{t('Reconnect','重新連線')}</button><button onClick={logout}>{t('Sign out','登出')}</button></main>
+        : user === undefined ? <main className="lesson-wrap" role="status">{t('Checking access…','正在核對權限…')}</main>
+        : user ? <PilotWorkspace key={user.userId} user={user} lang={lang} onExpired={refresh} onErased={logout} />
+        : <SignIn lang={lang} onSignIn={who => {
+          generation.current++
+          setUser(who)
+          channel?.postMessage('changed')
+        }} />}
+    </div>
+  </LocaleContext.Provider>
+}
+
+createRoot(document.getElementById('root')!).render(<Portal />)

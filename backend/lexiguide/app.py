@@ -155,6 +155,11 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
                limits=None, log=None, voice_transport=None) -> FastAPI:
     settings = settings or get_settings()
     log = log or (lambda value: print(json.dumps(value, ensure_ascii=False), flush=True))
+    if settings.profile == "pilot":
+        from .pilot_app import create_pilot_app
+        limiter = RateLimits({"global": 3000, "ip": 240, "session": 120, "create": 90,
+                              "safety": 30, **(limits or {})})
+        return create_pilot_app(settings, limiter, log)
     limiter = RateLimits(limits)
 
     @asynccontextmanager

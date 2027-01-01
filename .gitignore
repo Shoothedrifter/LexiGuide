@@ -1,5 +1,6 @@
 node_modules
 dist
+dist-pilot
 *.local
 .DS_Store
 .env

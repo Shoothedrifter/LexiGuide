@@ -1,0 +1,30 @@
+.pilot-bar, .pilot-return, .pilot-row { display:flex; align-items:center; flex-wrap:wrap; gap:.65rem; }
+.pilot-bar { padding:1rem clamp(1rem, 6vw, 6rem); border-bottom:1px solid var(--line); background:#fffdf7; }
+.pilot-bar .brand-logo, .pilot-row > :first-child { margin-inline-end:auto; }
+.pilot-site :is(.pilot-bar,.pilot-signin,.pilot-row,.pilot-return,.pilot-paper) button, .pilot-photo {
+  display:inline-flex; align-items:center; justify-content:center; color:var(--forest); font-weight:bold;
+  border:1px solid var(--forest); padding:.5rem 1rem; min-height:46px; border-radius:.6rem; cursor:pointer;
+}
+.pilot-site button.pilot-primary { background:var(--forest); color:white; }
+.pilot-site button.pilot-primary:hover { background:#103c35; }
+.pilot-site button:disabled { cursor:wait; opacity:.65; }
+.pilot-signin,.pilot-desk,.pilot-return { margin:auto; width:min(66rem, 92%); }
+.pilot-return { padding-top:1.2rem; }
+.pilot-signin, .pilot-shelf { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(1.25rem,4vw,3.5rem); }
+.pilot-signin { align-items:center; padding-block:clamp(2rem,12vh,10rem); }
+.pilot-site :is(.pilot-intro,.pilot-paper,.pilot-desk,.pilot-learner) { display:grid; gap:1rem; min-width:0; }
+.pilot-site :is(.pilot-desk,.pilot-signin) h1 { font-size:clamp(2rem,4.75vw,3.45rem); line-height:1.12; color:var(--forest); }
+.pilot-paper { padding:clamp(1.2rem,3vw,2.5rem); background:#fffdf7; border:1px solid var(--line); border-top:6px solid var(--forest); border-radius:1rem; }
+.pilot-shelf .pilot-paper { grid-template-rows:auto auto 1fr auto; }
+.pilot-shelf .pilot-paper:nth-child(even) { border-top-color:#d79224; }
+.pilot-paper input { margin-top:.5rem; display:block; background:white; width:100%; border:1px solid var(--forest); border-radius:.4rem; padding:.8rem; font:inherit; }
+.pilot-paper label { font-weight:bold; }
+.pilot-desk { padding-block:clamp(1.6rem,5vw,4rem); }
+.pilot-row,.pilot-learner + .pilot-learner { border-top:1px solid var(--line); padding-top:1rem; }
+.pilot-photo { justify-self:start; }
+.pilot-site [role=alert] { color:#8c351c; }
+@media (max-width: 720px) {
+  .pilot-signin,.pilot-shelf { grid-template-columns:minmax(0,1fr); }
+  .pilot-bar { gap:.35rem; }
+  .pilot-site .pilot-bar button { padding:.45rem .65rem; }
+}
