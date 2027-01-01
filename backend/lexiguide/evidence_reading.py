@@ -1,4 +1,4 @@
-"""Isolated reading demonstrations with an append-only record and read-only report links."""
+"""Append-only reading attempts. Bearer links are confined to the demo store."""
 import asyncio
 from contextlib import closing
 from pathlib import Path
@@ -13,6 +13,7 @@ from .city_lesson import CHECK_QUESTION, CHECK_SENTENCES, CHECK_TITLE, words
 from .reading_lessons import CITY, LESSONS
 from .contracts import is_integer, is_uuid, iso_time, parse_time
 from .errors import ApiError
+from .learning_facts import discard_provisional_check, record_reading
 from .retention import DAY_MS, is_expired, now_ms
 from .reading_help import DECISIONS, LEVEL_CHANGES, POLICY_VERSION, check_result, help_state, transition
 
@@ -223,13 +224,21 @@ def report_events(events, lesson=CITY):
 
 
 class ReadingStore:
-    def __init__(self, directory, retention_days, *, clock=None):
-        self.path = Path(directory) / "sessions" / "evidence-reading.sqlite3"
+    def __init__(self, directory, retention_days, *, clock=None, pilot_path=None, summary_days=None):
+        self.pilot = pilot_path is not None
+        self.path = Path(pilot_path) if self.pilot else Path(directory) / "sessions" / "evidence-reading.sqlite3"
+        if self.pilot and (retention_days <= 0 or not summary_days or summary_days <= 0):
+            raise ValueError("Pilot reading requires finite raw and summary retention.")
+        self.summary_days = summary_days
         self.retention_days = retention_days
         self.clock = clock or now_ms
         self.changed = asyncio.Event()
 
     def initialize(self):
+        if self.pilot:
+            # The pilot database owns migrations and has no unguarded startup path.
+            self.cleanup()
+            return
         self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(sqlite3.connect(self.path)) as db:
             db.executescript("""
@@ -245,24 +254,42 @@ class ReadingStore:
 
     def cleanup(self):
         if self.retention_days:
-            cutoff = iso_time(self.clock() - self.retention_days * DAY_MS)
+            now = self.clock()
+            cutoff = iso_time(now - self.retention_days * DAY_MS)
             with closing(self.connect()) as db, db:
                 db.execute("DELETE FROM attempts WHERE updated < ?", (cutoff,))
+                if self.pilot:
+                    db.execute("DELETE FROM learning_facts WHERE expires_ms < ?", (now,))
+                    db.execute("DELETE FROM measurement_allocations WHERE expires_ms < ?", (now,))
 
     def expired(self, updated):
         return is_expired(round(parse_time(updated).timestamp() * 1000), self.clock(), self.retention_days)
 
     def connect(self):
+        if self.pilot and self.path.is_symlink():
+            raise ValueError("Pilot database cannot be a symlink")
         db = sqlite3.connect(self.path)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
+        if self.pilot:
+            db.execute("PRAGMA secure_delete=ON")
         return db
 
     @staticmethod
     def events(db, attempt):
         return db.execute("SELECT * FROM events WHERE attempt=? ORDER BY seq", (attempt,)).fetchall()
 
+    def student_snapshot(self, attempt, events, lesson, report=None):
+        result = snapshot(events, report, lesson)
+        if self.pilot:
+            result.pop("report")
+            result["attemptId"] = attempt
+            result["help"]["listen"] = False
+        return result
+
     def open(self, attempt, pack=None):
+        if self.pilot:
+            raise ApiError(404, "NOT_FOUND", "Reading session unavailable.")
         if pack is not None and (not isinstance(pack, str) or pack not in LESSONS):
             invalid("Unknown reading pack.")
         with closing(self.connect()) as db, db:
@@ -277,7 +304,8 @@ class ReadingStore:
                 raise ApiError(409, "PACK_CONFLICT", "This attempt belongs to a different story.")
             return snapshot(self.events(db, attempt), row["report"], LESSONS[row["pack"]])
 
-    def submit(self, attempt, command):
+    def submit(self, attempt, command, *, guard=None):
+        """A pilot guard rejects unauthorized writes and returns whether evaluation is allowed."""
         request, version, action, value = (command.get(k) for k in ("requestId", "version", "action", "value"))
         if (not is_uuid(request) or not is_integer(version, 0) or not isinstance(action, str)
             or action not in ACTIONS or not isinstance(value, str) or len(value) > 500
@@ -285,6 +313,13 @@ class ReadingStore:
             invalid("Invalid reading submission.")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if self.pilot and guard is None:
+                raise ApiError(404, "NOT_FOUND", "Reading session unavailable.")
+            record_facts = self.pilot and guard(db)
+            if self.pilot and not db.execute(
+                "SELECT 1 FROM attempt_context WHERE attempt_id=?", (attempt,)
+            ).fetchone():
+                raise ApiError(404, "NOT_FOUND", "Reading session unavailable.")
             session = db.execute("SELECT report, pack, updated FROM attempts WHERE id=?", (attempt,)).fetchone()
             if not session or self.expired(session["updated"]):
                 raise ApiError(404, "NOT_FOUND", "Reading session has expired.")
@@ -294,27 +329,46 @@ class ReadingStore:
             if prior:
                 if (prior["action"], prior["value"], prior["seq"] - 1) != (action, value, version):
                     raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Request already used.")
-                return snapshot(events, session["report"], lesson)
+                return self.student_snapshot(attempt, events, lesson, session["report"])
             if version != len(events):
                 raise ApiError(409, "VERSION_CONFLICT", "Reading changed in another window.", len(events))
             outcome = assess(action, value, events, lesson)
-            index = len(lesson.questions) if action == "start-check" else question_state(events, lesson)[0]
-            now = iso_time(self.clock())
+            index, stage, *_ = question_state(events, lesson)
+            if action == "start-check":
+                index = len(lesson.questions)
+            occurred = self.clock()
+            now = iso_time(occurred)
             db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?,?)",
                        (attempt, version + 1, request, index, action, value, outcome, now))
             db.execute("UPDATE attempts SET updated=? WHERE id=?", (now, attempt))
-            result = snapshot(self.events(db, attempt), session["report"], lesson)
-        self.changed.set()
-        self.changed = asyncio.Event()
+            events = self.events(db, attempt)
+            if record_facts:
+                offered = None
+                if action == "next" or action in LEVEL_CHANGES:
+                    offered = report_events(events, lesson)[-1].get("offeredOn")
+                record_reading(db, events, lesson, session["updated"], occurred, self.summary_days, offered)
+            elif self.pilot and index == len(lesson.questions) and stage != "resolved":
+                discard_provisional_check(db, attempt)
+            result = self.student_snapshot(attempt, events, lesson, session["report"])
+        self.notify()
         return result
 
+    def notify(self):
+        self.changed.set()
+        self.changed = asyncio.Event()
+
     def report(self, token):
+        if self.pilot:
+            raise ApiError(404, "NOT_FOUND", "Report link unavailable.")
         with closing(self.connect()) as db:
             session = db.execute("SELECT id, pack, updated FROM attempts WHERE report=?", (token,)).fetchone()
             if not session or self.expired(session["updated"]):
                 raise ApiError(404, "NOT_FOUND", "Report link unavailable.")
             events = self.events(db, session["id"])
-        lesson = LESSONS[session["pack"]]
+        return self.render_report(events, LESSONS[session["pack"]])
+
+    @staticmethod
+    def render_report(events, lesson):
         probe = check_result(events, len(lesson.questions))
         started = probe["status"] != "not-started"
         # The learner can open this link too. Keep the check in English and

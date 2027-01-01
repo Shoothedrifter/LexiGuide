@@ -1,0 +1,102 @@
+"""Write v1 reading facts using the open event transaction and its server-side context."""
+from .city_lesson import CHECK_QUESTION, SKILL
+from .contracts import parse_time
+from .reading_help import help_state
+from .retention import DAY_MS
+
+
+def append_fact(db, fact):
+    """Only an identical source receipt is safe to consume again."""
+    key = (fact["source"], fact["stream_id"], fact["seq"])
+    existing = db.execute("SELECT * FROM learning_facts WHERE source=? AND stream_id=? AND seq=?", key).fetchone()
+    if existing:
+        if dict(existing) != fact:
+            raise ValueError("Conflicting learning fact receipt")
+        return False
+    owner = db.execute("""SELECT learner_id, pack_version, policy_version FROM attempt_context
+                          WHERE attempt_id=?""", (fact["stream_id"],)).fetchone()
+    if not owner or any(fact[k] != owner[k] for k in owner.keys()):
+        raise ValueError("Fact does not match its reading context")
+    db.execute("""INSERT INTO learning_facts
+        (source,stream_id,seq,learner_id,activity_id,kind,question_id,skill_id,pack_version,policy_version,
+         purpose,cohort,support_level,first_pick,unassisted_first,transfer,elapsed_ms,occurred_ms,expires_ms,outcome_code)
+        VALUES (:source,:stream_id,:seq,:learner_id,:activity_id,:kind,:question_id,:skill_id,:pack_version,
+         :policy_version,:purpose,:cohort,:support_level,:first_pick,:unassisted_first,:transfer,:elapsed_ms,:occurred_ms,
+         :expires_ms,:outcome_code)""", fact)
+    return True
+
+
+def question_id(lesson, index):
+    if index == len(lesson.questions):
+        return CHECK_QUESTION["id"]
+    # Both the pack version and ordinal are pinned for the older seed-shelf pack.
+    return lesson.questions[index].get("id", f"q{index + 1}")
+
+
+def _unassisted_first(db, events, item, total, occurred_ms):
+    """Require evidence of complete coverage, then freeze the result at selection."""
+    pick = events[-1]
+    index = pick["question"]
+    # Advancing from the previous question can also offer an automatic preview.
+    required = {e["seq"] for e in events[:-1] if e["question"] == index or
+                (index < total and e["question"] == index - 1 and e["action"] == "next")}
+    prior = db.execute("""SELECT source, seq, question_id, kind FROM learning_facts
+                          WHERE stream_id=? AND expires_ms>=?""", (pick["attempt"], occurred_ms)).fetchall()
+    if not required.issubset(r["seq"] for r in prior if r["source"] == "reading"):
+        return None
+    return int(not any(r["question_id"] == item and r["kind"] in ("hint", "hint-offered", "use-help")
+                       for r in prior))
+
+
+def discard_provisional_check(db, stream):
+    # A later transfer can change a check score. If coverage breaks, discard the
+    # provisional success without recording what happened outside consent.
+    db.execute("""DELETE FROM learning_facts WHERE stream_id=? AND purpose!='practice'
+                  AND unassisted_first=1 AND outcome_code='matched'""", (stream,))
+
+
+def record_reading(db, events, lesson, previous_at, occurred_ms, summary_days, offered):
+    event = events[-1]
+    stream = event["attempt"]
+    context = db.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (stream,)).fetchone()
+    index = event["question"]
+    item = question_id(lesson, index)
+    total = len(lesson.questions)
+    purpose = "practice" if index < total else "self-check"
+    cohort = "self"
+    expires = occurred_ms + summary_days * DAY_MS
+    if index == total:
+        # Only a server allocation can turn a self-check into a measurement.
+        allocation = db.execute("""SELECT * FROM measurement_allocations
+            WHERE learner_id=? AND stream_id=? AND item_version=?""",
+            (context["learner_id"], stream, f"{lesson.pack}:{item}")).fetchone()
+        if allocation:
+            if allocation["status"] != "assigned" or allocation["expires_ms"] < occurred_ms:
+                return
+            purpose, cohort = allocation["purpose"], allocation["cohort"]
+            if allocation["expires_ms"] > expires:
+                # An allocation may never outlive its earliest counted event.
+                db.execute("""UPDATE measurement_allocations SET expires_ms=?
+                              WHERE stream_id=? AND item_version=?""", (expires, stream, allocation["item_version"]))
+            expires = min(expires, allocation["expires_ms"])
+    picked = any(e["question"] == index and e["action"] == "pick" for e in events[:-1])
+    kind = event["action"]
+    first_pick = int(not picked) if kind == "pick" else None
+    transfer = None
+    if kind == "use-help":
+        transfer = "after-pick" if picked else "before-pick"
+    fact = dict(
+        source=context["source"], stream_id=stream, seq=event["seq"], learner_id=context["learner_id"],
+        activity_id=context["assignment_id"] or lesson.pack, kind=kind, question_id=item, skill_id=SKILL,
+        pack_version=context["pack_version"], policy_version=context["policy_version"],
+        purpose=purpose, cohort=cohort, support_level=help_state(events, index, "evidence", total)["level"],
+        first_pick=first_pick, transfer=transfer,
+        unassisted_first=_unassisted_first(db, events, item, total, occurred_ms) if first_pick else None,
+        elapsed_ms=max(0, occurred_ms - round(parse_time(previous_at).timestamp() * 1000)),
+        occurred_ms=occurred_ms, expires_ms=expires, outcome_code=event["outcome"],
+    )
+    append_fact(db, fact)
+    if offered is not None:
+        append_fact(db, {**fact, "source": "reading-offer", "kind": "hint-offered",
+                         "question_id": question_id(lesson, offered), "outcome_code": "offered",
+                         "first_pick": None, "transfer": None, "elapsed_ms": None})
