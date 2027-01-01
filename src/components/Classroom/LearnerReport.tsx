@@ -11,7 +11,7 @@ export type FollowUp = Evidence & {
 export type Pupil = {
   learnerId: string; started: number; completed: number; completedEarlierStarts: number; sample: number; cardsReviewed: number
   activeSeconds: number | null; skills: Skills; previousSkills: Skills
-  readings: (Evidence & { day: string; pack: string; hints: number })[]
+  readings: (Evidence & { day: string; kind: 'classwork' | 'reading'; pack: string; hints: number })[]
 }
 type Choice =
   | { kind: 'support'; window: Period; skillId: Skill; learnerId: string; level: number; expectedVersion: number }
@@ -125,7 +125,7 @@ export function LearnerReport({ pupil, lang, t, onReport }: Pick<Controls, 'lang
       ? t('Unknown', '未知') : pupil.activeSeconds + t(' s', ' 秒')}</p>
     <ReadingScores lang={lang} skills={pupil.skills} previousSkills={pupil.previousSkills} />
     {pupil.readings.map((entry, i) => <div className="teacher-actions" key={entry.evidenceRef ?? i}>
-      <span>{entry.day} · {entry.pack} · {t('Hints', '提示')} {entry.hints}</span>
+      <span>{entry.day} · {entry.kind === 'classwork' ? t('Classwork', '課堂作業') : t('Personal reading', '個人閱讀')} · {entry.pack} · {t('Hints', '提示')} {entry.hints}</span>
       {entry.evidenceRef ? <button onClick={() => onReport(entry.evidenceRef!)}>
         {t('Reading evidence', '查看作答')}</button> : <span>{t('Original reading expired', '原始作答已到期')}</span>}
     </div>)}

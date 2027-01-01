@@ -145,18 +145,21 @@ def _summary(pilot, db, actor, room, now, window):
     previous_end = start - timedelta(days=1)
     previous_start = _start(previous_end, window)
     days = pilot.settings.retention_days
-    cutoff = iso_time(now - days * DAY_MS)
+    response_cutoff = now - days * DAY_MS
+    cutoff = iso_time(response_cutoff)
     roster = _roster(db, actor, room, now)
     learners, follow_ups = [], []
     for learner in roster:
-        current = learner_summary(db, learner, now, start, today, class_id=room)
-        previous = learner_summary(db, learner, now, previous_start, previous_end, class_id=room)
+        current = learner_summary(db, learner, now, start, today, class_id=room, response_cutoff=response_cutoff)
+        previous = learner_summary(db, learner, now, previous_start, previous_end, class_id=room,
+                                   response_cutoff=response_cutoff)
         history = [item for item in reading_history(db, learner, now, class_id=room)
                    if start <= hk_day(item["startedMs"]) <= today]
         readings = []
         for item in history:
             ref = item["evidenceRef"] = _evidence(db, learner, item, cutoff)
-            readings.append({"day": hk_day(item["startedMs"]), "pack": item["pack"], "hints": item["hints"],
+            readings.append({"day": hk_day(item["startedMs"]), "pack": item["pack"], "kind": item["kind"],
+                             "hints": item["hints"],
                              "evidenceRef": ref, "expired": ref is None})
         sample = sum(current["skills"].get(skill, {}).get("den", 0) for skill in SKILLS)
         learners.append({"learnerId": learner, "sample": sample, "readings": readings, "previousSkills": previous["skills"],

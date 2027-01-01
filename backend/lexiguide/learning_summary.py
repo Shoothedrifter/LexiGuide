@@ -12,6 +12,7 @@ from .errors import ApiError
 from .identity import principal_for
 from .learning_facts import question_id
 from .reading_lessons import LESSONS
+from .retention import DAY_MS
 
 HK = ZoneInfo("Asia/Hong_Kong")
 
@@ -71,10 +72,14 @@ def reading_history(db, learner, now, *, class_id=None, before_ms=None):
             continue
         pack = first["pack_version"]
         assignment = first["activity_id"] if first["activity_id"] != pack else None
+        observed = {
+            r["occurred_ms"] for r in rows if r["source"] == "reading" and r["seq"] >= first["seq"]
+        }
         if assignment in assignments:
             # A resubmission is still the same task. Keep the original first choices;
             # time from authorized revisions remains eligible for the interval union.
             assignments[assignment]["streams"][stream] = first["occurred_ms"]
+            assignments[assignment]["observedMs"].update(observed)
             continue
         lesson = LESSONS.get(pack)
         required = (
@@ -110,7 +115,9 @@ def reading_history(db, learner, now, *, class_id=None, before_ms=None):
                 pack=pack,
                 policyVersion=first["policy_version"],
                 assignmentId=assignment,
+                kind="classwork" if assignment else "reading",
                 streams={stream: first["occurred_ms"]},
+                observedMs=observed,
                 startedMs=first["occurred_ms"],
                 completedMs=max(closed.values()) if required and required <= closed.keys() else None,
                 latestMs=rows[-1]["occurred_ms"],
@@ -133,7 +140,8 @@ def active_seconds(spans):
     return total // 1000 if end is not None else None
 
 
-def learner_summary(db, learner, now, start, end, *, class_id=None):
+def learner_summary(db, learner, now, start, end, *, class_id=None, response_cutoff=None):
+    """Only include intermediate response dates if the caller supplies the raw retention boundary."""
     if not all(has_consent(db, learner, p, now) for p in ("reading", "evaluation")):
         deny()
     lo, hi = midnight(start), min(now + 1, midnight(end + timedelta(days=1)))
@@ -143,7 +151,7 @@ def learner_summary(db, learner, now, start, end, *, class_id=None):
     coverage = []
     skills = {}
     by_kind = {}
-    completed = started = cards = 0
+    completed = started = 0
     finished_hints = finished_articles = unfinished_hints = 0
 
     def add_task(kind, done):
@@ -155,14 +163,14 @@ def learner_summary(db, learner, now, start, end, *, class_id=None):
         counts["completed"] += int(done)
 
     for item in histories:
+        # Dates describe observed actions, while completion rates follow the start cohort.
+        coverage.extend(ms for ms in item["observedMs"] if lo <= ms < hi)
         if item["startedMs"] < lo and item["completedMs"] is not None and item["completedMs"] >= lo:
             carried += 1
-            coverage.append(item["completedMs"])
         if not lo <= item["startedMs"] < hi:
             continue
         done = item["completedMs"] is not None
-        add_task("classwork" if item["assignmentId"] else "reading", done)
-        coverage.extend((item["startedMs"], item["latestMs"]))
+        add_task(item["kind"], done)
         if done:
             finished_hints += item["hints"]
             finished_articles += 1
@@ -172,12 +180,19 @@ def learner_summary(db, learner, now, start, end, *, class_id=None):
             target = skills.setdefault(name, skill_counts())
             for key in target:
                 target[key] += values[key]
+    response_start = max(lo, response_cutoff) if response_cutoff is not None else hi
     for row in db.execute(
-        """SELECT * FROM study_activities WHERE learner_id=? AND expires_ms>=?
-        AND started_ms<?""",
-        (learner, now, hi),
+        """SELECT a.*,min(r.at_ms) AS first_response,max(r.at_ms) AS last_response
+        FROM study_activities a LEFT JOIN activity_responses r
+          ON r.activity_id=a.id AND r.at_ms>=? AND r.at_ms<?
+        WHERE a.learner_id=? AND a.expires_ms>=? AND a.started_ms<? GROUP BY a.id""",
+        (response_start, hi, learner, now, hi),
     ):
         allowed.add(row["id"])
+        if row["first_response"] is not None:
+            coverage.extend((row["first_response"], row["last_response"]))
+        if lo <= row["updated_ms"] < hi:
+            coverage.append(row["updated_ms"])
         if row["started_ms"] < lo:
             if row["completed_ms"] is not None and lo <= row["completed_ms"] < hi:
                 carried += 1
@@ -189,11 +204,15 @@ def learner_summary(db, learner, now, start, end, *, class_id=None):
         if done:
             coverage.append(row["completed_ms"])
         skills.setdefault(row["skill"], skill_counts())
-    cards = db.execute(
-        """SELECT count(*) FROM review_receipts r JOIN study_activities a ON a.id=r.activity_id
+    cards, first_review, last_review = db.execute(
+        """SELECT count(*),min(r.reviewed_ms),max(r.reviewed_ms)
+        FROM review_receipts r JOIN study_activities a ON a.id=r.activity_id
         WHERE a.learner_id=? AND a.expires_ms>=? AND r.reviewed_ms>=? AND r.reviewed_ms<?""",
         (learner, now, lo, hi),
-    ).fetchone()[0]
+    ).fetchone()
+    # A review is observed on its own day even if its round started in a previous period.
+    if cards:
+        coverage.extend((first_review, last_review))
     intervals = [
         (max(lo, r["start_ms"]), min(hi, r["end_ms"]))
         for r in db.execute(
@@ -253,6 +272,8 @@ def summary_router():
                     raise ValueError
             except (ValueError, OverflowError):
                 raise ApiError(400, "BAD_WINDOW", "Choose a valid date range.") from None
-            return learner_summary(db, learner, now, start, end)
+            return learner_summary(
+                db, learner, now, start, end, response_cutoff=now - pilot.settings.retention_days * DAY_MS
+            )
 
     return router
