@@ -1,0 +1,38 @@
+.teacher-today, .teacher-reminders { overflow-wrap:anywhere; }
+.teacher-today :is(div,section,article,details,label,form,button,input,select) { min-width:0; max-width:100%; }
+.teacher-today :is(button,summary,label,select) { font:inherit; font-weight:700; }
+.teacher-today summary { min-height:44px; padding-block:.6rem; cursor:pointer; color:var(--forest); }
+.teacher-today select, .teacher-today textarea {
+  display:block; width:100%; margin-top:.35rem; padding:.6rem; min-height:46px; border:1px solid var(--forest);
+  border-radius:.5rem; color:var(--forest); background:#fff; font-weight:400;
+}
+.teacher-today textarea { resize:vertical; font:inherit; }
+.teacher-today :focus-visible { outline:3px solid #855307; outline-offset:3px; }
+.teacher-today :is(h2,h3,h4) { color:var(--forest); }
+.teacher-today h2 { margin-inline-end:auto; }
+.teacher-today h4 { margin:0; font-size:1.1rem; }
+.teacher-actions { display:flex; align-items:end; flex-wrap:wrap; gap:.6rem; }
+.teacher-actions label { flex:1 0 8rem; }
+.teacher-today .teacher-actions > button { min-height:46px; }
+.teacher-queues { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr); gap:1.2rem; align-items:start; }
+.teacher-work,.teacher-follow,.teacher-observation,.teacher-work section,.teacher-group form,.teacher-evidence,.teacher-work article {
+  display:grid; gap:.75rem;
+}
+.teacher-trends { border-block:1px solid var(--line); padding-top:.85rem; }
+.teacher-trends p + p,.teacher-pupil > * + * { margin-top:.4rem; }
+.teacher-work section + section,.teacher-work article + article,.teacher-pupil + .teacher-pupil {
+  padding-top:.75rem; border-top:1px solid var(--line);
+}
+.teacher-work article > button { justify-self:start; }
+.teacher-observation,.teacher-group,.teacher-scores > div {
+  padding:clamp(.75rem,2.5vw,1rem); border:1px solid #c9ddd1; background:#eef5ed; border-radius:.8rem;
+}
+.teacher-group { background:#fff9e7; border-color:#e4d6b3; }
+.teacher-group form { margin-top:.75rem; }
+.teacher-evidence { border-left:3px solid #bc7c1e; padding-left:.8rem; }
+.teacher-scores { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); gap:.75rem; margin-block:.75rem; }
+.teacher-pupil { margin-left:.75rem; }
+.teacher-notice { padding:.65rem 1rem; color:var(--forest); background:#e6efe9; font-weight:bold; }
+@media (max-width:48rem) {
+  .teacher-queues { grid-template-columns:minmax(0,1fr); }
+}

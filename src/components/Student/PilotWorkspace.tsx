@@ -1,3 +1,4 @@
+import { TeacherToday, TeacherReminders } from '../Classroom/TeacherToday'
 import { DailyProgress } from './DailyProgress'
 import { TodayPlan } from './TodayPlan'
 import { SchoolClassroom } from '../Classroom/SchoolClassroom'
@@ -122,7 +123,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     const lesson = lessonFor(view.item)
     if (view.kind === 'reading' && lesson) return <>{back}<StudentReading lang={lang} lesson={lesson}
       assignment={{ attempt: view.item.attemptId, back: '#', pilot: true, timeOwner: workspace.learners[0]?.canMeasure ? user.userId : undefined }} /></>
-    if (view.kind === 'report') return <>{back}<TeacherReport lang={lang} pilot={role} token={view.item.attemptId} /></>
+    if (view.kind === 'report' && role !== 'teacher') return <>{back}<TeacherReport lang={lang} pilot={role} token={view.item.attemptId} /></>
     if (view.kind === 'summary') return <>{back}<main className="pilot-desk"><h1>{lesson?.title}</h1>
       {(['practice', 'check'] as const).map(key => {
         const score = view.data[key]
@@ -135,7 +136,11 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   const labels = {
     reading: t('reading','閱讀'), evaluation: t('evaluation','評估'), photos: t('photo','相片'),
   }
-  return <main className="pilot-desk">
+  // Keep the selected classroom, visit clock and window while drilling into an attempt.
+  const drill = view?.kind === 'report' && role === 'teacher'
+  return <>
+    {drill && <>{back}<TeacherReport lang={lang} pilot={role} token={view.item.attemptId} /></>}
+    <main className="pilot-desk" hidden={drill} style={drill ? { display: 'none' } : undefined}>
     <p className="lesson-kicker">{student ? t('Student','學生') : guardian ? t('Guardian','家長') : t('Teacher','教師')} · {user.userId}</p>
     <h1>{student ? t('My reading','我的閱讀') : guardian ? t('Shared with me','與我分享的報告') : t('Class reading','班級閱讀')}</h1>
     {issue}
@@ -156,6 +161,9 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
       } else setActivity(item.kind)
     }} />}
     {student && workspace.learners[0]?.canMeasure && <DailyProgress lang={lang} learner={user.userId} active={activity} choose={setActivity} onEditing={setEditing} />}
+    {role === 'teacher' && <TeacherToday lang={lang}
+      onReport={attemptId => setView({ kind: 'report', item: { attemptId, pack: '', classwork: true } })} />}
+    {student && workspace.learners[0]?.canRead && <TeacherReminders lang={lang} />}
     <SchoolClassroom learners={workspace.learners} role={role} lang={lang} userId={user.userId}
       onRead={item => !editing && setView({ kind: 'reading', item: { ...item, classwork: true } })} />
     {!workspace.learners.length && <p>{t('No linked learners.','未有連結的學生。')}</p>}
@@ -206,5 +214,6 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
       </div>)}
       {(guardian || student) && <DataRights canRead={learner.canRead} lang={lang} guardian={guardian} learnerId={learner.id} onErased={guardian ? home : onErased} />}
     </section>)}
-  </main>
+    </main>
+  </>
 }

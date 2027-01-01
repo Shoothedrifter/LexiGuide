@@ -46,4 +46,12 @@ export default async function dailyProgress({ signIn, button, api, assert, codes
   for await (const chunk of await file.createReadStream()) json += chunk
   await file.delete()
   assert(JSON.stringify(JSON.parse(json).summary) === JSON.stringify(stats), 'Export totals disagree')
+  const teacher = await signIn('teacher-a')
+  const report = await api(teacher, '/api/pilot/classes/class-a/summary?window=week')
+  assert(report.status === 200 && !JSON.stringify(report.body).includes('book club'), 'Private writing leaked')
+  const own = report.body.learners.find(row => row.learnerId === 'student-a')
+  for (const key of ['started', 'completed', 'cardsReviewed', 'activeSeconds', 'skills', 'coverage']) {
+    assert(JSON.stringify(own[key]) === JSON.stringify(stats[key]), 'Class total mismatch ' + key)
+  }
+  assert(!(await panel(teacher).count()), 'Personal panel shown to a teacher')
 }

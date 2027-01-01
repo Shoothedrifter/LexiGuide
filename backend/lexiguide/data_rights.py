@@ -20,6 +20,8 @@ def erase_learner(db, learner):
     erase_activities(db, learner)
     from .daily_plan import erase_plan
     erase_plan(db, learner)
+    from .teacher_reports import erase_teacher_records
+    erase_teacher_records(db, learner)
     from .assignments import erase_classwork
     erase_classwork(db, learner)
     db.execute("DELETE FROM probe_exposure WHERE learner_id=?", (learner,))

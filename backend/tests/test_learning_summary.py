@@ -185,6 +185,10 @@ async def test_export_erase_restore_and_expiry_are_bound_to_current_learner(pilo
     assert (await a.post(TIME,json=dict(requestId=str(uuid4()),activityId=draft["activityId"],mode="interaction",
                                        startMs=env.time-1000,endMs=env.time))).is_success
     stats = (await a.get(SUMMARY)).json()
+    t = await env.client("teacher-a")
+    teacher = (await t.get("/api/pilot/classes/class-a/summary?window=week")).json()["learners"][0]
+    assert all(stats[k]==teacher[k] for k in ("started","completed","activeSeconds","cardsReviewed","skills","coverage"))
+    assert "PRIVATE" not in str(teacher)
     assert len(env.rows("SELECT * FROM events")) == 9 and stats["started"]==3
     sealed,recovered = tmp_path/"sealed.db",tmp_path/"restored.db"
     snapshot(env.pilot,sealed)

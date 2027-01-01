@@ -139,6 +139,27 @@ def apply_event(db, attempt, events, lesson, policy, now, retention_days):
         AND (revision=? OR ?)""", (rev, prior["version"], attempt, skill, prior["revision"], not finished))
 
 
+def apply_lock(db, actor, learner, skill, now, level, expected_version):
+    """Apply a validated teacher choice within the caller’s authorised write transaction."""
+    current = status(db, learner, skill, now)
+    if current["version"] != expected_version:
+        raise ApiError(409, "VERSION_CONFLICT", "Support changed.", current["version"])
+    db.execute("""INSERT INTO skill_locks VALUES (?,?,?,?,?,?) ON CONFLICT(learner_id,skill)
+        DO UPDATE SET level=excluded.level,teacher_id=excluded.teacher_id,
+        version=excluded.version,updated_ms=excluded.updated_ms""",
+        (learner, skill, actor.user_id, level, current["version"] + 1, now))
+    db.execute("""UPDATE skill_progress SET streak=0,revision=revision+1
+                  WHERE learner_id=? AND skill=? AND policy=?""", (learner, skill, POLICY))
+    updated = status(db, learner, skill, now)
+    # Restrictions do not append a learner action. Pin each active attempt's own
+    # event boundary so future evidence can trigger a fresh suggestion after unlock.
+    db.execute("""UPDATE attempt_support SET lock_version=?,revision=?,
+                reset_seq=(SELECT coalesce(max(seq),0) FROM events WHERE attempt=attempt_support.attempt_id)
+                WHERE skill=? AND attempt_id IN (SELECT attempt_id FROM attempt_context WHERE learner_id=?)""",
+                (updated["version"], updated["revision"], skill, learner))
+    return updated
+
+
 def support_router():
     from .app import read_json
     router = APIRouter(prefix="/api/pilot/learners")
@@ -163,22 +184,6 @@ def support_router():
             if "teacher" not in actor.roles:
                 deny()
             authorize(db, actor, "report", learner, "reading", now)
-            current = status(db, learner, skill, now)
-            if current["version"] != data["expectedVersion"]:
-                raise ApiError(409, "VERSION_CONFLICT", "Support changed.", current["version"])
-            db.execute("""INSERT INTO skill_locks VALUES (?,?,?,?,?,?) ON CONFLICT(learner_id,skill)
-                DO UPDATE SET level=excluded.level,teacher_id=excluded.teacher_id,
-                version=excluded.version,updated_ms=excluded.updated_ms""",
-                (learner, skill, actor.user_id, level, current["version"] + 1, now))
-            db.execute("""UPDATE skill_progress SET streak=0,revision=revision+1
-                          WHERE learner_id=? AND skill=? AND policy=?""", (learner, skill, POLICY))
-            updated = status(db, learner, skill, now)
-            # Restrictions do not append a learner action. Pin each active attempt's own
-            # event boundary so future evidence can trigger a fresh suggestion after unlock.
-            db.execute("""UPDATE attempt_support SET lock_version=?,revision=?,
-                        reset_seq=(SELECT coalesce(max(seq),0) FROM events WHERE attempt=attempt_support.attempt_id)
-                        WHERE skill=? AND attempt_id IN (SELECT attempt_id FROM attempt_context WHERE learner_id=?)""",
-                        (updated["version"], updated["revision"], skill, learner))
-            return updated
+            return apply_lock(db, actor, learner, skill, now, level, data["expectedVersion"])
 
     return router
