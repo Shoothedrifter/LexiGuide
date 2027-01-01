@@ -19,6 +19,7 @@ from .identity import RosterAuthentication, auth_router
 from .pilot_db import PilotDB
 from .assignments import assignment_router
 from .pack_catalog import pack_router
+from .learner_profile import profile_router
 from .skill_progress import support_router
 from .pilot_reading import pilot_reading_router
 from .data_rights import data_rights_router, cleanup_rights
@@ -129,7 +130,7 @@ def create_pilot_app(settings, limiter, log):
                 "materialModes": {"photo": settings.pilot_material_mode, "pdf": False,
                                   "text": False, "remoteLayout": False}}
 
-    for factory in (assignment_router, pack_router, support_router, auth_router, consent_router, workspace_router, pilot_reading_router, data_rights_router, pilot_material_router):
+    for factory in (assignment_router, pack_router, profile_router, support_router, auth_router, consent_router, workspace_router, pilot_reading_router, data_rights_router, pilot_material_router):
         app.include_router(factory())
 
     if root:

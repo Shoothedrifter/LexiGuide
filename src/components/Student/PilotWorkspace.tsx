@@ -1,4 +1,5 @@
 import { SchoolClassroom } from '../Classroom/SchoolClassroom'
+import { LearnerProfile } from './LearnerProfile'
 import { SkillSupport } from '../EvidenceReading/SkillSupport'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchPracticePacks, readingLessons } from '../../lib/reading-lessons'
@@ -151,6 +152,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
             {prior ? t('Continue reading','繼續閱讀') : t('Start reading','開始閱讀')}</button>
         </article>
       })}</div>}
+      {student && learner.canRead && <LearnerProfile lang={lang} learnerId={learner.id} />}
       {allowPhoto && <a className="pilot-photo" href="#pilot-photo">{t('Review a photo','核對相片')}</a>}
       {!student && learner.canRead && !learner.attempts.length && <p>{guardian ? t('No reports shared yet.','尚未有分享的報告。') : t('No readings yet.','尚未開始閱讀。')}</p>}
       {learner.attempts.map(item => <div className="pilot-row" key={item.attemptId}>

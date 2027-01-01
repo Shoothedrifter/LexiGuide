@@ -1,0 +1,98 @@
+.pilot-site .learner-profile {
+  min-width: 0;
+  background: #fffdf7;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+}
+.learner-profile :is(button, summary, .lp-choice) {
+  cursor: pointer;
+  color: var(--forest);
+}
+.pilot-site .learner-profile button {
+  min-height: 46px;
+  border: 1px solid var(--forest);
+  padding: .55rem .95rem;
+  border-radius: .6rem;
+  font-weight: bold;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pilot-site .learner-profile button.pilot-primary { color: white; }
+.pilot-site .learner-profile .lp-toggle {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border: 0;
+  text-align: start;
+  padding: .9rem clamp(1rem, 3vw, 2rem);
+}
+.learner-profile .lp-toggle span { color: var(--forest); font-size: 1.45rem; }
+.learner-profile .lp-body {
+  border-top: 1px solid var(--line);
+  padding: clamp(1rem, 3vw, 2rem);
+}
+.learner-profile :is(fieldset, form, .lp-body) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: .85rem;
+  min-width: 0;
+}
+.learner-profile fieldset { border: 0; margin: 0; padding: 0; }
+.learner-profile fieldset > button { justify-self: start; }
+.learner-profile legend, .learner-profile label:not(.lp-choice) { font-weight: bold; }
+.learner-profile legend { padding: 0 0 .45rem; }
+.learner-profile h3 { margin: 0; color: var(--forest); }
+.learner-profile h3:focus { outline: 0; }
+.learner-profile :is(.lp-passage, details p) { max-width: 62ch; line-height: 1.65; }
+.learner-profile :is(.lp-note, .lp-passage) { border-radius: .6rem; padding: .95rem; }
+.learner-profile .lp-note { background: #f9edcf; }
+.learner-profile .lp-note > * + * { margin-top: .65rem; }
+.learner-profile .lp-passage { background: #edf3ec; }
+.learner-profile .lp-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem .8rem; }
+.learner-profile :is(.lp-fields, .lp-list) {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: .65rem 1rem;
+}
+.learner-profile :is(.lp-fields, .lp-question) :is(input:not([type=radio]), select) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  margin-top: .35rem;
+  background: white;
+  color: var(--ink);
+  border: 1px solid var(--forest);
+  border-radius: .45rem;
+  padding: .55rem;
+  font: inherit;
+  font-weight: 400;
+}
+.learner-profile .lp-choice, .pilot-site .learner-profile .lp-list button {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: .6rem;
+  min-height: 44px;
+  border-radius: .55rem;
+  border: 1px solid #a9bbb2;
+  padding: .55rem .85rem;
+}
+.learner-profile .lp-choice input {
+  accent-color: var(--forest);
+  flex: none;
+  margin: 0;
+  width: 1.1rem;
+  height: 1.1rem;
+}
+.learner-profile .lp-choice:has(input:checked), .learner-profile .lp-list button:hover { background: #e7f1e7; }
+.pilot-site .learner-profile .lp-list button { justify-content: space-between; text-align: start; flex-wrap: wrap; }
+.learner-profile .lp-list small { display: block; color: #425451; font-weight: 400; }
+.learner-profile .lp-picture { width: min(26rem, 100%); height: auto; border-radius: .55rem; }
+.learner-profile summary:focus-visible { outline: 3px solid #ab5110; outline-offset: 3px; }
+@media (min-width: 54rem) {
+  .learner-profile .lp-list:not(.lp-long) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
