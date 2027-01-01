@@ -120,7 +120,7 @@ function Conversation({ row, lang, role, refresh, close }: Props & { row: Thread
       <label>{t('Private meeting note','私人會面筆記')}<textarea disabled={busy} value={note.text} maxLength={2000} onChange={e => setNote({...note,text:e.target.value})} /></label>
       <small>{t('Only you can read this note. It will not be sent.', '只有你能閱讀，不會送出。')}</small>
       <button disabled={busy} onClick={() => perform(async () => {
-        setNote(await apiRequest<Thread['note']>(url + '/note', { text: note.text, expectedVersion: note.version }, undefined, 'PUT'))
+        setNote(await apiRequest<Thread['note']>(url + '/note', { text: note.text, expectedVersion: note.version }, undefined, { method: 'PUT' }))
         setStatus(t('Private note saved.', '私人筆記已儲存。'))
       })}>{t('Save note', '儲存筆記')}</button>
     </section>

@@ -96,6 +96,11 @@ class RosterAuthentication(AuthenticationBackend):
             else:
                 self.limiter.take("ip", conn.state.ip)
                 return None
+        # Other tabs can replace the shared cookie before this tab hears the
+        # account change. Never apply a stale tab's request to the new account.
+        owners = conn.headers.getlist("x-lexiguide-owner")
+        if owners and owners != [p.user_id]:
+            raise ApiError(404, "NOT_FOUND", "Not available.")
         return AuthCredentials(["authenticated", *p.roles]), SimpleUser(p.user_id)
 
 

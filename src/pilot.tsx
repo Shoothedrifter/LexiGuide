@@ -19,11 +19,13 @@ function Portal() {
   const [offline, setOffline] = useState(false)
   const [logoutFailed, setLogoutFailed] = useState(false)
   const generation = useRef(0)
+  const logoutOwner = useRef<string>()
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const refresh = useCallback(async () => {
     const id = ++generation.current
     try {
-      const current = await apiRequest<Principal>('/api/me')
+      // A session refresh discovers the new account, even while the previous workspace is unmounting.
+      const current = await apiRequest<Principal>('/api/me', undefined, undefined, { owner: null })
       if (id !== generation.current) return
       setUser(current)
       setOffline(false)
@@ -48,15 +50,22 @@ function Portal() {
   }, [refresh])
   async function logout() {
     generation.current++
+    if (!logoutFailed) logoutOwner.current = user?.userId
     setUser(undefined)
     setLogoutFailed(false)
     try {
-      await apiRequest('/api/auth/logout', {})
+      await apiRequest('/api/auth/logout', {}, undefined, { owner: logoutOwner.current })
       history.replaceState(null, '', '/')
       channel?.postMessage('changed')
       setUser(null)
       setOffline(false)
-    } catch {
+    } catch (error) {
+      if (error instanceof ReadingError && error.status === 404) {
+        // This tab's account is gone. Do not retry logout against a different cookie.
+        setUser(null)
+        setOffline(false)
+        return
+      }
       setLogoutFailed(true)
     }
   }

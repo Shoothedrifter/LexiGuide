@@ -24,7 +24,7 @@ export function SkillSupport({ learner, lang }: { learner: string; lang: Lang })
     setBusy(true)
     setConflict(false)
     try {
-      if (row) await apiRequest(url + '/' + row.skill, { expectedVersion: row.version, level }, undefined, 'PUT')
+      if (row) await apiRequest(url + '/' + row.skill, { expectedVersion: row.version, level }, undefined, { method: 'PUT' })
       setItems(await apiRequest<Setting[]>(url))
     } catch {
       setConflict(true)

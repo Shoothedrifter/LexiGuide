@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { clientHeaders } from '../../../shared/client-headers'
 import './data-rights.css'
 
 type Props = { learnerId: string; onErased: () => void; lang: 'en' | 'zh'; guardian?: boolean; canRead?: boolean }
@@ -43,7 +44,7 @@ function RightsForm({ learnerId, onErased, lang, guardian, canRead = true }: Pro
     const send = async (suffix: string, body?: object) => {
       const response = await fetch('/api/me/data-requests' + suffix, {
         method: body ? 'POST' : 'GET', signal: operation.signal, credentials: 'same-origin', cache: 'no-store',
-        headers: { 'X-LexiGuide-Client': 'web', 'Content-Type': 'application/json' },
+        headers: clientHeaders(true),
         body: body && JSON.stringify(body),
       })
       if (!response.ok) throw new Error()

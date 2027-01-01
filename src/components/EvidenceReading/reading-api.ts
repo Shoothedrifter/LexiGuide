@@ -176,9 +176,10 @@ export async function request<T>(path: string, body?: unknown, signal?: AbortSig
   return apiRequest<T>('/api/evidence-reading/' + path, body, signal)
 }
 
-export async function apiRequest<T>(path: string, body?: unknown, signal?: AbortSignal, method?: 'PUT'): Promise<T> {
+export async function apiRequest<T>(path: string, body?: unknown, signal?: AbortSignal,
+  { method, owner }: { method?: 'PUT'; owner?: string | null } = {}): Promise<T> {
   const response = await fetch(path, {
-    method: method ?? (body === undefined ? 'GET' : 'POST'), headers: clientHeaders(body !== undefined),
+    method: method ?? (body === undefined ? 'GET' : 'POST'), headers: clientHeaders(body !== undefined, owner),
     body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', signal,
   })
   if (!response.ok) {

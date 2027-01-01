@@ -99,3 +99,18 @@ async def test_proxy_does_not_pool_learners_or_block_logout_and_revocation(pilot
 async def test_import_records_relationship_start(pilot_env):
     for table in ("memberships", "guardians"):
         assert {r["granted_ms"] for r in pilot_env.rows("SELECT granted_ms FROM " + table)} == {pilot_env.time}
+
+
+@pytest.mark.parametrize("path", ["/api/pilot/workspace", "/api/pilot/attempts", "/api/auth/logout"])
+async def test_old_tab_cannot_read_write_or_log_out_another_account(pilot_env, path):
+    # A shared browser's cookie changed after the tab rendered student-a's workspace.
+    client = await pilot_env.client("student-b")
+    payload = {"/api/pilot/attempts": {"pack": "reading-01.v1"}, "/api/auth/logout": {}}
+    response = await client.request(
+        "POST" if path in payload else "GET", path, headers={"X-LexiGuide-Owner": "student-a"},
+        json=payload.get(path),
+    )
+    assert response.status_code == 404 and "student-b" not in response.text
+    assert "set-cookie" not in response.headers
+    assert (await client.get("/api/me")).json()["userId"] == "student-b"
+    assert not pilot_env.rows("SELECT 1 FROM attempt_context")

@@ -8,7 +8,9 @@ export function bindWorkspaceOwner(owner: string) {
   return () => { workspaceOwner = undefined }
 }
 
-export function clientHeaders(json = false): Record<string, string> {
+export function clientHeaders(json = false, owner: string | null | undefined = workspaceOwner): Record<string, string> {
   return { [CLIENT_HEADER]: CLIENT_HEADER_VALUE,
-    ...(workspaceOwner ? { 'X-LexiGuide-Owner': workspaceOwner } : {}), ...(json ? { 'Content-Type': 'application/json' } : {}) }
+    ...(owner ? { 'X-LexiGuide-Owner': owner } : {}),
+    ...(json ? { 'Content-Type': 'application/json' } : {}),
+  }
 }
