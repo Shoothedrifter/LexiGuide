@@ -178,3 +178,35 @@ async def test_validation_retention_and_erasure(school):
         erase(db, "student-a")
         for table in ("ew_cards", "ew_memory", "ew_reviews"):
             assert not db.execute(f"SELECT 1 FROM {table} WHERE learner_id='student-a'").fetchall()
+
+
+@pytest.mark.parametrize("revoked", [False, True])
+async def test_export_keeps_every_authorized_review_when_sources_share_a_word(school, revoked):
+    from lexiguide.word_reviews import export
+
+    # A second classroom supplies the first personal card, then a story takes precedence in the UI.
+    with school.pilot.transaction(write=True) as db:
+        db.execute("INSERT INTO memberships VALUES ('class-b','student-a',?,NULL)", (school.time,))
+    teacher = await school.client("teacher-b")
+    student = await school.client("student-a")
+    await send(teacher, PACKS, publish(classId="class-b"))
+    before = await send(student)
+    original = review(before["cards"][0], result="again")
+    submitted = review(before["assignments"][0]["cards"][0], result="again")
+    await send(student, REVIEWS, original)
+    await send(student, REVIEWS, submitted)
+    story = await send(student, REVIEWS + "/collect", STORY)
+    latest = review(story)
+    await send(student, REVIEWS, latest)
+    assert [card["cardId"] for card in (await send(student))["cards"]] == [story["cardId"]]
+    with school.pilot.transaction(write=True) as db:
+        if revoked:
+            db.execute("UPDATE memberships SET revoked_ms=? WHERE class_id='class-b' AND user_id='student-a'",
+                       (school.time,))
+        data = export(db, "student-a", school.time)
+        expected = [latest] if revoked else [original, submitted, latest]
+        assert {r["reviewId"] for r in data["reviews"]} == {r["reviewId"] for r in expected}
+    await send(student, REVIEWS + "/card", {"action": "delete", "cardId": story["cardId"]})
+    with school.pilot.transaction() as db:
+        data = export(db, "student-a", school.time)
+        assert [r["reviewId"] for r in data.get("reviews", [])] == ([] if revoked else [submitted["reviewId"]])

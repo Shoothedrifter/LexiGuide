@@ -4,10 +4,12 @@ import './preview-page.css'
 
 type Props = { lang: Lang; role: 'student' | 'teacher' | 'guardian'; userId: string }
 const previews: Record<string, { title: [string, string]; Page: ComponentType<Props> }> = {
-  exams: { title: ['Exam practice', '校測與模擬練習'], Page: lazy(() => import('../Practice/MockPractice').then(m => ({ default: m.MockPractice }))) },
   words: { title: ['Word packs', '詞彙包'], Page: lazy(() => import('./WordReviews').then(m => ({ default: m.WordReviews }))) },
   writing: { title: ['Writing workshop', '寫作工房'], Page: lazy(() => import('../Classroom/RubricEditor').then(m => ({ default: m.RubricEditor }))) },
+  exams: { title: ['Exam practice', '校測與模擬練習'], Page: lazy(() => import('../Practice/MockPractice').then(m => ({ default: m.MockPractice }))) },
   messages: { title: ['School inbox', '校內信箱'], Page: lazy(() => import('../Classroom/TeacherInbox').then(m => ({ default: m.TeacherInbox }))) },
+  games: { title: ['Practice games', '練習遊戲'], Page: lazy(() => import('../Practice/GameLibrary').then(m => ({ default: m.GameLibrary }))) },
+  wall: { title: ['Class wall', '班級作品牆'], Page: lazy(() => import('../Practice/GameLibrary').then(m => ({ default: m.GameLibrary }))) },
 }
 
 export const currentPreview = () => location.hash.startsWith('#preview-') ? location.hash.slice(9) : ''

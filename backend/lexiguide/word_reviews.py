@@ -174,6 +174,13 @@ def _view(db, learner, now):
                 missed=[c["cardId"] for c in cards if c["missed"]][:5])
 
 
+def personal_sources(db, learner, now):
+    """All currently authorized personal cards, including older sources of the same term."""
+    for row in _cards(db, learner, now):
+        if not row["hidden"]:
+            yield _item(row)
+
+
 def missed_words(db, learner, limit=5, *, now=None):
     """Private game seed for an already authorised learner, without class results or identifiers of others."""
     cards = _view(db, learner, now if now is not None else now_ms())["cards"]
@@ -288,7 +295,8 @@ def export(db, learner, now):
     view = _view(db, learner, now)
     if not view["cards"] and not view["assignments"]:
         return {}
-    visible = {card["cardId"] for card in view["cards"]}
+    # The study list collapses identical terms. Review receipts belong to their original card IDs.
+    visible = {card["cardId"] for card in personal_sources(db, learner, now)}
     visible.update(card["cardId"] for work in view["assignments"] for card in work["cards"])
     return {**view, "reviews": [
         {**json.loads(r["command"]), **json.loads(r["receipt"]), "reviewedMs": r["reviewed_ms"]}
