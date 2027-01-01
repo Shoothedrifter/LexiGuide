@@ -21,7 +21,18 @@ async initial => {
   async function lookup(term, pack) {
     await button(term + ' · word meaning').click()
     await page.getByRole('dialog').getByText('Saved to ' + pack + '.', { exact: true }).waitFor()
+    if (term === 'bench') {
+      for (const width of [1440, 320, 375]) {
+        await page.setViewportSize({ width, height: 812 })
+        const box = await page.getByRole('dialog').boundingBox()
+        if (!box || box.x < 0 || box.x + box.width > width || box.y < 0 || box.y + box.height > 812) {
+          throw Error('Word meaning moved off screen at ' + width)
+        }
+      }
+    }
     await button('Back to sentence').click()
+    // Native dialog close events are queued. Wait for focus to return to the actual word.
+    await button(term + ' · word meaning').and(page.locator(':focus')).waitFor({ timeout: 2000 })
   }
   async function submitReason(text) {
     await draft.fill(text)
@@ -50,6 +61,24 @@ async initial => {
     await page.goto(origin)
     await button('Start reading').waitFor()
     if (!await page.getByText('This is a sample story for your first reading.', { exact: true }).isVisible()) throw Error('Home did not explain the first story')
+    await link('Read').click()
+    const school = button('School and nature')
+    if (!await school.count()) throw Error('Missing topic filter on the practice shelf')
+    await school.press('Enter')
+    if (await card(city).count() || !await card(seed).count() || await school.getAttribute('aria-pressed') !== 'true') {
+      throw Error('Topic filter did not narrow the shelf')
+    }
+    await card(seed).getByRole('link', { name: 'Read first' }).press('Enter')
+    const ready = await link('I am ready').boundingBox()
+    const nav = await page.getByRole('navigation', { name: 'Student navigation' }).boundingBox()
+    if (!ready || ready.y < 0 || ready.y + ready.height > nav.y) throw Error('Preview action is behind the navigation')
+    await button('What if').click()
+    if (!await page.getByRole('textbox').inputValue()) throw Error('Prediction starter missing')
+    await button('Back to Read').click()
+    await school.waitFor()
+    if (await card(city).count() || !await card(seed).locator('a:focus').count()) throw Error('Shelf filter or focus lost')
+    await button('Clear filters').click()
+    await card(city).waitFor()
     await button('繁中').press('Enter')
     await link('閱讀').click()
     await page.reload()
@@ -141,9 +170,16 @@ async initial => {
     await page.getByText('Earned for completing The Seed Shelf.', { exact: true }).waitFor()
     await link('How I learn').click()
     await page.getByRole('heading', { name: seed, exact: true }).waitFor()
-    await page.getByText('Question 1 · 1 hint used', { exact: true }).waitFor()
+    const history = page.getByRole('table')
+    const checkHint = async (question, hints) => {
+      await history.getByRole('columnheader', { name: hints, exact: true }).waitFor()
+      const row = history.getByRole('row').filter({ has: page.getByRole('rowheader', { name: question }) })
+      await row.getByRole('cell', { name: '1', exact: true }).waitFor()
+      if (await history.getByRole('rowheader').count() !== 3) throw Error('Incomplete reading history')
+    }
+    await checkHint(/^Question 1\b/, 'Hints used')
     await button('繁中').press('Enter')
-    if (!await page.getByText('問題 1 · 使用了 1 次提示', { exact: true }).isVisible()) throw Error('Reading history missing in Traditional Chinese')
+    await checkHint(/^問題 1\b/, '提示次數')
     await link('獎章').press('Enter')
     await page.getByText('已完成 The Seed Shelf，獲得此獎章。', { exact: true }).waitFor()
     if (errors.length) throw Error(errors.join(', '))

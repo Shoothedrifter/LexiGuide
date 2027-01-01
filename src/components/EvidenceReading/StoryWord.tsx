@@ -1,5 +1,5 @@
-import { useRef, useState, useSyncExternalStore } from 'react'
-import { getMarking, subscribeMarking, type Marking } from '../../lib/text-style'
+import { useRef, useState } from 'react'
+import type { Marking } from '../../lib/text-style'
 import { useLocale } from '../../lib/locale'
 import { WordAudio } from '../Words/WordAudio'
 import { collectWord } from '../../lib/word-packs'
@@ -23,7 +23,11 @@ export function StoryWord({ lang, lesson, word, sentence, sentenceId, chinese, d
       void collectWord(lesson, word, sentence, sentenceId).then(() => setNotice('saved'),
         () => setNotice('failed'))
     }}>{word.term} · {t('word meaning', '詞義')}</button>
-    <dialog ref={dialog} aria-label={t('Meaning of ', '詞義 · ') + word.term} onClose={() => { setOpen(false); trigger.current?.focus() }}>
+    <dialog ref={dialog} aria-label={t('Meaning of ', '詞義 · ') + word.term} onClose={() => {
+      setOpen(false)
+      // The close event can arrive after the next keyboard action.
+      if (document.activeElement === document.body) trigger.current?.focus()
+    }}>
       <h3 lang="en">{word.term}</h3><p lang="en">{word.meaning}</p>{chinese && <p lang="zh-Hant">{word.chinese}</p>}
       {open && <WordAudio sentenceId={sentenceId} uiLang={lang} text={word.term} label={t('Hear word', '聆聽單詞')} />}
       {open && chinese && <WordAudio sentenceId={sentenceId} uiLang={lang} text={word.chinese} lang="zh-HK" label={t('Hear Cantonese meaning', '聆聽粵語詞義')} />}
@@ -56,9 +60,12 @@ function annotated(note: WordNote, mode: Marking, zh: boolean) {
   return note[mode]
 }
 
-export function StoryText({ text, sentenceId, enabled }: { text: string; sentenceId: string; enabled: boolean }) {
+export function hasAnnotations(sentences: { id: string; text: string }[]) {
+  return sentences.some(s => notes[s.id]?.sentence === s.text)
+}
+
+export function StoryText({ text, sentenceId, enabled, mode }: { text: string; sentenceId: string; enabled: boolean; mode: Marking }) {
   const { lang } = useLocale()
-  const mode = useSyncExternalStore(subscribeMarking, getMarking)
   const note = notes[sentenceId]
   const visual = enabled && mode && note?.sentence === text && annotated(note, mode, lang === 'zh')
   if (!visual) return <span lang="en">{text}</span>

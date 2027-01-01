@@ -2,6 +2,14 @@
 export default async function crossPackSupport({ signIn, api, button, assert }) {
   const student = await signIn('student-a')
   await student.setViewportSize({ width: 375, height: 812 })
+  const filter = student.getByRole('searchbox', { name: 'Search school readings' })
+  await student.locator('.pilot-shelf article').first().waitFor()
+  assert(await filter.count() === 1, 'Missing approved catalogue search')
+  await filter.fill('lantern')
+  assert(!await student.locator('.pilot-shelf article').count(), 'Personal reading surfaced in the school catalogue')
+  await filter.fill('seed')
+  assert(await student.locator('.pilot-shelf article').count() === 1, 'School filter did not match the correct version')
+  await filter.clear()
   const card = student.locator('.question-card')
   const level = name => card.getByText('Reading support · ' + name, { exact: true }).waitFor()
   const open = async (title, resume = false) => {

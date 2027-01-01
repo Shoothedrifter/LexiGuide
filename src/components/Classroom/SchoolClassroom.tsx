@@ -22,7 +22,8 @@ type Work = {
 type Desk = { userId: string; classes: Class[]; assignments: Work[] }
 type Item = { attemptId: string; pack: string }
 type LearnerAccess = { id: string; availablePacks: string[] }
-type Props = { lang: Lang; userId?: string; learners: LearnerAccess[]; role: 'teacher' | 'student' | 'guardian'; onRead: (item: Item) => void }
+export type ReflectionDraft = { text: string; version: number }
+type Props = { reflections: Map<string, ReflectionDraft>; lang: Lang; userId?: string; learners: LearnerAccess[]; role: 'teacher' | 'student' | 'guardian'; onRead: (item: Item) => void }
 type Controls = {
   t: (en: string, zh: string) => string; busy: boolean
   save: (route: string, data: object, done?: () => void) => Promise<void>
@@ -78,12 +79,23 @@ function Publish({ classes, learners, lang, ...controls }: Controls & {
   const [classId, choose] = useState('')
   const [version, select] = useState('')
   const [audience, assign] = useState('class')
+  const [title, setTitle] = useState('')
+  const [due, setDue] = useState('')
+  const [limit, setLimit] = useState<Level>(4)
+  function resetAssignment() {
+    select('')
+    assign('class')
+    setTitle('')
+    setDue('')
+    setLimit(4)
+  }
   const [books, setBooks] = useState<ReadingLesson[]>()
   const [reload, retry] = useState(0)
   const room = classes.find(c => c.id === classId) ?? classes[0]
   const [target, targetId] = audience.split(':')
+  const selectedGroup = room.groups.find(group => group.id === targetId)
   const recipients = target === 'class' ? room.members
-    : target === 'group' ? room.groups.find(group => group.id === targetId)?.members ?? []
+    : target === 'group' ? selectedGroup?.members ?? []
     : room.members.filter(id => id === targetId)
   const eligible = books?.filter(book => recipients.length > 0 &&
     recipients.every(id => canUsePack(learners, id, book.pack)))
@@ -95,16 +107,18 @@ function Publish({ classes, learners, lang, ...controls }: Controls & {
       .catch(() => { if (!controller.signal.aborted) setBooks([]) })
     return () => controller.abort()
   }, [reload])
-  return <details className="school-publish" ref={panel}>
+  return <details className="school-publish reading-publish" ref={panel}>
     <summary>{t('Set reading work', '布置閱讀作業')}</summary>
-    <label>{t('Class', '班別')}
-      <select value={room.id} onChange={event => { choose(event.target.value); assign('class'); select('') }}>
-        {classes.map(c => <option key={c.id}>{c.id}</option>)}
-      </select>
-    </label>
+    <div className="school-fields">
+      <label>{t('Class', '班別')}
+        <select value={room.id} onChange={event => { choose(event.target.value); resetAssignment() }}>
+          {classes.map(c => <option key={c.id}>{c.id}</option>)}
+        </select>
+      </label>
+      {room.members.length > 0 && <Groups {...controls} key={room.id} room={room} />}
+    </div>
     {!room.members.length ? <p>{t('No learners with reading approval in this class.', '此班暫無已獲閱讀授權的學生。')}</p> : <>
-      <Groups {...controls} key={room.id} room={room} />
-      <form key={room.id} onSubmit={event => {
+      <form className="school-compose" key={room.id} onSubmit={event => {
         event.preventDefault()
         const form = event.currentTarget
         const data = new FormData(form)
@@ -113,53 +127,71 @@ function Publish({ classes, learners, lang, ...controls }: Controls & {
           due: data.get('due'), rubric: data.get('rubric'), material: data.get('material'),
           supportLimit: Number(data.get('limit')) }, () => {
             form.reset()
-            assign('class')
-            select('')
+            resetAssignment()
             if (panel.current) panel.current.open = false
           })
       }}>
-        <label>{t('Assign to', '指派給')}
-          <select name="target" value={audience} onChange={event => { assign(event.target.value); select('') }}>
-            {!recipients.length && <option disabled value={audience}>{t('Choose recipients', '選擇接收人')}</option>}
-            <option value="class">{t('Whole class', '全班')} · {room.members.length}</option>
-            {room.groups.filter(g => g.members.length).map(g =>
-              <option value={'group:' + g.id} key={g.id}>{t('Group', '小組')} · {g.name}</option>)}
-            {room.members.map(id => <option key={id} value={'student:' + id}>{t('Student', '學生')} · {id}</option>)}
-          </select>
-        </label>
-        <label>{t('Assignment title', '作業名稱')}<input name="title" required maxLength={100} /></label>
-        <label>{t('Reading pack', '閱讀題包')}
-          <select required name="pack" value={book?.pack ?? ''} onChange={event => select(event.target.value)}>
-            {!book && <option value="" disabled>{t('Choose a reading pack', '選擇閱讀題包')}</option>}
-            {eligible?.map(b => <option key={b.pack} value={b.pack}>{b.title} · {b.pack}</option>)}
-          </select>
-        </label>
-        {book && <details><summary>{t('Preview story', '預覽故事')}</summary><p lang="en">{book.content}</p></details>}
-        {books && !eligible?.length && <>
-          <p role="status">{t('No reading pack is available to everyone selected.', '暫無所有接收人均可使用的閱讀題包。')}</p>
-          <button type="button" onClick={() => retry(n => n + 1)}>
-            {t('Reload reading packs', '重新載入閱讀題包')}</button>
-        </>}
-        <div className="school-fields">
-          <label>{t('Due date (Hong Kong)', '截止日期（香港）')}<input name="due" type="date" required /></label>
+        <section>
+          <h3>{t('Reading task', '閱讀任務')}</h3>
+          <label>{t('Assignment title', '作業名稱')}<input name="title" required maxLength={100} value={title} onChange={e => setTitle(e.target.value)} /></label>
+          <label>{t('Reading pack', '閱讀題包')}
+            <select required name="pack" value={book?.pack ?? ''} onChange={event => select(event.target.value)}>
+              {!book && <option value="" disabled>{t('Choose a reading pack', '選擇閱讀題包')}</option>}
+              {eligible?.map(b => <option key={b.pack} value={b.pack}>{b.title} · {b.pack}</option>)}
+            </select>
+          </label>
+          {book && <details><summary>{t('Preview story', '預覽故事')}</summary><p lang="en">{book.content}</p></details>}
+          {books && !eligible?.length && <>
+            <p role="status">{t('No reading pack is available to everyone selected.', '暫無所有接收人均可使用的閱讀題包。')}</p>
+            <button type="button" onClick={() => retry(n => n + 1)}>
+              {t('Reload reading packs', '重新載入閱讀題包')}</button>
+          </>}
+          <label>{t('Success criteria', '完成準則')}<textarea name="rubric" maxLength={500} required /></label>
+          <label>{t('Reference text (optional)', '參考文字（選填）')}<textarea name="material" maxLength={4000} /></label>
+          <p>{t('Only the selected reading pack is scored. Leave personal details out of reference text.',
+            '只評核所選題包。參考文字請勿包含個人資料。')}</p>
+        </section>
+        <section>
+          <h3>{t('Recipients and help', '對象與支援')}</h3>
+          <label>{t('Assign to', '指派給')}
+            <select name="target" value={audience} onChange={event => { assign(event.target.value); select('') }}>
+              {!recipients.length && <option disabled value={audience}>{t('Choose recipients', '選擇接收人')}</option>}
+              <option value="class">{t('Whole class', '全班')} · {room.members.length}</option>
+              {room.groups.filter(g => g.members.length).map(g =>
+                <option value={'group:' + g.id} key={g.id}>{t('Group', '小組')} · {g.name}</option>)}
+              {room.members.map(id => <option key={id} value={'student:' + id}>{t('Student', '學生')} · {id}</option>)}
+            </select>
+          </label>
+          <label>{t('Due date (Hong Kong)', '截止日期（香港）')}<input name="due" type="date" required value={due} onChange={e => setDue(e.target.value)} /></label>
           <label>{t('Maximum help', '最高支援程度')}
-            <select name="limit" defaultValue={4}>
+            <select name="limit" value={limit} onChange={e => setLimit(Number(e.target.value) as Level)}>
               {([1, 2, 3, 4] as const).map(n => <option key={n} value={n}>{n} · {levelName[n][lang]}</option>)}
             </select>
           </label>
-        </div>
-        <label>{t('Success criteria', '完成準則')}<textarea name="rubric" maxLength={500} required /></label>
-        <label>{t('Reference text (optional)', '參考文字（選填）')}<textarea name="material" maxLength={4000} /></label>
-        <p>{t('Only the selected reading pack is scored. Leave personal details out of reference text.',
-          '只評核所選題包。參考文字請勿包含個人資料。')}</p>
-        <button className="pilot-primary" disabled={busy || !book}>{t('Publish assignment', '發佈作業')}</button>
+          <section className="school-check" aria-label={t('Check before publishing', '發佈前核對')}>
+            <strong>{t('Check before publishing', '發佈前核對')}</strong>
+            <p>{title || book?.title} · {book?.pack}</p>
+            <p>{room.id} · {target === 'class' ? t('Whole class', '全班') : target === 'group' ? selectedGroup?.name : targetId} · {recipients.length} {t('selected', '人')}</p>
+            <p>{due || t('Choose a date', '請選擇日期')} · {limit} · {levelName[limit][lang]}</p>
+          </section>
+          <button className="pilot-primary" disabled={busy || !book}>{t('Publish assignment', '發佈作業')}</button>
+        </section>
       </form>
     </>}
   </details>
 }
 
-function StudentWork({ row, work, onRead, t, busy, save }: Controls & { row: Recipient; work: Work; onRead: Props['onRead'] }) {
-  const [draft, setDraft] = useState<{ text: string; version: number }>()
+function StudentWork({ row, work, onRead, t, busy, save, reflections }: Controls & {
+  row: Recipient; work: Work; onRead: Props['onRead']; reflections: Props['reflections']
+}) {
+  // A new attempt starts fresh. A newer submission of the same attempt still needs conflict review.
+  const key = JSON.stringify([row.learnerId, work.id, row.attemptId])
+  const [draft, changeDraft] = useState(() => reflections.get(key))
+  function setDraft(next?: ReflectionDraft) {
+    if (next) reflections.set(key, next)
+    else reflections.delete(key)
+    changeDraft(next)
+  }
   const reflection = draft?.text ?? row.versions[0]?.reflection ?? ''
   const conflict = draft && draft.version !== row.version
   const base = '/' + work.id
@@ -251,7 +283,7 @@ function Version({ item, path, learnerId, teacher, available, t, busy, save }: C
   </details>
 }
 
-export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props) {
+export function SchoolClassroom({ lang, role, userId, learners, onRead, reflections }: Props) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const [ownDesk, setDesk] = useState<Desk>()
   const guardian = role === 'guardian'
@@ -308,6 +340,10 @@ export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props)
     } finally { setBusy(false) }
   }
   const controls = { t, busy, save }
+  // A guardian can receive different versions for different children in the same class.
+  const assignments = guardian ? desk?.assignments.map(work => ({
+    ...work, recipients: work.recipients.filter(row => row.learnerId === learners[0]?.id),
+  })).filter(work => work.recipients.length) : desk?.assignments
   const statuses = { pending: t('Due', '待交'), 'in-progress': t('In progress', '作答中'),
     submitted: t('Submitted', '已提交'), returned: t('Returned', '已批回') }
   return <section className="school-classroom" aria-busy={busy}>
@@ -318,9 +354,9 @@ export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props)
     {(error !== 0 || !!familyError) && <p role="alert">{error === 409 ? t('This work changed. Check the latest version before retrying.',
       '作業已更新，請查看最新版本再試。') : t('Could not update classwork. Check access and try again.', '未能更新作業，請檢查權限再試。')}</p>}
     {desk && role === 'teacher' && desk.classes.length > 0 && <Publish classes={desk.classes} learners={learners} lang={lang} {...controls} />}
-    {desk && !desk.assignments.length && <p>{role === 'guardian' ?
+    {assignments && !assignments.length && <p>{role === 'guardian' ?
       t('No classwork shared yet.', '暫時未有分享的作業。') : t('No assignments yet.', '暫時未有作業。')}</p>}
-    {desk?.assignments.map(work => <article key={work.id} className="pilot-paper school-work">
+    {assignments?.map(work => <article key={work.id} className="pilot-paper school-work">
       <header>
         <p className="lesson-kicker">{work.classId} · {work.pack}</p>
         <h3>{work.title}</h3>
@@ -338,7 +374,7 @@ export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props)
           {row.status && <strong className="school-status">{available ? statuses[row.status] : t('Read only', '只供回看')}</strong>}
         </div>
         {role === 'student' && row.versions[0]?.feedback && <p>{row.versions[0].feedback}</p>}
-        {role === 'student' && available && <StudentWork {...controls} row={row} work={work} onRead={onRead} />}
+        {role === 'student' && available && <StudentWork key={row.attemptId} reflections={reflections} {...controls} row={row} work={work} onRead={onRead} />}
         {row.versions.map(item => <Version {...controls} key={item.version} item={item}
           teacher={role === 'teacher'} available={available} learnerId={row.learnerId} path={'/' + work.id} />)}
       </section>

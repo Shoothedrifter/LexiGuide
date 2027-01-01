@@ -5,6 +5,11 @@ import seed from '../../shared/seed-shelf.json'
 export interface Gloss { term: string; meaning: string; chinese: string }
 export interface ReadingLesson {
   id: string
+  grade?: string
+  topic?: string
+  genre?: string
+  wordCount?: number
+  minutes?: number
   pack: string
   title: string
   content: string
@@ -22,6 +27,8 @@ export interface ReadingLesson {
 // numbered paragraphs of reading-01.v1 used by the evidence and hint views.
 const cityLines = TASKS.reading[0].content.split('\n')
 export const cityLesson: ReadingLesson = {
+  // Offline fallback metadata for these two immutable versions, from content/manifest.json.
+  grade: 'F1', topic: 'friendship', genre: 'story', wordCount: 85, minutes: 6,
   ...TASKS.reading[0], pack: 'reading-01.v1', reader: '#read-city', preview: '#read/preview',
   content: [[0, 2], [2, 5], [5, 7], [7, 8]].map(([a, b]) => cityLines.slice(a, b).join(' ')).join('\n'),
   description: 'Read Leo’s story and look for the moment his new city starts to feel like home.',
@@ -35,6 +42,7 @@ export const cityLesson: ReadingLesson = {
   },
 }
 export const seedLesson: ReadingLesson = {
+  grade: 'F2', topic: 'gardening', genre: 'story', wordCount: 83, minutes: 6,
   id: 'seed-shelf', pack: seed.pack, title: seed.title, reader: '#read/seed-shelf', preview: '#read/seed-shelf/preview',
   description: 'Find out how Bea and Tom help their classmates share seeds from the school garden.',
   content: [...new Set(seed.sentences.map(s => s.paragraph))].map(p =>
@@ -54,6 +62,8 @@ interface PackSummary {
   version: string
   title: string
   grade: string
+  genre: string
+  topic: string
   wordCount: number
 }
 interface PublicPreview extends PackSummary {
@@ -82,6 +92,7 @@ async function loadLesson(row: PackSummary, signal?: AbortSignal): Promise<Readi
   }
   const reader = '#read/' + encodeURIComponent(row.version)
   return {
+    grade: row.grade, genre: row.genre, topic: row.topic, wordCount: row.wordCount,
     id: row.version, pack: row.version, title: data.title, reader, preview: reader + '/preview',
     description: row.grade + ' · ' + row.wordCount + ' words',
     descriptionZh: row.grade + ' · ' + row.wordCount + ' 個英文詞',

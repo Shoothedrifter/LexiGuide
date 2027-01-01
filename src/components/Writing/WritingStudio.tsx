@@ -1,17 +1,20 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocale } from '../../lib/locale'
 import { uiText } from '../../lib/ui-copy'
 import { PageLink } from '../Student/StudentNav'
 import { navigate } from '../../lib/student-navigation'
 import { loadSettings } from '../../lib/store'
-import { shortEmail, type WritingSubmission } from '../../lib/writing-tasks'
+import { shortEmail, writingReadyForReview, type WritingSubmission } from '../../lib/writing-tasks'
 import { workOwner } from '../../lib/learner-work'
 import { useSTT } from '../../hooks/useSTT'
 import { useTTS } from '../../hooks/useTTS'
+import './study.css'
 
 export const writingSteps = ['understand', 'plan', 'write', 'improve', 'feedback'] as const
 type Step = typeof writingSteps[number]
+interface PersonalPrompt { prompt: string; audience: string; genre?: string; target?: number }
 interface Draft {
+  custom?: PersonalPrompt
   notes: string[]
   text: string
   subject?: string
@@ -23,6 +26,14 @@ interface Draft {
 }
 const emptyDraft = (): Draft => ({ notes: ['', '', '', ''], text: '', initial: null, step: 'understand', checks: [false, false, false], exam: false })
 export const personalWritingKey = (task: string) => 'lexiguide.composition.' + workOwner() + '.' + task
+export function createPrompt(custom: PersonalPrompt) {
+  const id = 'custom-' + crypto.randomUUID()
+  localStorage.setItem(personalWritingKey(id), JSON.stringify({ ...emptyDraft(), custom }))
+  return id
+}
+export function readPrompt(key: string) {
+  return readDraft(key).custom
+}
 export function resumeWriting(key: string) {
   return restoredDraft(key).step
 }
@@ -59,12 +70,21 @@ export function WritingStudio({ title, prompt, audience, recordKey, base, back, 
   const [voiceText, setVoiceText] = useState('')
   const step = writingSteps.includes(requested as Step) ? requested as Step : 'understand'
   const settings = loadSettings()
+  const field = useRef<HTMLTextAreaElement>(null)
+  const [expanded, expand] = useState(() => matchMedia('(min-width: 1021px)').matches)
+  useEffect(() => {
+    const desktop = matchMedia('(min-width: 1021px)')
+    const resize = () => expand(desktop.matches)
+    desktop.addEventListener('change', resize)
+    return () => desktop.removeEventListener('change', resize)
+  }, [])
   const stt = useSTT(setVoiceText, settings.voiceInputEnabled && !draft.exam && step === 'write', settings.asrLanguage)
   const { playback, speak, stop } = useTTS({ rate: settings.ttsSpeed, enabled: !draft.exam && settings.ttsEnabled, voice: settings.ttsVoice, engine: settings.ttsEngine })
   const email = writingTask === shortEmail.writingTask
-  const firstEmail = { subject: draft.subject ?? '', text: draft.text }
-  const revisingEmail = email && (step === 'improve' || step === 'feedback')
-  const message = revisingEmail ? draft.revision ?? firstEmail : firstEmail
+  // Earlier story drafts kept the original in initial and the revision in text.
+  const first = { subject: draft.subject ?? '', text: draft.initial ?? draft.text }
+  const revising = step === 'improve' || step === 'feedback'
+  const message = revising ? draft.revision ?? { ...first, text: draft.text } : first
   const { text, subject = '' } = message
   const checks = email ? shortEmail.checks : criteria
   const checkLabels = email ? ['電郵主旨清楚說明內容。', '我已寫上見面時間、地點和要帶的物品。', '我向 Sam 問好、請他回覆，並在結尾署名。']
@@ -94,16 +114,14 @@ export function WritingStudio({ title, prompt, audience, recordKey, base, back, 
     }
   }
   function editMessage(change: Partial<WritingSubmission>) {
-    if (revisingEmail) save({ ...draft, step, revision: { ...message, ...change } })
+    if (revising) save({ ...draft, step, revision: { ...message, ...change } })
+    else if (draft.initial != null) save({ ...draft, step, revision: draft.revision ?? { text: draft.text }, initial: null, ...change })
     else save({ ...draft, step, ...change })
   }
   function go(to: Step) {
     stop()
     const next = { ...draft, step: to }
-    if (to === 'improve') {
-      if (email) next.revision ??= firstEmail
-      else next.initial ??= draft.text
-    }
+    if (to === 'improve') next.revision ??= { ...first, text: draft.text }
     if (save(next)) navigate(base + '/' + to)
   }
   async function send() {
@@ -113,10 +131,31 @@ export function WritingStudio({ title, prompt, audience, recordKey, base, back, 
     catch { setError('submitError') }
     finally { setSending(false) }
   }
-  return <main className="student-home"><div className="portal-content writing-studio">
-    <PageLink href={back}>{submit ? copy('classwork') : copy('allWriting')}</PageLink>
-    <h1 lang="en">{title}</h1><p>{copy(step)} · {writingSteps.indexOf(step) + 1} {t('of', '/')} 5</p>
-    <section className="portal-card">
+  const position = writingSteps.indexOf(step)
+  const target = draft.custom?.target
+  const notesCount = draft.notes.filter(Boolean).length
+  const noteTitle = (i: number) => email ? t(shortEmail.notes[i], noteLabels[i]) : t('Plan note ', '構思筆記 ') + (i + 1)
+  const backButton = <button className="study-link" onClick={() => go(writingSteps[position - 1])}>{copy('backStep')}</button>
+  const starters = email ? ['Hi Sam,', 'I am writing to', 'Please bring', 'Could you'] : ['I remember', 'At first,', 'After that,', 'I felt']
+  function insert(starter: string) {
+    const input = field.current
+    if (!input) return
+    const at = input.selectionStart
+    const addition = (at && !/\s/.test(text[at - 1]) ? ' ' : '') + starter + ' '
+    const next = text.slice(0, at) + addition + text.slice(input.selectionEnd)
+    if (next.length > input.maxLength) return
+    editMessage({ text: next })
+    requestAnimationFrame(() => { input.focus(); input.setSelectionRange(at + addition.length, at + addition.length) })
+  }
+  return <main className="student-home"><div className="portal-content study-page writing-studio" data-step={step}>
+    <div className="study-heading">
+      <PageLink href={back}>{submit ? copy('classwork') : copy('allWriting')}</PageLink>
+      <button className="study-link" onClick={() => { if (save({ ...draft, step })) navigate(back) }}>{copy('leave')}</button>
+    </div>
+    <ol className="writing-steps" aria-label={t('Writing progress', '寫作進度')}>
+      {writingSteps.map((name, i) => <li key={name} aria-current={name === step ? 'step' : undefined} className={i < position ? 'passed' : ''}>
+        <span>{i + 1}</span>{copy(name)}</li>)}
+    </ol>
       {error && <p role="alert">{copy(error)}</p>}
       {conflict && <div role="alert"><p>{copy('conflict')}</p>
         <button onClick={() => {
@@ -124,22 +163,38 @@ export function WritingStudio({ title, prompt, audience, recordKey, base, back, 
           sessionStorage.removeItem(recovery)
           setDraft(readDraft(recordKey)); setConflict(false)
         }}>{copy('savedVersion')}</button> <button onClick={() => save(draft, true)}>{copy('myVersion')}</button></div>}
-      {step === 'understand' && <><h2>{copy('task')}</h2><p lang="en">{prompt}</p><p>{t('Reader', '讀者')} · <span lang="en">{audience}</span></p>{rubric && <p>{t('Success criteria', '完成準則')} · {rubric}</p>}
+    {step === 'understand' && <>
+      <header className="writing-brief"><span>{submit ? copy('classwork') : t('Personal practice', '個人練習')}
+        {email && t(' · Short email', ' · 短電郵')}{target && ' · ' + target + t(' words', ' 詞')}</span>
+        <h1>{title}</h1></header>
+      <div className="writing-requirements">
+        <p><strong>{copy('task')}</strong><span>{prompt}</span></p>
+        <p>{t('Reader', '讀者')} · <span lang="en">{audience}</span></p>
+        {rubric && <p><strong>{t('Success criteria', '完成準則')}</strong>{rubric}</p>}
         <label><input type="checkbox" checked={draft.exam} onChange={e => save({ ...draft, step, exam: e.target.checked })} /> {t('Independent writing (typing only)', '獨立寫作（只可打字）')}</label>
-        <button onClick={() => go('plan')}>{copy('understood')}</button></>}
-      {step === 'plan' && <><h2>{copy('planIdeas')}</h2>{draft.notes.map((note, i) => <div key={i}>
-        <label>{email ? t(shortEmail.notes[i], noteLabels[i]) : t('Plan note ', '構思筆記 ') + (i + 1)}<input value={note} maxLength={500} onChange={e => save({ ...draft, step, notes: draft.notes.map((n, j) => i === j ? e.target.value : n) })} /></label>
-        {!email && i > 0 && <button onClick={() => {
+      </div>
+      <button className="study-primary" onClick={() => go('plan')}>{copy('understood')}</button>
+    </>}
+    {step === 'plan' && <>
+      <div><h1>{copy('planIdeas')}</h1><p>{title} · {t('A few words in English or Chinese will do.', '每格寫幾個字即可，可用中文或英文。')}</p></div>
+      {draft.notes.map((note, i) => <div className="writing-note" key={i}>
+        <label>{noteTitle(i)}<input value={note} maxLength={500} onChange={e => save({ ...draft, step, notes: draft.notes.map((n, j) => i === j ? e.target.value : n) })} /></label>
+        {!email && i > 0 && <button aria-label={t('Move note ' + (i + 1) + ' up', '上移筆記 ' + (i + 1))} onClick={() => {
           const notes = [...draft.notes]
           ;[notes[i - 1], notes[i]] = [notes[i], notes[i - 1]]
           save({ ...draft, step, notes })
-        }}>{t('Move note ' + (i + 1) + ' up', '上移筆記 ' + (i + 1))}</button>}</div>)}<button onClick={() => go('write')}>{copy('startWriting')}</button></>}
-      {(step === 'write' || step === 'improve') && <><h2>{step === 'write' ? copy('draft') : copy('revise')}</h2>
-        {draft.notes.some(Boolean) && <details open><summary>{copy('myPlan')}</summary><ol>{draft.notes.filter(Boolean).map((n, i) => <li key={i}>{n}</li>)}</ol></details>}
+        }}>↑</button>}
+      </div>)}
+      <div className="study-actions"><button className="study-primary" onClick={() => go('write')}>{copy('startWriting')}</button>{backButton}</div>
+    </>}
+    {(step === 'write' || step === 'improve') && <div className="writing-columns">
+      <section className="writing-editor">
+        <h1>{title}</h1>
         {email && <label>{t('Email subject', '電郵主旨')}<input value={subject} maxLength={120} required onChange={e => editMessage({ subject: e.target.value })} /></label>}
         <div><label htmlFor="writing-body">{email ? (step === 'write' ? copy('firstEmail') : copy('revisedEmail')) : copy('storyDraft')}</label>
-          <textarea id="writing-body" rows={8} maxLength={12000} value={text} spellCheck={!draft.exam}
-          onChange={e => editMessage({ text: e.target.value })} /></div><p>{count} {t('words', '個英文詞')}</p>
+          <textarea id="writing-body" ref={field} rows={10} maxLength={12000} value={text} spellCheck={!draft.exam}
+            onChange={e => editMessage({ text: e.target.value })} /></div>
+        <div className="study-actions"><p>{count}{target && ' / ' + target} {t('words', '個英文詞')}</p>
         {!draft.exam && settings.ttsEnabled && text && <button onClick={() => playback && playback.phase !== 'unavailable' ? stop() :
           speak({ target: { kind: 'task', id: recordKey }, text, localSpeechOnly: true })}>
           {playback && playback.phase !== 'unavailable' ? copy('stopDraft') : playback?.phase === 'unavailable' ? copy('retryAudio') : copy('listenDraft')}</button>}
@@ -148,26 +203,43 @@ export function WritingStudio({ title, prompt, audience, recordKey, base, back, 
           {stt.listening ? copy('finishDictation') : copy('dictate')}</button>}
         {step === 'write' && voiceText && !draft.exam && <><label>{t('Review dictation', '核對口述內容')}<input value={voiceText} onChange={e => setVoiceText(e.target.value)} /></label>
           <button onClick={() => { editMessage({ text: (text + ' ' + voiceText).trim().slice(0, 12000) }); setVoiceText('') }}>{copy('addDraft')}</button></>}
-        {step === 'write' ? <button disabled={!ready} onClick={() => go('improve')}>{email && draft.revision ? copy('returnRevision') : copy('haveDraft')}</button> : <>
-          <p>{email ? copy('inviteCheck') : copy('chooseMoment')}</p>
-          {checks.map((label, i) => <label key={i}><input type="checkbox" checked={draft.checks[i]} onChange={e =>
-            save({ ...draft, step, checks: draft.checks.map((c, j) => i === j ? e.target.checked : c) })} /> {t(label, checkLabels[i])}</label>)}
-          <button disabled={email && !ready} onClick={() => go('feedback')}>{copy('getFeedback')}</button></>}</>}
-      {step === 'feedback' && ((email ? !ready : count < 8) ? <><h2>{copy('more')}</h2><p>{email ? copy('subjectReminder') : copy('detailReminder')}</p>
-        <button onClick={() => go(email ? 'improve' : 'write')}>{copy('backDraft')}</button></> : <><h2>{copy('changes')}</h2>
-        <p>{t(draft.checks.filter(Boolean).length + ' of 3 self-checks marked.', '已完成 ' + draft.checks.filter(Boolean).length + ' / 3 項自我檢查。')}</p>
+        </div>
+        {target && <progress aria-label={t('Word target', '目標字數')} max={target} value={count} />}
+      </section>
+      <aside>{step === 'write' ? <details open={expanded} onToggle={e => expand(e.currentTarget.open)}>
+        <summary>{copy('myPlan')}</summary>
+        {draft.notes.map((n, i) => <p key={i}><strong>{noteTitle(i)}</strong>{n || t('Empty', '未填寫')}</p>)}
+        {!draft.exam && <><h2>{t('Ways to begin', '句子開首')}</h2>
+          <div className="study-actions">{starters.map(s => <button key={s} lang="en" onClick={() => insert(s)}>{s}</button>)}</div></>}
+      </details> : <>
+        <h2>{t('Check three things', '檢查三件事')}</h2>
+        <p>{email ? copy('inviteCheck') : copy('chooseMoment')}</p>
+        {checks.map((label, i) => <label key={i}><input type="checkbox" checked={draft.checks[i]} onChange={e =>
+          save({ ...draft, step, checks: draft.checks.map((c, j) => i === j ? e.target.checked : c) })} /> {t(label, checkLabels[i])}</label>)}
+      </>}</aside>
+      <div className="study-actions">
+        {step === 'write' ? <button className="study-primary" disabled={!ready} onClick={() => go('improve')}>{draft.revision ? copy('returnRevision') : copy('haveDraft')}</button>
+          : <button className="study-primary" disabled={email && !ready} onClick={() => go('feedback')}>{copy('getFeedback')}</button>}
+        {backButton}
+      </div>
+    </div>}
+    {step === 'feedback' && (!writingReadyForReview(message, email) ? <><h1>{copy('more')}</h1><p>{email ? copy('subjectReminder') : copy('detailReminder')}</p>
+      <div className="study-actions"><button className="study-primary" onClick={() => go('improve')}>{copy('backDraft')}</button>{backButton}</div></> : <>
+      <h1>{copy('changes')}</h1>
+      <p className="writing-tip">{email ? copy('inviteCheck') : copy('chooseMoment')}</p>
+      <div className="study-actions"><button className="study-primary" onClick={() => go('improve')}>{copy('editDraft')}</button>
+        {submit && <button disabled={sending || submitted} onClick={() => void send()}>{submitted ? copy('submitted') : copy('submit')}</button>}
+        {backButton}
+      </div>
+      <h2>{t('Self-review', '自我檢視')} · {title}</h2>
+      {rubric && <p>{t('Success criteria', '完成準則')} · {rubric}</p>}
+      <p>{t(draft.checks.filter(Boolean).length + ' of 3 self-checks marked.', '已完成 ' + draft.checks.filter(Boolean).length + ' / 3 項自我檢查。')}</p>
         <dl><dt>{copy('content')}</dt><dd>{t('Your opening', '你的開首')} · “{text.split(/[.!?。！？]/)[0].slice(0, 140)}” {email ? copy('invitationPurpose') : copy('moment')}</dd>
           <dt>{copy('language')}</dt><dd>{email ? copy('reply') : copy('verb')}</dd>
-          <dt>{copy('organisation')}</dt><dd>{draft.notes.filter(Boolean).length} {t('plan notes. Compare their order with your draft.', '項構思筆記。比較筆記和草稿的順序。')}</dd>
+          <dt>{copy('organisation')}</dt><dd>{notesCount} {t(notesCount === 1 ? 'plan note. Did it make it into your draft?' : 'plan notes. Compare their order with your draft.', '項構思筆記。比較筆記和草稿的順序。')}</dd>
           <dt>{copy('audience')}</dt><dd>{t('Your reader is ' + audience.toLowerCase() + '. Would they need any detail explained?', '你的讀者是 ' + audience + '。有甚麼細節需要解釋？')}</dd></dl>
-        <h3>{copy('first')}</h3>{email && <p>{t('Subject', '主旨')} · {firstEmail.subject}</p>}<p className="draft-text">{email ? firstEmail.text : draft.initial ?? draft.text}</p>
+        <h3>{copy('first')}</h3>{email && <p>{t('Subject', '主旨')} · {first.subject}</p>}<p className="draft-text">{first.text}</p>
         <h3>{copy('current')}</h3>{email && <p>{t('Subject', '主旨')} · {subject}</p>}<p className="draft-text">{text}</p>
-        <button onClick={() => go(email ? 'improve' : 'write')}>{copy('editDraft')}</button>
-        {submit && <button disabled={sending || submitted} onClick={() => void send()}>{submitted ? copy('submitted') : copy('submit')}</button>}</>)}
-      <div className="portal-actions">
-        {writingSteps.indexOf(step) > 0 && <button onClick={() => go(writingSteps[writingSteps.indexOf(step) - 1])}>{copy('backStep')}</button>}
-        <button onClick={() => { if (save({ ...draft, step })) navigate(back) }}>{copy('leave')}</button>
-      </div>
-    </section>
+    </>)}
   </div></main>
 }

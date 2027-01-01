@@ -72,20 +72,19 @@ function Portal() {
 
   return <LocaleContext.Provider value={{ lang, setLang }}>
     <div className="student-home lesson-shell pilot-site">
-      <header className="pilot-bar">
+      {!user && <header className="pilot-bar">
         <BrandLogo compactOnMobile />
         <DeviceSettings />
         <button onClick={() => setLang(lang === 'en' ? 'zh' : 'en')} lang={lang === 'en' ? 'zh-Hant' : 'en'}>
           {t('繁體中文', 'English')}</button>
-        {user && <button onClick={logout}>{t('Sign out', '登出')}</button>}
-      </header>
+      </header>}
       {logoutFailed ? <main className="lesson-wrap" role="alert">
         {t('Sign-out failed. Reconnect and try again before leaving this device.', '登出失敗。離開前請重新連線並再次登出。')}
         <button onClick={logout}>{t('Retry sign out','重試登出')}</button></main>
         : offline ? <main className="lesson-wrap" role="alert">{t('Connection lost.','連線中斷。')}
           <button onClick={refresh}>{t('Reconnect','重新連線')}</button><button onClick={logout}>{t('Sign out','登出')}</button></main>
         : user === undefined ? <main className="lesson-wrap" role="status">{t('Checking access…','正在核對權限…')}</main>
-        : user ? <PilotWorkspace key={user.userId} user={user} lang={lang} onExpired={refresh} onErased={logout} />
+        : user ? <PilotWorkspace key={user.userId} user={user} lang={lang} onExpired={refresh} onErased={logout} onLogout={logout} />
         : <SignIn lang={lang} onSignIn={who => {
           generation.current++
           setUser(who)

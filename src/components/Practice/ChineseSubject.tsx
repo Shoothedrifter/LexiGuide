@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clientHeaders } from '../../../shared/client-headers'
 import { ReadingError, type Lang } from '../EvidenceReading/reading-api'
-import { ChinesePassage } from './ChinesePassage'
+import { ChineseReading, ChineseClassical, ChineseWords, ChineseWriting, blankDrafts, OralCheck } from './ChineseLessons'
+import { BookCart } from './PracticeArt'
 import './chinese-subject.css'
 
 type Props = { lang: Lang; role: 'student' | 'teacher' | 'guardian'; userId: string }
@@ -76,7 +77,8 @@ function usePractice(userId: string) {
   return { preview, error, busy, load }
 }
 
-function Exercise({ step, version, total, save, busy, writing }: {
+function Exercise({ step, version, total, save, busy, writing, draft, edit }: {
+  draft: string; edit: (draft: string) => void
   step: Step; version: number; total: number; save: (value: Answer) => void; busy: boolean; writing: boolean
 }) {
   const [hints, setHints] = useState(0)
@@ -99,8 +101,12 @@ function Exercise({ step, version, total, save, busy, writing }: {
       {!step.choices && !step.checks && <>
         <label htmlFor="cn-text">{step.skill}（最多 500 字）</label>
         <textarea id="cn-text" name="writing" required maxLength={500} autoComplete="off" spellCheck={false}
-          onChange={e => e.target.setCustomValidity(e.target.value.trim() ? '' : '請輸入文字。')} />
-        <p>只用虛構資料。請先儲存這一步再離開，未儲存的文字會丟失。</p>
+          value={draft} onChange={e => {
+            e.target.setCustomValidity(e.target.value.trim() ? '' : '請輸入文字。')
+            edit(e.target.value)
+          }} />
+        <p className="cn-meta">只用虛構資料。離開中文科前請先儲存這一步。</p>
+        <OralCheck text={draft} />
       </>}
     </fieldset>
     {!!hints && <ol className="cn-hints" aria-live="polite">
@@ -129,30 +135,205 @@ function Feedback({ task, index }: { task: Task; index: number }) {
   </section>
 }
 
-function StudentPreview({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
-  const { preview, busy, error, load } = usePractice(userId)
+const order: Activity[] = ['reading', 'words', 'classical', 'writing']
+const lessons = { reading: ChineseReading, words: ChineseWords, classical: ChineseClassical, writing: ChineseWriting }
+type Open = (id: Tab, start?: number) => void
+
+const shortcuts: [Activity, number, string, string, string][] = [
+  ['words', 0, '晴・清・請・情', '換部首', '字形相似，看部首分辨意思。'],
+  ['words', 1, '生字 ／ 陌生', '一字兩義', '讀讀不同的詞，找出相同的意思。'],
+  ['writing', 1, '雖然……仍然……', '句子鐵路', '把字卡排成一句話。'],
+  ['writing', 0, '聽日 → 明天', '口語變書面語', '把口信寫成一則通知。'],
+]
+
+function ChineseHome({ preview, busy, open }: { preview: Preview; busy: boolean; open: Open }) {
+  const tasks = preview.tasks
+  const active = order.filter(id => tasks[id].version < tasks[id].steps.length)
+  const next = active.find(id => tasks[id].version > 0) ?? active[0]
+  const today = order.slice(0, 3)
+  const done = today.filter(id => !active.includes(id)).length
+  return <>
+    {next && <section className="cn-feature" aria-label="今天的推薦">
+      <div>
+        <p>今天的中文 · 先做一小步</p>
+        <h2>{sections[next]}《{tasks[next].title}》</h2>
+        <p>第 {tasks[next].version + 1} 步 · {tasks[next].steps[tasks[next].version].skill}</p>
+        <div className="cn-actions">
+          <button className="pilot-primary" disabled={busy} onClick={() => open(next)}>
+            {tasks[next].version ? '繼續' : '開始'}{sections[next]}
+          </button>
+          <span>可用本機粵語朗讀</span>
+        </div>
+      </div>
+      <BookCart />
+    </section>}
+    <section aria-label="今天三小步">
+      <header className="cn-actions">
+        <h2>{next ? '今天三小步' : '四份練習都完成了'}</h2><span>{done} / 3</span>
+      </header>
+      <div className="cn-menu">{today.map((id, index) => {
+        const item = tasks[id]
+        const current = item.steps[item.version]
+        const action = current ? item.version ? '繼續' : '開始' : '回看'
+        return <article key={id}>
+          <span aria-hidden="true">{index + 1}</span>
+          <div>
+            <p>{sections[id]} · {item.version} / {item.steps.length} 步</p>
+            <h3>《{item.title}》</h3>
+            <p>{current?.skill ?? '已完成'}</p>
+            <button disabled={busy} onClick={() => open(id)} aria-label={action + '《' + item.title + '》'}>
+              {action}
+            </button>
+          </div>
+        </article>
+      })}</div>
+    </section>
+    <div className="cn-pair">
+      <section className="cn-dictation cn-stack">
+        <h2>準備默書 · 《{tasks.classical.title}》</h2>
+        <p className="cn-example">夜雨，道暗，童子＿＿立於門內。</p>
+        <p>聽原句，查字義，譯成白話，再遮住默。</p>
+        <button className="pilot-primary" disabled={busy} onClick={() => open('classical', 3)}>試着默一次</button>
+      </section>
+      <section className="cn-stack">
+        <h2>讀與寫</h2>
+        <div className="pilot-row">
+          <div><h3>中文學會參觀通告</h3><p className="cn-meta">實用文 · 選句自練</p></div>
+          <button disabled={busy} onClick={() => open('reading', 1)}>打開</button>
+        </div>
+        <div className="pilot-row">
+          <div><h3>{tasks.writing.title}</h3><p className="cn-meta">寫作 · {tasks.writing.version} / {tasks.writing.steps.length} 步</p></div>
+          <button disabled={busy} onClick={() => open('writing')}>{active.includes('writing') ? '去寫' : '回看'}</button>
+        </div>
+        <div className="pilot-row">
+          <div><h3>周記 · 雨天</h3><p className="cn-meta">私人自練 · 有句首提示</p></div>
+          <button disabled={busy} onClick={() => open('writing', 2)}>寫周記</button>
+        </div>
+      </section>
+    </div>
+    <section>
+      <h2>練一種能力</h2>
+      <div className="cn-shortcuts">{shortcuts.map(([id, start, text, label, help]) =>
+        <button key={label} disabled={busy} onClick={() => open(id, start)}>
+          <b>{text}</b><strong>{label}</strong><span>{help}</span>
+        </button>)}</div>
+    </section>
+    <p className="cn-meta">私人練習 · 與英文科及評核分開。題組儲存後可換裝置繼續，由首次作答起保留 {preview.retentionDays} 天。自練不會同步。</p>
+  </>
+}
+
+const colours = { 米白: '#fffdf8', 淺黃: '#faeab6', 淺粉: '#f4ded2', 淺藍: '#dbeaec', 淺綠: '#cfe3d9' }
+
+function ChineseProfile({ preview, busy, open, refresh, colour, customise }: {
+  preview: Preview; busy: boolean; open: Open; refresh: () => void
+  colour: keyof typeof colours; customise: (key: keyof typeof colours) => void
+}) {
+  const done = order.filter(id => preview.tasks[id].steps.length === preview.tasks[id].version)
+  const tried = order.filter(id => preview.tasks[id].version)
+  return <div className="cn-pair">
+    <section className="cn-stack">
+      <h2>我的中文作品</h2>
+      {!tried.length && <p>尚未作答。到主頁選一份練習吧。</p>}
+      <div className="cn-shelf">{tried.map(id => <button key={id} onClick={() => open(id)} disabled={busy}>
+        <strong>{preview.tasks[id].title}</strong>
+        <span>{sections[id]} · {preview.tasks[id].version} / {preview.tasks[id].steps.length} 步</span>
+      </button>)}</div>
+      <h2>完成記錄</h2>
+      {!done.length ? <p className="cn-meta">每完成一份題組，這裏便會顯示一枚章。</p>
+        : <div className="cn-actions">{done.map(id => <span className="cn-stamp" key={id}>{sections[id]}</span>)}</div>}
+      <h2>已練習的能力</h2>
+      <p className="cn-meta">只顯示中文題組。寫作步驟只記錄進度，不會自動評分。</p>
+      {preview.skills.map(row => <div className="pilot-row" key={row.subject + row.skill}>
+        <strong>{row.skill}</strong>
+        <span>{row.graded ? `答對 ${row.matched} / ${row.graded} 題` : `已記錄 ${row.attempted} 步`}</span>
+      </div>)}
+      <button disabled={busy} onClick={refresh}>更新進度</button>
+    </section>
+    <section className="cn-stack">
+      <h2>設計個人頁</h2>
+      <div className="cn-profile" style={{ backgroundColor: colours[colour] }}>
+        <BookCart />
+        <strong>中文科 · 已完成 {done.length} / {order.length} 份題組</strong>
+      </div>
+      <p>背景顏色</p>
+      <div className="cn-actions cn-colours">{(Object.keys(colours) as (keyof typeof colours)[]).map(name =>
+        <button key={name} aria-label={name} aria-pressed={colour === name} onClick={() => customise(name)}
+          style={{ backgroundColor: colours[name] }}>{colour === name ? '✓' : ''}</button>)}</div>
+      <p className="cn-meta">背景只在這次使用中文科時生效。</p>
+    </section>
+  </div>
+}
+
+function Workspace({ preview, busy, load, error }: ReturnType<typeof usePractice> & { preview: Preview }) {
   const [tab, setTab] = useState<Tab>('home')
+  const [start, setStart] = useState<number>()
+  const [colour, customise] = useState<keyof typeof colours>('米白')
+  const [drafts, setDrafts] = useState(blankDrafts)
   const [focusResult, setFocusResult] = useState(false)
-  const heading = useRef<HTMLHeadingElement>(null)
+  const content = useRef<HTMLDivElement>(null)
   const result = useRef<HTMLDivElement>(null)
   const activity = tab === 'home' || tab === 'me' ? undefined : tab
-  const task = activity && preview?.tasks[activity]
+  const task = activity && preview.tasks[activity]
+  const Lesson = activity && lessons[activity]
   const step = task?.steps[task.version]
-  useEffect(() => { heading.current?.focus() }, [tab])
+  const change = (patch: Partial<typeof drafts>) => setDrafts(previous => ({ ...previous, ...patch }))
+  const open: Open = (id, mode) => {
+    setStart(mode)
+    setTab(id)
+    setFocusResult(false)
+    if (content.current) content.current.focus()
+  }
   useEffect(() => {
     if (!busy && focusResult && !error) {
       result.current?.focus()
       setFocusResult(false)
     }
   }, [busy, error, focusResult])
-  const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const tabs = Object.keys(sections) as Tab[]
+  return <div lang="zh-Hant" className="cn-body">
+    <nav aria-label="中文科">{tabs.map(id => <button key={id} aria-pressed={id === tab} disabled={busy}
+      onClick={() => open(id)}>{sections[id]}</button>)}</nav>
+    <div tabIndex={-1} ref={content} className="cn-content">
+      {tab === 'home' && <ChineseHome preview={preview} open={open} busy={busy} />}
+      {tab === 'me' && <>
+        <h2>我的中文科進度</h2>
+        <ChineseProfile preview={preview} open={open} busy={busy} refresh={() => void load()}
+          colour={colour} customise={customise} />
+      </>}
+      {activity && task && Lesson && <Lesson key={activity + '-' + start} task={task} start={start} busy={busy}
+        drafts={drafts} change={change}>
+        <section className="cn-work">
+          <p className="cn-meta">同步題組 · 《{task.title}》 · 第 {task.revision} 版</p>
+          {task.version > 1 && <details open={activity === 'writing'}>
+            <summary>回看之前的作答（{task.version - 1}）</summary>
+            {task.history.slice(0, -1).map((_, index) => <Feedback key={index} task={task} index={index} />)}
+          </details>}
+          {!!task.version && <div ref={result} tabIndex={-1} aria-live="polite">
+            <Feedback task={task} index={task.version - 1} />
+          </div>}
+          {step ? <Exercise key={activity + task.version} step={step} version={task.version} total={task.steps.length}
+            draft={drafts.step === task.version ? drafts.saved : ''} edit={saved => change({ saved, step: task.version })}
+            busy={busy} writing={activity === 'writing'} save={answer => {
+              setFocusResult(true)
+              void load({ subject: preview.subject, source: preview.source, task: activity,
+                expectedVersion: task.version, revision: task.revision, answer })
+            }} /> : <div className="cn-actions">
+              <strong>已完成這份練習。</strong><button onClick={() => open('me')}>查看我的進度</button>
+            </div>}
+        </section>
+      </Lesson>}
+    </div>
+  </div>
+}
+
+function StudentPreview({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
+  const state = usePractice(userId)
+  const { preview, busy, error, load } = state
+  const t = (en: string, zh: string) => lang === 'en' ? en : zh
   return <section className="chinese-subject" data-subject="zh-Hant" aria-busy={busy}>
-    <header>
-      <p className="lesson-kicker">{t('Synthetic preview', '合成資料預覽')} · <span lang="zh-Hant">自編樣例，待中文教師審核</span></p>
+    <header className="cn-actions cn-top">
       <h1>{t('Chinese subject', '中文科')}</h1>
-      <p>{t('Private practice. Progress is separate from English, assessments and exams.',
-        '個人練習。進度與英文科、獨立測量及模擬試分開記錄。')}</p>
+      <p className="cn-meta">{t('Preview', '試用版')} · <span lang="zh-Hant">自編樣例，待中文教師審核</span></p>
     </header>
     {!!error && <div role="alert" className="pilot-paper">
       {error === 409 ? t('Another device saved first. Copy any unsaved text before refreshing.',
@@ -162,51 +343,7 @@ function StudentPreview({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
       <button disabled={busy} onClick={() => void load()}>{t('Refresh progress', '更新進度')}</button>
     </div>}
     {busy && <p role="status">{t('Checking progress…', '正在核對進度…')}</p>}
-    {preview && <div lang="zh-Hant" className="cn-body">
-      <nav aria-label="中文科">{tabs.map(id => <button key={id} aria-pressed={id === tab} disabled={busy}
-        onClick={() => setTab(id)}>{sections[id]}</button>)}</nav>
-      <section className="pilot-paper">
-        <h2 ref={heading} tabIndex={-1}>{task ? task.title : tab === 'home' ? '今天想練習甚麼？' : '我的中文科進度'}</h2>
-        {tab === 'home' && <>
-          <p>四份自編練習，每一步儲存後都可以換裝置繼續。每份練習由首次作答起保留 {preview.retentionDays} 天。</p>
-          <div className="cn-menu">{(Object.keys(preview.tasks) as Activity[]).map(id => {
-            const item = preview.tasks[id]
-            return <button key={id} disabled={busy} onClick={() => setTab(id)}>
-              <span>{sections[id]} · {item.title}</span>
-              <small>{item.version === item.steps.length ? '回看' : item.version ? '繼續' : '開始'} · {item.version} / {item.steps.length}</small>
-            </button>
-          })}</div>
-        </>}
-        {tab === 'me' && <>
-          <p>選擇題只顯示這次的練習結果。寫作步驟只記錄進度，不會自動評分。</p>
-          {!preview.skills.length && <p>尚未作答。到主頁選一份練習吧。</p>}
-          {preview.skills.map(row => <div className="pilot-row" key={row.subject + row.skill}>
-            <strong>{row.skill}</strong>
-            <span>{row.graded ? `答對 ${row.matched} / ${row.graded} 題` : `已記錄 ${row.attempted} 步`}</span>
-          </div>)}
-          <button disabled={busy} onClick={() => void load()}>更新進度</button>
-        </>}
-        {activity && task && <>
-          <p>{task.origin} · 第 {task.revision} 版</p>
-          <ChinesePassage key={activity} lines={task.lines} notes={task.notes} />
-          {task.version > 1 && <details open={activity === 'writing'}>
-            <summary>回看之前的作答（{task.version - 1}）</summary>
-            {task.history.slice(0, -1).map((_, index) => <Feedback key={index} task={task} index={index} />)}
-          </details>}
-          {!!task.version && <div ref={result} tabIndex={-1} aria-live="polite">
-            <Feedback task={task} index={task.version - 1} />
-          </div>}
-          {step ? <Exercise key={activity + task.version} step={step} version={task.version} total={task.steps.length}
-            busy={busy} writing={activity === 'writing'} save={answer => {
-              setFocusResult(true)
-              void load({ subject: preview.subject, source: preview.source, task: activity,
-                expectedVersion: task.version, revision: task.revision, answer })
-            }} /> : <div className="cn-actions">
-              <strong>已完成這份練習。</strong><button onClick={() => setTab('me')}>查看我的進度</button>
-            </div>}
-        </>}
-      </section>
-    </div>}
+    {preview && <Workspace {...state} preview={preview} />}
   </section>
 }
 

@@ -15,6 +15,17 @@ export default async function navigation({ signIn, assert, api, button, origin }
     const fits = async label => assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
       label + ' overflows the viewport')
     await fits(role)
+    const rail = page.getByRole('navigation', { name: 'Workspace navigation' })
+    assert(await rail.count() === 1, 'No primary navigation for ' + role)
+    const box = await rail.boundingBox()
+    assert(Math.abs(box.y + box.height - 812) < 1 && box.width === 375, role + ' navigation must sit at the bottom')
+    const lead = page.locator({ student: '.today-plan', teacher: '.teacher-today', guardian: '.family-week' }[role])
+    await lead.waitFor()
+    assert((await lead.boundingBox()).y < (await links.boundingBox()).y, 'Extensions displace the main content for ' + role)
+    await button(rail, { student: 'Go to Home', teacher: 'Go to Today', guardian: 'Go to This week' }[role]).click()
+    await page.waitForFunction(() => document.activeElement?.matches('main, main h1'), undefined, { timeout: 3000 })
+    assert(await page.evaluate(() => document.activeElement.getBoundingClientRect().top < innerHeight &&
+      !document.querySelector('.school-publish[open]')), 'Home focused a different section or opened the publisher')
     if (screenshots) await page.screenshot({ path: 'output/playwright/extensions/' + role + '-nav.png' })
     await button(page, 'Reading layout').press('Enter')
     await page.getByRole('dialog').locator('#font').press('End')
@@ -23,6 +34,14 @@ export default async function navigation({ signIn, assert, api, button, origin }
       'Maximum text size was not applied')
     await fits(role + ' at 150%')
     for (const name of names) {
+      let releaseLibrary
+      if (name === 'PDF workshop') {
+        const gate = new Promise(resolve => { releaseLibrary = resolve })
+        await page.route('**/api/pilot/materials/pdf', async route => {
+          await gate
+          await route.continue()
+        }, { times: 1 })
+      }
       await button(links, name).press('Enter')
       const main = page.locator('.pilot-preview')
       await main.locator('section, .word-desk, .game-library, .rubric-workshop').first().waitFor()
@@ -38,6 +57,13 @@ export default async function navigation({ signIn, assert, api, button, origin }
           return (hi + .05) / (lo + .05)
         })
         assert(ratio >= 4.5, 'Insufficient contrast on the active subject tab')
+      }
+      if (releaseLibrary) {
+        const back = button(page, 'Back to workspace')
+        await back.focus()
+        releaseLibrary()
+        await button(page, 'Open practice PDF').waitFor()
+        assert(await back.evaluate(el => el === document.activeElement), 'Library load stole focus from workspace navigation')
       }
       await fits(role + ' ' + name)
       if (screenshots) await page.screenshot({ path: 'output/playwright/extensions/' + role + '-' + name.split(' ')[0] + '.png' })

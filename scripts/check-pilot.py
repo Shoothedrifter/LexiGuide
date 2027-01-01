@@ -23,7 +23,7 @@ from lexiguide.pilot_db import PilotDB
 PREVIEWS = {
     "p0-journey": ("words", "writing", "exams", "messages", "games", "wall", "pdf", "chinese"),
     "word-assignment": ("words",), "rubric-writing": ("writing",), "mock-practice": ("exams",),
-    "school-inbox": ("messages",), "games-privacy": ("words", "games", "wall"),
+    "family-contact": ("messages", "writing"), "school-inbox": ("messages",), "games-privacy": ("words", "games", "wall"),
     "pdf-redaction": ("pdf",), "subject-isolation": ("chinese",),
     "extension-navigation": ("words", "writing", "exams", "messages", "games", "pdf", "chinese"),
 }
@@ -80,7 +80,10 @@ def exercise(root, restored=False, check=None):
             from lexiguide.extensions import set_extension
             for key in PREVIEWS[check]:
                 set_extension(pilot, "school-one", key)
-        if check in ("teacher-intervention", "games-privacy"):
+        if check in ("family-release", "family-contact"):
+            with pilot.transaction(write=True) as db:
+                db.execute("INSERT INTO guardians VALUES ('guardian-a', 'student-b', ?, NULL)", (pilot.now_ms(),))
+        if check in ("teacher-intervention", "games-privacy", "family-contact"):
             with pilot.transaction(write=True) as db:
                 db.execute("INSERT INTO memberships VALUES ('class-a', 'student-b', ?, NULL)", (pilot.now_ms(),))
         if check:

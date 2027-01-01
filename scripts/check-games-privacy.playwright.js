@@ -41,6 +41,53 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
     ['Notice board', 'Room 4', 'Thursday'],
     ['Make a clue', { text: 'It opens above you in the rain.' }, { text: 'It has pages you can turn.' }],
   ]
+  const categories = ['Word meanings', 'Spelling and word building', 'Sentences', 'Reading for clues']
+  const sizes = [2, 3, 3, 3]
+  let offset = 0
+  for (const [i, title] of categories.entries()) {
+    const group = library.getByRole('region', { name: title, exact: true })
+    assert(await group.getByRole('article').count() === sizes[i], 'Missing games in ' + title)
+    for (const [name] of tasks.slice(offset, offset + sizes[i])) {
+      assert(await button(group, 'Start ' + name).isVisible(), 'Wrong game group for ' + name)
+    }
+    offset += sizes[i]
+  }
+  await student.emulateMedia({ reducedMotion: 'reduce' })
+  const harbour = library.getByRole('region', { name: 'My harbour' })
+  assert(await harbour.getByRole('progressbar').count() === 1, 'Missing harbour progress')
+  await enter(harbour, 'Chapter 2')
+  await harbour.getByRole('heading', { name: 'The paper fish' }).waitFor()
+  await enter(harbour, 'Flag')
+  assert(await harbour.locator('[aria-pressed="true"]').filter({ hasText: 'Flag' }).count() === 1, 'Missing decoration')
+
+  // Temporary choices and sample puzzles must not send private answers.
+  const startData = await send(student, games)
+  await enter(library, 'Start Meaning match')
+  await enter(library, 'Umbrella')
+  await enter(library, 'journey')
+  await enter(library, 'Check answer')
+  await library.getByText('Try another word before you check.', { exact: true }).waitFor()
+  assert((await send(student, games)).runs.length === startData.runs.length, 'Umbrella spent a saved step')
+  await enter(library, 'Leave without saving')
+  await enter(library, 'Start Make a clue')
+  await enter(library, 'Someone is tired')
+  await library.getByLabel('Clue 1').fill('She yawned twice.')
+  assert(await button(library, 'Try my puzzle').isDisabled(), 'Only one clue required')
+  await library.getByLabel('Clue 2').fill('Her eyes closed.')
+  await enter(library, 'Try my puzzle')
+  await enter(library, 'Someone is tired')
+  await enter(library, 'Edit my clue')
+  assert(await library.getByLabel('Clue 1').inputValue() === 'She yawned twice.', 'Story preview wiped a clue')
+  await enter(library, 'Back to Clue Maker')
+  await enter(library, 'Solve the first puzzle')
+  await enter(library, 'Excited')
+  await enter(library, 'Try again')
+  await enter(library, 'Nervous')
+  await library.getByText('The shaking hands are a clue.', { exact: true }).waitFor()
+  await enter(library, 'Back to Clue Maker')
+  await enter(library, 'All games')
+  assert((await send(student, games)).runs.length === startData.runs.length, 'Sample puzzle wrote a run')
+
   const respond = async value => {
     if (Array.isArray(value)) {
       for (const part of value) await enter(library, part)
@@ -49,12 +96,85 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
   }
   for (const [index, [name, first, last]] of tasks.entries()) {
     await enter(library, 'Start ' + name)
+    if (name === 'Meaning match') {
+      await enter(library, 'Lantern')
+      await enter(library, 'Show a hint')
+      await library.getByText('The first letter is s.', { exact: true }).waitFor()
+    }
+    if (name === 'Make a clue') {
+      await enter(library, 'Write a riddle')
+      await respond({ text: 'This is an umbrella.' })
+      assert(await button(library, 'Check answer').isDisabled(), 'Secret word not hidden')
+      await respond(first)
+      await enter(library, 'Try my puzzle')
+      await enter(library, 'umbrella')
+      await enter(library, 'Edit my clue')
+      assert(await library.getByLabel('Your answer', { exact: true }).inputValue() === first.text, 'Puzzle preview erased the draft')
+    }
     await library.getByText('Step 1 of 2', { exact: true }).waitFor()
+    if (name === 'Second look') {
+      await enter(library, 'Brave breath')
+      await library.getByLabel('Missing letters').fill('ity')
+      await enter(library, 'Safe breath')
+    }
+    if (name === 'Spelling desk') {
+      await enter(library, 'Peek')
+      await library.getByText('bridge', { exact: true }).waitFor()
+      await enter(library, 'Catch letters')
+      const catchArea = library.getByRole('group', { name: 'Letter catcher' })
+      await catchArea.press('ArrowLeft')
+      await catchArea.press('Enter')
+      const answer = library.getByLabel('Your answer', { exact: true })
+      assert((await answer.inputValue()).length === 1, 'Keyboard catch failed')
+      await enter(library, 'Undo')
+      assert(await answer.inputValue() === '', 'Undo did not remove a letter')
+      assert(!(await catchArea.getByRole('checkbox').count()), 'Motion enabled despite reduced motion')
+      await student.emulateMedia({ reducedMotion: 'no-preference' })
+      await catchArea.getByRole('checkbox').check()
+      await catchArea.getByText('Caught b', { exact: true }).waitFor()
+      assert(await answer.inputValue() === 'b', 'The falling letter did not land in the selected lane')
+      await catchArea.getByText('Missed it. Try the next one.', { exact: true }).waitFor()
+      assert(await answer.inputValue() === 'b', 'A missed letter changed the answer')
+      await catchArea.getByRole('checkbox').uncheck()
+      await student.emulateMedia({ reducedMotion: 'reduce' })
+      await enter(library, 'Shark Bay')
+    }
+    if (name === 'Word workshop' || name === 'Syllable steps' || name === 'Sentence shuffle') {
+      await enter(library, first[0])
+      await enter(library, 'Undo')
+      assert(!await button(library, first[0]).isDisabled(), 'Missing piece after undo')
+    }
+    if (name === 'Notice board') {
+      await enter(library, 'Ferry route')
+      await enter(library, 'Wait for the fast ferry')
+      await enter(library, 'Try again')
+      await enter(library, 'Walk to Pier 6')
+      await enter(library, 'Next stop')
+      await enter(library, 'Take the slow ferry')
+      await enter(library, 'Next stop')
+      await library.getByText('You made it home.', { exact: true }).waitFor()
+      await enter(library, 'Club notices')
+    }
     if (!index) {
       await enter(library, 'Read again')
       await library.getByLabel('Explain your thinking').fill('This explanation stays private.')
     }
     await respond(first)
+    if (name === 'Sentence shuffle') {
+      await enter(library, 'Piece 1 · The ferry')
+      await enter(library, 'Move right')
+      await button(library, 'Piece 2 · The ferry').waitFor()
+      await enter(library, 'Move left')
+      await button(library, 'Piece 1 · The ferry').waitFor()
+    }
+    if (name === 'Parts of speech') await library.getByText('watch → Verb', { exact: true }).waitFor()
+    if (name === 'Preposition path') await library.getByText('The cat is under the chair.', { exact: true }).waitFor()
+    if (name === 'Evidence hunt') {
+      await library.getByRole('region', { name: 'Evidence board' }).getByText(first, { exact: true }).waitFor()
+      await enter(library, 'Unpin')
+      assert(await button(library, 'Check answer').isDisabled(), 'Unpinned evidence was submitted')
+      await respond(first)
+    }
     await enter(library, 'Check answer')
     await library.getByText('Feedback', { exact: true }).first().waitFor()
     await enter(library, 'Next step')
@@ -65,7 +185,11 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
       await button(library, 'Continue ' + name).waitFor()
       await student.reload()
     }
-    await enter(library, 'Continue ' + name)
+    if (!index) {
+      const recommended = library.getByRole('region', { name: 'Your next challenge' })
+      await recommended.getByRole('heading', { name }).waitFor()
+      await enter(recommended, 'Resume game')
+    } else await enter(library, 'Continue ' + name)
     await library.getByText('Step 2 of 2', { exact: true }).waitFor()
     await respond(last)
     const request = student.waitForRequest(r => r.url().endsWith(games) && r.method() === 'POST')
@@ -79,12 +203,14 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
       assert(original.runs[0].rewards.join(',') === 'try,reread,explain,finish', 'Missing process mark')
       assert(!original.showcase.length, 'Showcase must require an explicit choice')
       await enter(library, 'Practise again')
+      await enter(library, 'Ferry bell')
       await respond(first)
       await enter(library, 'Check answer')
       await enter(library, 'Next step')
       await respond(last)
       await enter(library, 'Check answer')
       await library.getByText('Practice round complete', { exact: true }).waitFor()
+      await library.getByText('3 round lights', { exact: true }).waitFor()
       await enter(library, 'Back to saved work')
       const after = await send(student, games)
       assert(JSON.stringify(after.runs) === JSON.stringify(original.runs), 'Replay replaced saved work or duplicated rewards')
@@ -99,6 +225,7 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
     }
     await enter(library, 'All games')
   }
+  assert(await harbour.getByRole('progressbar').evaluate(el => el.value === 11), 'Harbour is not using completed activities')
   assert((await send(student, games)).runs.filter(row => row.completed).length === 11, 'Incomplete catalogue')
   assert((await send(student, words)).missed[0] === card.cardId, 'Game altered word schedule')
   await enter(library, 'Tide')

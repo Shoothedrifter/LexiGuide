@@ -60,7 +60,7 @@ function Dimensions({ items, t }: { items: Dimension[]; t: Translate }) {
     <legend>{t('Criterion', '評分項目')} {i + 1}</legend>
     <div className="school-fields">
       <label>{t('Name', '名稱')} {i + 1}<input required name={'name' + i} defaultValue={d.name} maxLength={60} /></label>
-      <label>{t('Maximum', '滿分')} {i + 1}<input required type="number" min={1} max={100} name={'max' + i} defaultValue={d.max} /></label>
+      <label>{t('Maximum', '滿分')} {i + 1}<input required type="number" min={1} max={100} name={'max' + i} defaultValue={d.max || ''} /></label>
     </div>
     <label>{t('Description', '描述')} {i + 1}<textarea required maxLength={300} name={'description' + i} defaultValue={d.description} /></label>
   </fieldset>)}</>
@@ -76,45 +76,74 @@ function TaskPicker({ desk, teacher, choose, t, busy, save }: Controls & {
 }) {
   const [index, select] = useState(0)
   const { task, sample } = desk.catalog[index]
+  // Keep unsent teacher changes per genre, only while this authorized picker is mounted.
+  const [drafts, setDrafts] = useState<Record<string, { classId: string; task: Task }>>({})
+  const draft = drafts[task.genre]
+  const editable = draft?.task ?? task
+  function readTask(editor: HTMLFormElement) {
+    const form = new FormData(editor)
+    return { classId: String(form.get('room')), task: {
+      ...task, title: String(form.get('title')), audience: String(form.get('audience')), words: Number(form.get('words')),
+      points: form.getAll('point').map(String), dimensions: readDimensions(form, task.dimensions),
+    } }
+  }
   const publish = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const form = new FormData(event.currentTarget)
-    const data = teacher ? { classId: form.get('room'), task: {
-      ...task, title: form.get('title'), audience: form.get('audience'), words: Number(form.get('words')),
-      points: form.getAll('point'), dimensions: readDimensions(form, task.dimensions),
-    } } : { genre: task.genre }
+    const data = teacher ? readTask(event.currentTarget) : { genre: task.genre }
     const ack = await save(root + (teacher ? '/publish' : '/personal'), data)
     if (ack?.taskId) choose(ack.taskId)
   }
-  return <form className="rubric-picker" onSubmit={publish}>
-    <label>{teacher ? t('Genre', '文類') : t('Personal writing topic', '個人寫作題目')}
-      <select value={index} onChange={e => select(Number(e.target.value))}>
-        {desk.catalog.map(({ task: item }, i) => <option value={i} key={item.genre}>
-          {genreName(item.genre, t)} · {item.title}
-        </option>)}
-      </select>
-    </label>
-    {teacher && sample && <div className="rubric-fields" key={task.genre}>
-      <details><summary>{t('Synthetic sample and feedback', '合成示例與批改')}</summary>
+  const picker = <label>{teacher ? t('Genre', '文類') : t('Personal writing topic', '個人寫作題目')}
+    <select value={index} disabled={busy} onChange={e => {
+      if (teacher && e.target.form) setDrafts({ ...drafts, [task.genre]: readTask(e.target.form) })
+      select(Number(e.target.value))
+    }}>
+      {desk.catalog.map(({ task: item }, i) => <option value={i} key={item.genre}>
+        {genreName(item.genre, t)}{!teacher && ' · ' + item.title}
+      </option>)}
+    </select>
+  </label>
+  if (!teacher) return <form className="rubric-picker" onSubmit={publish}>
+    {picker}
+    <button className="pilot-primary" disabled={busy}>{t('Start personal writing', '開始個人寫作')}</button>
+  </form>
+  return <form className="rubric-layout" onSubmit={publish}>
+    <section className="rubric-fields" aria-label={t('Rubric template', '評分準則範本')}>
+      <h3>{t('Rubric template', '評分準則範本')}</h3>
+      {picker}
+      <p>{t('You can switch genres here. Drafts stay until you leave this page.',
+        '切換文類時，草稿會保留至離開此頁。')}</p>
+      <article className="rubric-original">
+        <strong lang="en">{task.title}</strong>
+        {task.dimensions.map(d => <div key={d.id} lang="en">
+          <strong>{d.name} · 0–{d.max}</strong>
+          <p>{d.description}</p>
+        </div>)}
+      </article>
+      {sample && <details key={task.genre}><summary>{t('Synthetic sample and feedback', '合成示例與批改')}</summary>
         <p>{t('For the original prompt. Teaching review pending.', '示例依據原題，尚待教學審核。')}</p>
         <h4>{t('First draft', '初稿')}</h4><p lang="en">{sample.first}</p>
         <h4>{t('Revised draft', '修訂稿')}</h4><p lang="en">{sample.subject}</p><p lang="en">{sample.final}</p>
         <Returned note={sample.feedback} task={task} t={t} />
-      </details>
-      <label>{t('Class', '班別')}<select required name="room">{desk.classes.map(c =>
-        <option value={c.id} key={c.id}>{c.id} · {c.count} {t('eligible', '人可參與')}</option>)}</select></label>
-      <label>{t('Task title', '寫作題目')}<input required name="title" maxLength={120} defaultValue={task.title} /></label>
-      <div className="school-fields">
-        <label>{t('Reader', '讀者')}<input required name="audience" maxLength={160} defaultValue={task.audience} /></label>
-        <label>{t('Suggested words', '建議詞數')}<input required name="words" type="number" min={10} max={1000} defaultValue={task.words} /></label>
+      </details>}
+      <div className="rubric-fields" key={task.genre}>
+        <h3>{t('Writing task', '寫作任務')}</h3>
+        <label>{t('Task title', '寫作題目')}<input required name="title" maxLength={120} defaultValue={editable.title} /></label>
+        <div className="school-fields">
+          <label>{t('Reader', '讀者')}<input required name="audience" maxLength={160} defaultValue={editable.audience} /></label>
+          <label>{t('Suggested words', '建議詞數')}<input required name="words" type="number" min={10} max={1000} defaultValue={editable.words || ''} /></label>
+        </div>
+        {editable.points.map((point, i) => <label key={i}>{t('Required point', '必寫重點')} {i + 1}
+          <input required name="point" maxLength={240} defaultValue={point} /></label>)}
       </div>
-      {task.points.map((point, i) => <label key={i}>{t('Required point', '必寫重點')} {i + 1}
-        <input required name="point" maxLength={240} defaultValue={point} /></label>)}
-      <Dimensions items={task.dimensions} t={t} />
-    </div>}
-    <button className="pilot-primary" disabled={busy || (teacher && !desk.classes.length)}>
-      {teacher ? t('Publish to class', '發佈至班別') : t('Start personal writing', '開始個人寫作')}
-    </button>
+    </section>
+    <section className="rubric-fields" key={task.genre}>
+      <h3>{t('Edit your copy', '編輯副本')}</h3>
+      <Dimensions items={editable.dimensions} t={t} />
+      <label>{t('Class', '班別')}<select required name="room" defaultValue={draft?.classId}>{desk.classes.map(c =>
+        <option value={c.id} key={c.id}>{c.id} · {c.count} {t('eligible', '人可參與')}</option>)}</select></label>
+      <button className="pilot-primary" disabled={busy || !desk.classes.length}>{t('Publish to class', '發佈至班別')}</button>
+    </section>
   </form>
 }
 
@@ -331,8 +360,8 @@ export function RubricEditor({ lang, role, userId }: Props) {
   }
 
   const controls = { t, busy, save }
-  return <section className="pilot-paper school-classroom rubric-workshop">
-    <h2>{t('Writing workshop', '寫作工作坊')}</h2>
+  return <section className={teacher ? 'school-classroom rubric-workshop teacher-rubrics' : 'pilot-paper school-classroom rubric-workshop'}>
+    <h1>{t('Writing workshop', '寫作工作坊')}</h1>
     <p>{t('English · Synthetic preview · Teaching review pending', '英文科 · 合成預覽 · 尚待教學審核')}</p>
     {error || (data && !desk) ? <div role="alert">
       <p>{t('Writing is unavailable. Check your connection and access.', '暫時無法開啟寫作，請檢查連線及權限。')}</p>

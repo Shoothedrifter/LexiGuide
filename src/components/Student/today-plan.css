@@ -1,29 +1,27 @@
-.today-plan {
-  grid-template-columns: minmax(0, 1fr);
-  overflow-wrap: anywhere;
-  line-height: 1.5;
+.today-plan .today-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.today-plan .home-options .today-actions { gap: 0 6px; }
+.today-plan li > :is(.today-actions, .today-split) { grid-column: 2 / -1; }
+.today-plan .home-plan > :is(p, details) { margin: 10px 22px; }
+.today-plan .today-split {
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #fbe9b4;
+  color: #1f2a28;
+  margin-top: 8px;
 }
-.today-plan :is(header, .today-step, .today-actions) {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .65rem 1rem;
+.today-plan .home-plan .today-actions button { font-size: .9rem; padding: 6px 12px; min-height: 44px; }
+.today-plan summary {
+  color: var(--forest, #1f5c4f);
+  min-height: 44px;
+  cursor: pointer;
+  font-weight: bold;
+  padding: 8px 0;
 }
-.today-plan :is(header, .today-step) { justify-content: space-between; }
-.today-plan :is(h2, h3, ol, p) { margin: 0; }
-.today-plan :is(h2, h3, summary) { color: var(--forest); }
-.today-plan h2 { line-height: 1.25; }
-.today-plan :is(.today-time, .today-note, header p) { color: #465d55; }
-.today-plan ol { list-style: decimal; padding: 0 0 0 1.5rem; }
-.today-plan li { padding: .9rem 0 .9rem .25rem; border-top: 1px solid var(--line); }
-.today-plan li::marker { font-weight: bold; color: var(--forest); }
-.today-plan .today-step > div { flex: 1 1 19rem; min-width: 0; }
-.today-plan .today-actions { margin-top: .7rem; gap: .5rem; }
-.today-plan .today-split { padding: .6rem .8rem; margin-top: .55rem; background: #f9edcf; border-radius: .55rem; }
-.today-plan summary { min-height: 44px; cursor: pointer; font-weight: bold; padding: .55rem 0; }
+.today-plan details .today-actions { margin-top: 12px; }
 .today-plan :is(button, summary):focus-visible { outline: 3px solid #ab5110; outline-offset: 3px; }
-.pilot-site .today-plan button { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-@media (max-width: 32rem) {
-  .pilot-site .today-plan button { padding-inline: .7rem; }
-  .today-plan .today-step > button { width: 100%; }
+@container learner-home (max-width: 650px) {
+  .today-plan .home-plan > :is(p, details) { margin-inline: 16px; }
+}
+@container learner-home (max-width: 17rem) {
+  .today-plan li > :is(.today-actions, .today-split) { grid-column: 1; }
 }

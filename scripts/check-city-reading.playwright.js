@@ -93,6 +93,29 @@ async initial => {
   try {
     await page.goto(origin)
     await activate(button(page, 'Start reading'))
+    const question = page.locator('#reading-question')
+    await question.waitFor()
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const story = await page.locator('.passage').boundingBox()
+    const card = await page.locator('.question-card').boundingBox()
+    if (Math.abs(story.width - 607) > 1 || Math.abs(card.width - 449) > 1 ||
+        Math.abs(story.y - card.y) > 1 || Math.abs(card.x - story.x - story.width - 24) > 1) {
+      throw Error('Reading columns should align at 607 + 24 + 449: ' + JSON.stringify({ story, card }))
+    }
+    await page.setViewportSize(viewport)
+    const mobile = await question.boundingBox()
+    if (mobile.y < 0 || mobile.y + mobile.height > 746 || mobile.y > (await page.locator('.passage').boundingBox()).y) {
+      throw Error('Mobile question must be above the fold and precede the story')
+    }
+    const jump = await page.getByRole('link', { name: /Go to the sentences/ }).boundingBox()
+    const navigation = await page.getByRole('navigation', { name: 'Student navigation' }).boundingBox()
+    if (jump.y + jump.height > navigation.y) throw Error('Go to the sentences is hidden behind mobile navigation')
+    const beforeJump = await readPosition()
+    await activate(page.getByRole('link', { name: /Go to the sentences/ }))
+    if (!await page.locator('.passage input:focus').count()) throw Error('Story jump lost focus')
+    await activate(page.getByRole('link', { name: 'Back to question', exact: true }), page, true)
+    if (!await question.evaluate(el => document.activeElement === el) ||
+        JSON.stringify(await readPosition()) !== JSON.stringify(beforeJump)) throw Error('Round trip changed the question')
     await activate(button(page, 'Settings'))
     await tabTo(page, page.getByRole('slider', { name: 'Text size in pixels' }))
     await page.keyboard.press('End')

@@ -48,3 +48,23 @@
 .rubric-workshop :is(p, h3, h4, h5, strong, span, li) { min-width: 0; overflow-wrap: anywhere; }
 .rubric-workshop .rubric-inputs textarea { line-height: 1.7; }
 .rubric-workshop [role=status]:empty { display: none; }
+
+.pilot-site .rubric-workshop > h1 { color:var(--ink); font-size:1.667rem; line-height:1.2; }
+.teacher-rubrics { container:rubrics / inline-size; }
+.teacher-rubrics .school-publish { background:var(--card-paper); }
+.teacher-rubrics .rubric-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);
+  align-items:start;
+  gap:36px;
+}
+.rubric-layout h3 { padding-bottom:10px; border-bottom:3px solid #dfeae3; color:var(--ink); font-size:1.167rem; }
+.rubric-layout .rubric-original { padding:16px; border-radius:14px; background:#dfebe3; }
+.rubric-original div { margin-top:14px; padding-top:12px; border-top:1px solid #b5ccbf; }
+.rubric-layout fieldset .school-fields { grid-template-columns:minmax(0,1.35fr) minmax(0,1fr); margin-bottom:12px; }
+.rubric-layout .rubric-fields { grid-template-columns:minmax(0,1fr); }
+.teacher-rubrics .rubric-work { background:var(--card-paper); border:1px solid var(--line); border-radius:16px; padding:clamp(16px,2vw,22px); }
+@container rubrics (max-width:790px) {
+  .teacher-rubrics .rubric-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .rubric-layout fieldset .school-fields { grid-template-columns:minmax(0,1fr); }
+}

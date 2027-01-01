@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { apiRequest, ReadingError, type Lang, type Sentence } from '../EvidenceReading/reading-api'
-import { activityNames, reviews, WordRound, type Activity, type Card, type Entry, type Round } from './WordRound'
-import './word-reviews.css'
+import { activityNames, reviews, PracticeModes, WordRound, type Activity, type Card, type Entry, type Round } from './WordRound'
+import { WordGame, WordGameMaker, playable } from './WordGames'
+import { WordAudio } from '../Words/WordAudio'
 
 type Props = { lang: Lang; role: 'student' | 'teacher' | 'guardian'; userId: string }
 type Edition = { title: string; activity: Activity; packId: string; packVersion: number }
 type TeacherPack = Edition & { classId: string; entries: Entry[]; results: { learnerId: string; completed: number; recalled: number }[] }
 type PrivateCard = Card & { due: string; starred: boolean; step: number }
-type Library = { userId: string; cards: PrivateCard[]; due: string[]; missed: string[]; assignments: (Edition & { cards: Card[] })[] }
+type Library = { userId: string; today: string; cards: PrivateCard[]; due: string[]; missed: string[]; assignments: (Edition & { cards: Card[] })[] }
 type Roster = { userId: string; classes: string[]; packs: TeacherPack[] }
 type Panel = { lang: Lang; refresh: () => void; lost: () => void }
 const packs = '/api/pilot/word-packs'
@@ -38,7 +39,11 @@ export function ReadingWord({ lang, source, sentenceId, term, onLookup, disabled
     <button type="button" ref={trigger} disabled={busy || disabled} aria-haspopup="dialog" onClick={() => void lookup()}>
       {term} · {t('word meaning', '詞義')}</button>
     {failed && <p role="alert">{t('Could not save the word. Try again.', '未能儲存單詞，請重試。')}</p>}
-    <dialog ref={dialog} aria-label={t('Meaning of ', '詞義 · ') + term} onClose={() => { setCard(undefined); trigger.current?.focus() }}>
+    <dialog ref={dialog} aria-label={t('Meaning of ', '詞義 · ') + term} onClose={() => {
+      setCard(undefined)
+      // The close event can arrive after the next keyboard action.
+      if (document.activeElement === document.body) trigger.current?.focus()
+    }}>
       {card && <><h3 lang="en">{card.word}</h3><p lang="en">{card.meaning}</p>
         {chinese && <p lang="zh-Hant">{card.chinese}</p>}<blockquote lang="en">{card.sentence}</blockquote>
         <p>{t('Saved to your private word list.', '已儲存至你的私人詞表。')}</p></>}
@@ -159,7 +164,15 @@ function Teacher({ lang, roster, refresh, lost }: Panel & { roster: Roster }) {
       else fail(error instanceof ReadingError && error.status === 400 ? 'invalid' : 'connection')
     } finally { setBusy(false) }
   }
-  return <>
+  return <WordGameMaker busy={busy} title={title} draft={{ entries, errors }} packs={roster.packs} check={parseList}
+    prepare={game => {
+      prepare()
+      setTitle(game.title)
+      setClassId(currentClass)
+      setActivity(game.activity)
+      setRaw(draftText(game.entries))
+    }}>
+    <div className="word-publisher">
     <section className="pilot-paper">
       <h2>{editing ? t('Revise edition', '修訂版本') + ' · v' + editing.packVersion : t('Prepare a pack', '準備詞包')}</h2>
       <p>{t('Only eligible class members receive this edition. Earlier editions keep their own answers.',
@@ -198,6 +211,7 @@ function Teacher({ lang, roster, refresh, lost }: Panel & { roster: Roster }) {
         : t('Unable to confirm publication. Retry with the same list.', '未能確認派發，請用同一份詞表重試。')}</p>}
       {notice && <p role="status">{t('Assigned', '已派發')} · {notice}</p>}
     </section>
+    <section className="word-results">
     <h2>{t('Class results', '課堂結果')}</h2>
     <p>{t('Counts reflect self-checks and practice attempts. Private reviews stay with the learner.',
       '數字包括自評與練習作答，個人溫習紀錄只供學生查看。')}</p>
@@ -215,18 +229,23 @@ function Teacher({ lang, roster, refresh, lost }: Panel & { roster: Roster }) {
           <button disabled={busy} onClick={() => prepare(pack, true)}>{t('Revise pack', '修訂詞包')}</button>}
       </div>
     </article>)}
-  </>
+    </section>
+    </div>
+  </WordGameMaker>
 }
 
 function Learner({ lang, library, refresh, lost }: Panel & { library: Library }) {
   const t = copyFor(lang)
   const [round, start] = useState<Round>()
+  const [game, play] = useState<Edition>()
   const [source, read] = useState<Card>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [remove, setRemove] = useState<string>()
   const names = activityNames(lang)
   const { cards, assignments } = library
+  // The API caps the next round at five, even when more words are due today.
+  const dueCount = cards.filter(card => card.due <= library.today).length
   const select = (ids: string[]) => cards.filter(c => ids.includes(c.cardId)).slice(0, 5)
   function back() { start(undefined); read(undefined); refresh() }
   async function update(card: PrivateCard, action: 'delete' | 'star') {
@@ -239,12 +258,14 @@ function Learner({ lang, library, refresh, lost }: Panel & { library: Library })
       refresh()
     } catch (e) { if (unavailable(e)) lost(); else setError(true) } finally { setBusy(false) }
   }
+  const active = game && assignments.find(a => a.packId === game.packId && a.packVersion === game.packVersion)
+  if (active) return <WordGame game={{ ...active, entries: active.cards }} back={() => play(undefined)} />
   const visible = new Set([...cards, ...assignments.flatMap(a => a.cards)].map(c => c.cardId))
   if (round?.cards.every(c => visible.has(c.cardId))) return <WordRound lang={lang} round={round} back={back} lost={lost} />
   if (source && visible.has(source.cardId)) return <Source card={source} lang={lang} back={back} />
   return <>
-    <section className="pilot-paper">
-      <h2>{t('Private review', '個人溫習')}</h2>
+    <section className="pilot-paper word-overview">
+      <h2>{t('Private review', '個人溫習')} · {dueCount} {t('due', '個待溫習')}</h2>
       <p>{t('Up to five words per round. Your next review follows the Hong Kong calendar.',
         '每輪最多五個詞語，按香港日期安排下次溫習。')}</p>
       <div className="word-actions">
@@ -253,20 +274,27 @@ function Learner({ lang, library, refresh, lost }: Panel & { library: Library })
         <button disabled={!library.missed.length} onClick={() => start({
           cards: select(library.missed), pool: cards, mode: 'match', classroom: false })}>{t('Practise missed words', '錯詞短練')}</button>
       </div>
+      {!!library.due.length && <PracticeModes lang={lang} start={mode => start({
+        cards: select(library.due), pool: cards, mode, classroom: false })} />}
       {!library.due.length && <p>{t('No words due today.', '今天沒有到期詞語。')}</p>}
     </section>
     <h2>{t('Class packs', '課堂詞包')}</h2>
     {!assignments.length && <p>{t('No class packs yet.', '尚未收到課堂詞包。')}</p>}
     {assignments.map(pack => {
       const remaining = pack.cards.filter(c => !c.result)
-      return <article className="pilot-paper" key={pack.packId + pack.packVersion}>
+      return <article className="pilot-paper word-edition" key={pack.packId + pack.packVersion}>
         <h3>{pack.title} · v{pack.packVersion}</h3>
         <p>{names[pack.activity]} · {pack.cards.length - remaining.length} / {pack.cards.length} {t('completed', '已完成')}</p>
-        <p>{t('Choose any mode. Spelling is optional.', '可任選模式，拼寫並非必需。')}</p>
+        <progress value={pack.cards.length - remaining.length} max={pack.cards.length} aria-label={t('Class progress', '課堂進度')} />
+        <p>{t('Choose any mode. Your teacher receives each result. Spelling is optional.', '可任選模式，每題結果會交給老師。拼寫並非必需。')}</p>
+        {!!remaining.length && <PracticeModes lang={lang} classroom start={mode => start({
+          classroom: true, mode, cards: remaining.slice(0, 5), pool: pack.cards })} />}
         {remaining.length ? <button className="pilot-primary" onClick={() => start({ classroom: true,
           mode: pack.activity === 'spelling' ? 'spell' : pack.activity === 'meaning' ? 'match' : 'flip',
           cards: remaining.slice(0, 5), pool: pack.cards })}>{t('Start class pack', '開始課堂詞包')}</button>
           : <strong>{t('Class pack complete', '課堂詞包已完成')}</strong>}
+        {playable({ ...pack, entries: pack.cards }) && <button onClick={() => play(pack)}>
+          {t('Play for practice', '自主試玩')}</button>}
         <details><summary>{t('Study this edition', '學習此版本')}</summary>
           {pack.cards.map(c => <div className="word-line" key={c.cardId}>
             <div lang="en"><strong>{c.word}</strong> · {c.meaning}<p>{c.sentence}</p></div>
@@ -279,7 +307,7 @@ function Learner({ lang, library, refresh, lost }: Panel & { library: Library })
     <p>{t('Look up a word while reading a practice story to save its original sentence here.',
       '在個人閱讀練習中查詞，即可把原句儲存至這裏。')}</p>
     {error && <p role="alert">{t('Could not update your word. Try again.', '未能更新詞語，請重試。')}</p>}
-    {cards.map(c => <article className="pilot-paper" key={c.cardId}>
+    <div className="study-grid">{cards.map(c => <article className="pilot-paper" key={c.cardId}>
       <h3 lang="en">{c.word}</h3>
       <p lang="en">{c.meaning}</p>
       {c.chinese && lang === 'zh' && <p lang="zh-Hant">{c.chinese}</p>}
@@ -287,6 +315,7 @@ function Learner({ lang, library, refresh, lost }: Panel & { library: Library })
       <p>{c.title} · v{c.packVersion}</p>
       <p>{t('Next review', '下次溫習')} · {c.due}</p>
       <div className="word-actions">
+        <WordAudio uiLang={lang} text={c.word} label={t('Hear ', '聆聽 ') + c.word} />
         <button aria-pressed={c.starred} disabled={busy} onClick={() => void update(c, 'star')}>
           {(c.starred ? t('Unstar ', '取消星號 ') : t('Star ', '加上星號 ')) + c.word}</button>
         <button onClick={() => read(c)}>{t('Read source for ', '查看原句 ') + c.word}</button>
@@ -298,7 +327,7 @@ function Learner({ lang, library, refresh, lost }: Panel & { library: Library })
         <p>{t('Remove from your private list? Class work will stay available.', '從私人詞表刪除？課堂作業會保留。')}</p>
         <button disabled={busy} onClick={() => void update(c, 'delete')}>{t('Confirm removal', '確認刪除')}</button>
         <button onClick={() => setRemove(undefined)}>{t('Cancel', '取消')}</button></div>}
-    </article>)}
+    </article>)}</div>
   </>
 }
 

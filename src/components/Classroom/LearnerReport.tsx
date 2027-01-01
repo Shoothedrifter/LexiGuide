@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { apiRequest, levelName, type Lang, type Level, type Report } from '../EvidenceReading/reading-api'
 import { ReadingScores, skillNames, type Period, type Skill, type Skills, type Translate } from './ClassTrends'
 
@@ -68,47 +68,54 @@ function Question({ attempt, questions, lang, t }: Pick<Controls, 'lang' | 't'> 
   </div>
 }
 
-export function Observation({ item, pupil, lang, t, period, save, onReport, busy }: Controls & {
-  item: FollowUp; pupil: Pupil
+export function Observation({ item, pupil, lang, t, period, save, onReport, busy, initialInspect }: Controls & {
+  item: FollowUp; pupil: Pupil; initialInspect?: boolean
 }) {
-  const [inspect, show] = useState(false)
+  const [inspect, show] = useState(!!initialInspect)
   const { skillId, learnerId, support, evidenceRef } = item
   const before = pupil.previousSkills[skillId]
   const current = pupil.skills[skillId]
   const [selected, select] = useState('')
+  const supportMenu = useRef<HTMLSelectElement>(null)
   return <article className="teacher-observation">
     <h4>{learnerId} · {skillNames[skillId][lang]}</h4>
-    {item.reasonCode === 'fewer-first-matches' && before && <p>
-      {t('First choices correct without help', '未用提示並首次選對')} · {before.num} / {before.den} → {current.num} / {current.den}
-    </p>}
-    {item.reasonCode === 'repeated-help' && <p>{t('Readings with hints among the last three',
-      '最近最多三篇中使用了提示的篇數')} · {item.helpedReadings}</p>}
-    <p>{t('Hints', '主動提示')} {item.hints} · {t('Retries', '重新選句')} {item.retries} · {t('Clarifications', '提問')} {item.clarifications}</p>
-    {!evidenceRef ? <p>{t('Original reading expired. Only the counts remain.', '原始作答已到期，只保留統計。')}</p> : <>
-      <p>{item.reasonCode === 'repeated-help'
-        ? t('Ask which clue helped. Try a similar question together.', '問哪個線索有幫助，再一起試一道相近的題目。')
-        : t('Compare the chosen line with the question. Ask which words support the choice.',
-          '把所選句子和問題比較，請學生指出支持選擇的詞語。')}</p>
-      <div className="teacher-actions">
-        <button aria-expanded={inspect} onClick={() => show(!inspect)}>{inspect
+    {evidenceRef && <div className="teacher-actions">
+        <button autoFocus={initialInspect} aria-expanded={inspect} onClick={() => show(!inspect)}>{inspect
           ? t('Hide question', '收起題目') : t('Inspect question', '查看題目')}</button>
         <button onClick={() => onReport(evidenceRef)}>{t('Full reading report', '完整閱讀報告')}</button>
-      </div>
-      {inspect && <Question key={evidenceRef} attempt={evidenceRef} questions={item.questions} t={t} lang={lang} />}
-      <div className="teacher-actions">
-        <label>{t('Set support', '設定支援')}
-          <select value={selected} onChange={event => select(event.target.value)} disabled={busy}>
-            <option value="">{support.lockedLevel ? levelName[support.lockedLevel][lang] : t('Learner choice', '學生自選')}</option>
-            {([1, 2, 3, 4] as const).filter(n => n !== support.lockedLevel).map(n =>
-              <option key={n} value={n}>{n} · {levelName[n][lang]}</option>)}
-          </select>
-        </label>
-        <button className="pilot-primary" disabled={busy || !selected} onClick={() => void save({
-          kind: 'support', window: period, skillId, learnerId, level: Number(selected), expectedVersion: support.version,
-        })}>{t('Confirm support', '確認支援')}</button>
-      </div>
-      <small>{t('Applies to this skill across readings. Assignment limits and independent checks still apply.',
-        '適用於各篇閱讀的同一技能。作業上限與獨立練習規則仍然生效。')}</small>
+      </div>}
+    {(inspect || !evidenceRef) && <>
+      {item.reasonCode === 'fewer-first-matches' && before && <p>
+        {t('First choices correct without help', '未用提示並首次選對')} · {before.num} / {before.den} → {current.num} / {current.den}
+      </p>}
+      {item.reasonCode === 'repeated-help' && <p>{t('Readings with hints among the last three',
+        '最近最多三篇中使用了提示的篇數')} · {item.helpedReadings}</p>}
+      <p>{t('Hints', '主動提示')} {item.hints} · {t('Retries', '重新選句')} {item.retries} · {t('Clarifications', '提問')} {item.clarifications}</p>
+      {!evidenceRef ? <p>{t('Original reading expired. Only the counts remain.', '原始作答已到期，只保留統計。')}</p> : <>
+        <p className="teacher-suggestion">{item.reasonCode === 'repeated-help'
+          ? t('Ask which clue helped. Try a similar question together.', '問哪個線索有幫助，再一起試一道相近的題目。')
+          : t('Compare the chosen line with the question. Ask which words support the choice.',
+            '把所選句子和問題比較，請學生指出支持選擇的詞語。')}</p>
+        <Question key={evidenceRef} attempt={evidenceRef} questions={item.questions} t={t} lang={lang} />
+        <div className="teacher-actions">
+          <label>{t('Set support', '設定支援')}
+            <select ref={supportMenu} value={selected} onChange={event => select(event.target.value)} disabled={busy}>
+              <option value="">{support.lockedLevel ? levelName[support.lockedLevel][lang] : t('Learner choice', '學生自選')}</option>
+              {([1, 2, 3, 4] as const).filter(n => n !== support.lockedLevel).map(n =>
+                <option key={n} value={n}>{n} · {levelName[n][lang]}</option>)}
+            </select>
+          </label>
+          {selected && <button disabled={busy} onClick={() => {
+            select('')
+            supportMenu.current?.focus()
+          }}>{t('Cancel change', '取消更改')}</button>}
+          <button className="pilot-primary" disabled={busy || !selected} onClick={() => void save({
+            kind: 'support', window: period, skillId, learnerId, level: Number(selected), expectedVersion: support.version,
+          })}>{t('Confirm support', '確認支援')}</button>
+        </div>
+        <small>{t('Applies to this skill across readings. Assignment limits and independent checks still apply.',
+          '適用於各篇閱讀的同一技能。作業上限與獨立練習規則仍然生效。')}</small>
+      </>}
     </>}
   </article>
 }

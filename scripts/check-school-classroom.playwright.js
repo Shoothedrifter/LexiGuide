@@ -23,6 +23,16 @@ export default async function schoolClassroom({ signIn, api, button, assert }) {
   await teacher.getByLabel('Success criteria').fill('Explain why the line matters.')
   await teacher.getByLabel('Reference text (optional)').fill('School note for this class only.')
   await compact(teacher)
+  const review = teacher.getByRole('region', { name: 'Check before publishing' })
+  assert(await review.isVisible(), 'Missing assignment review')
+  await teacher.setViewportSize({ width: 1440, height: 900 })
+  const [taskCard, reviewCard] = await Promise.all(['Reading task', 'Recipients and help'].map(name =>
+    teacher.getByRole('heading', { name, exact: true }).evaluate(el => el.parentElement.getBoundingClientRect().width)))
+  assert(Math.abs(taskCard - 642) < 2 && Math.abs(reviewCard - 402) < 2, 'Wrong assignment column widths')
+  await compact(teacher)
+  const summary = await review.innerText()
+  assert([title, 'reading-01.v1', 'class-a', 'Blue', '2030-03-02', '2 ·'].every(value => summary.includes(value)), 'Stale publication preview')
+  assert(!(await api(teacher, root)).body.assignments.length, 'Review published the work')
   await button(teacher, 'Publish assignment').press('Enter')
   await teacher.getByRole('heading', { name: title }).waitFor()
   const student = await signIn('student-a')
@@ -46,6 +56,10 @@ export default async function schoolClassroom({ signIn, api, button, assert }) {
   }
   await button(student, 'Back to workspace').click()
   await student.getByLabel('Reflection (optional)').fill('The first clue was clear.')
+  await button(student, 'Review reading').click()
+  await button(student, 'Back to workspace').click()
+  assert(await student.getByLabel('Reflection (optional)').inputValue() === 'The first clue was clear.',
+    'Reviewing the reading discarded the unsubmitted reflection')
   await button(student, 'Submit classwork').click()
   await card.getByText('Submitted', { exact: true }).waitFor()
   const guardian = await signIn('guardian-a')

@@ -3,6 +3,13 @@ export interface WritingSubmission {
   subject?: string
 }
 
+export const minimumStoryWords = 8
+
+export function writingReadyForReview(message: WritingSubmission, email: boolean) {
+  return email ? Boolean(message.text.trim() && message.subject?.trim())
+    : message.text.trim().split(/\s+/).filter(Boolean).length >= minimumStoryWords
+}
+
 export const shortEmail = {
   writingTask: 'seed-swap-email.v1',
   title: 'A seed swap invitation',

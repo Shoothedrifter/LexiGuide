@@ -162,18 +162,18 @@ function SchoolTests({ t, teacher, data, busy, run, open, reload, replace }: Sch
   </article>
   const hidden = data.managed.filter(item => !data.exams.some(e => e.id === item.id))
   return <>
-    <section className="pilot-paper">
+    <section className="exam-schedule">
       <header className="exam-actions">
         <h2>{t('School tests', '校內測驗')}</h2>
         <button disabled={busy} onClick={reload}>{t('Refresh schedule', '更新日程')}</button>
       </header>
-      <p>{data.today} · {t('Hong Kong', '香港')}</p>
+      <p className="exam-meta">{data.today} · {t('Hong Kong', '香港')}</p>
       {!teacher && <p>{t(`Daily budget · ${data.budget} min. Available for review today · ${data.availableToday} min.`,
         `每日預算 ${data.budget} 分鐘，今天可安排 ${data.availableToday} 分鐘溫習。`)}</p>}
       {form ? <ScheduleForm key={form === 'new' ? 'new' : form.id} t={t} teacher={teacher} data={data} busy={busy}
         exam={form === 'new' ? undefined : form} save={save} cancel={() => setForm(undefined)} /> : <>
         <div className="exam-actions">
-          <button className="pilot-primary" disabled={busy || (teacher && !data.classes.length)} onClick={() => setForm('new')}>
+          <button disabled={busy || (teacher && !data.classes.length)} onClick={() => setForm('new')}>
             {teacher ? t('Add a class test', '新增班級測驗') : t('Add my own test', '新增個人測驗')}
           </button>
         </div>
@@ -186,13 +186,23 @@ function SchoolTests({ t, teacher, data, busy, run, open, reload, replace }: Sch
         </article>)}
       </>}
     </section>
-    {!teacher && <section className="pilot-paper">
-      <h2>{t('Short practice', '短練習')}</h2>
-      <p>{t('Choose a three-minute activity. You can use a hint or a local English voice.', '選一項三分鐘短練習，可使用提示或本機英語朗讀。')}</p>
-      <div className="exam-actions">{drills.map(key => <button key={key} disabled={busy} onClick={() => open(key)}>
-        {t('Start ' + names[key].toLowerCase(), '開始' + names[key])}
-      </button>)}</div>
-    </section>}
+    {!teacher && <div className="exam-split">
+      <section>
+        <h2>{t('Short practice', '短練習')}</h2>
+        {drills.map(key => <div className="exam-line exam-actions" key={key}>
+          <div><strong>{names[key]}</strong><p className="exam-meta">{t('About 3 minutes', '約 3 分鐘')}</p></div>
+          <button disabled={busy} onClick={() => open(key)}
+            aria-label={t('Start ' + names[key].toLowerCase(), '開始' + names[key])}>{t('Start', '開始')}</button>
+        </div>)}
+        <p className="exam-meta">{t('Hints and local English audio are available in short practice.', '短練習提供提示及本機英語朗讀。')}</p>
+      </section>
+      <aside>
+        <h2>{t('The night before', '測驗前一晚')}</h2>
+        <p className="exam-line">{t('Pick a few words you found hard. Use each in a sentence.', '選幾個不熟悉的單詞，試着用每個詞造句。')}</p>
+        <p className="exam-line">{t('Try one short answer aloud. Listen for a reason or an example.', '試着說一個簡短的答案，聽聽自己有沒有解釋原因或舉例。')}</p>
+        <p className="exam-line">{t('Check the time, room and any approved arrangements with your school.', '向學校核對時間、試場及已獲批准的安排。')}</p>
+      </aside>
+    </div>}
   </>
 }
 
@@ -209,7 +219,7 @@ function Bridge({ t, tab, data, open, busy, navigate }: BridgeProps) {
     {t('Practise ' + names[paper].toLowerCase(), '練習' + names[paper])}
   </button>
   const papers: [Paper, string, string][] = [
-    ['reading', t('Read a passage and use details to support an inference.', '閱讀短文，用文中細節支持推斷。'),
+    ['reading', t('Choose answers using details from the passage.', '根據短文細節選出答案。'),
       t('Find the action in the question. Look for a matching change in the passage.', '找出問題中的動作，再讀文中相應的變化。')],
     ['writing', t('Write for a particular reader and purpose.', '按特定讀者和目的寫作。'),
       t('Circle the reader and underline each thing your message needs to cover.', '圈出讀者，把訊息需要涵蓋的要點逐一畫線。')],
@@ -218,11 +228,15 @@ function Bridge({ t, tab, data, open, busy, navigate }: BridgeProps) {
     ['speaking', t('Give a short response with a reason.', '簡短回應，並提出理由。'),
       t('Make one point. Pause and give a concrete example.', '說出一個重點，停一停，再舉一個具體例子。')],
   ]
-  return <section className="pilot-paper">
+  return <section className={'exam-bridge exam-' + tab}>
     <h2>{labels(t)[tab]}</h2>
     {tab === 'road' && <>
       <p>{t('Try reading, then writing. Bring both skills together in a mini mock when you feel ready.',
         '先試閱讀，再試寫作。準備好後，可在迷你模擬試結合兩項技巧。')}</p>
+      <ol className="exam-route">{papers.slice(0, 2).map(([paper, skill], i) =>
+        <li key={paper}><strong>{names[paper]}</strong><p>{skill}</p>
+          <span className="exam-meta">{(i ? written : read) ? t('Practice submitted', '已提交練習') : t('No submission yet', '尚未提交')}</span>
+        </li>)}</ol>
       <div className="exam-actions">{!read ? start('reading') : !written ? start('writing') :
         <button onClick={() => navigate('mock')}>{t('Choose a mini mock', '選擇迷你模擬試')}</button>}</div>
     </>}
@@ -246,7 +260,7 @@ function Bridge({ t, tab, data, open, busy, navigate }: BridgeProps) {
         '原創英文短文、兩道閱讀題及一封短邀請。請在沒有提示下獨立作答。')}</p>
       {active ? <button disabled={busy} onClick={() => open('both', active.minutes)}>
         {t('Continue mini mock', '繼續迷你模擬試')}</button> : <>
-        <fieldset><legend>{t('Practice timer', '練習計時')}</legend>
+        <fieldset className="exam-timer"><legend>{t('Practice timer', '練習計時')}</legend>
           {[0, 20, 25].map(n => <label key={n} className="exam-pick">
             <input type="radio" name="timer" checked={minutes === n} onChange={() => setMinutes(n)} />
             {n ? t(n + ' minutes', n + ' 分鐘') : t('No timer', '不限時')}
@@ -279,6 +293,7 @@ export function MockPractice({ lang, role, userId }: Props) {
   const [attempt, setAttempt] = useState<Attempt>()
   const [reloadKey, replaceDraft] = useState(0)
   const [tab, setTab] = useState<Tab>('school')
+  const [lastDse, setLastDse] = useState<Exclude<Tab, 'school'>>('road')
   const heading = useRef<HTMLHeadingElement>(null)
   const { run, busy, error } = useAccess(userId)
   const denied = [401, 403, 404].includes(error)
@@ -329,13 +344,12 @@ export function MockPractice({ lang, role, userId }: Props) {
     })
   }
   return <section className="mock-practice" aria-busy={busy}>
-    <header>
-      <p className="lesson-kicker">{t('English · School preview', '英文科 · 校內試用')}</p>
+    {!attempt && <header>
       <h1 tabIndex={-1} ref={heading}>{t('Exam practice', '考試練習')}</h1>
       <p>{teacher ? t('Publish a test to your class. Practice answers stay private.', '發佈班級測驗。練習答案只供學生本人查看。')
         : t('Original practice for school tests and DSE skills. Your results describe this practice only.',
           '原創校測及 DSE 技巧練習。結果只反映本次練習表現。')}</p>
-    </header>
+    </header>}
     {!!error && <div className="exam-actions" role="alert">
       <p>{data === null && !denied ? t('Changes saved. Refresh the schedule to see them.', '更改已儲存，請更新日程查看。')
         : error === 409 ? t('Time or progress changed. Load the latest saved version to continue.', '時間或進度有變，請載入最新儲存版本。')
@@ -348,7 +362,16 @@ export function MockPractice({ lang, role, userId }: Props) {
     {data && !denied && (attempt ? <MockPaper key={attempt.id + reloadKey} lang={lang} attempt={attempt} busy={busy || error === 409}
       run={run} update={setAttempt} back={back} /> : <>
       {!teacher && <nav className="exam-tabs" aria-label={t('School tests and DSE skills', '校測及 DSE 技巧')}>
-        {(Object.keys(tabs) as Tab[]).map(key => <button key={key} disabled={busy}
+        <button disabled={busy} aria-pressed={tab === 'school'} onClick={() => {
+          if (tab !== 'school') setLastDse(tab)
+          setTab('school')
+        }}>{tabs.school}</button>
+        <button disabled={busy} aria-pressed={tab !== 'school'} onClick={() => {
+          if (tab === 'school') setTab(lastDse)
+        }}>{t('DSE zone', 'DSE 專區')}</button>
+      </nav>}
+      {tab !== 'school' && <nav className="exam-tabs" aria-label={t('DSE skills', 'DSE 技巧')}>
+        {(Object.keys(tabs) as Tab[]).filter(key => key !== 'school').map(key => <button key={key} disabled={busy}
           aria-pressed={key === tab} onClick={() => setTab(key)}>{tabs[key]}</button>)}
       </nav>}
       {tab === 'school' ? <SchoolTests t={t} teacher={teacher} data={data} busy={busy} run={run} open={open}

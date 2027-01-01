@@ -5,6 +5,7 @@
  */
 
 import type { ReactNode } from 'react'
+import { useLocale } from '../../lib/locale'
 import { computeDashboard } from '../../lib/store'
 import { GOAL_OPTIONS } from '../../lib/tasks'
 
@@ -16,6 +17,7 @@ interface Props {
 }
 
 export function DashboardScreen({ studentId, onBack, sections, readingProgress }: Props) {
+  const { t } = useLocale()
   const stats = computeDashboard(studentId)
 
   // 信心趋势：简单 SVG 折线（静态）
@@ -33,30 +35,27 @@ export function DashboardScreen({ studentId, onBack, sections, readingProgress }
     : []
 
   return (
-    <div className="screen">
-      <div className="topbar">
-        <h2 style={{ margin: 0 }}>📊 My Progress</h2>
-        <button type="button" className="btn-secondary" onClick={onBack}>
-          ← Back
-        </button>
-      </div>
-
+    <main className="student-home me-space">
       {sections}
-      {readingProgress}
-
+      <div className="topbar"><h2>{t('My Progress', '我的學習進度')}</h2>
+        <button type="button" onClick={onBack}>{t('← Back', '← 返回')}</button>
+      </div>
+      <div className="me-columns me-progress">
+        <div className="me-stack">{readingProgress}</div>
+        <div className="me-stack">
       {/* 概览 */}
       <div className="card">
         <p style={{ margin: 0, fontSize: '1.15rem' }}>
-          <strong>Guided sessions completed: {stats.sessionsCompleted}</strong>
+          <strong>{t('Guided sessions completed', '已完成的引導練習')} · {stats.sessionsCompleted}</strong>
         </p>
         <p style={{ margin: '0.4rem 0 0' }}>
-          Learning streak: <strong>{stats.streakDays} day{stats.streakDays === 1 ? '' : 's'}</strong>
+          {t('Learning streak', '連續學習')} · <strong>{stats.streakDays}{t(stats.streakDays === 1 ? ' day' : ' days', ' 天')}</strong>
         </p>
       </div>
 
       {/* 信心趋势 */}
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>My confidence over time</h3>
+        <h3 style={{ marginTop: 0 }}>{t('My confidence over time', '我的信心變化')}</h3>
         {hasTrend ? (
           <svg
             width="100%"
@@ -83,14 +82,14 @@ export function DashboardScreen({ studentId, onBack, sections, readingProgress }
           </svg>
         ) : (
           <p style={{ margin: 0, opacity: 0.75 }}>
-            Finish 2 sessions to see your confidence trend.
+            {t('Finish 2 sessions to see your confidence trend.', '完成兩次練習後，就可以看到信心變化。')}
           </p>
         )}
       </div>
 
       {/* 技能分布 */}
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>Skills in guided sessions</h3>
+        <h3 style={{ marginTop: 0 }}>{t('Skills in guided sessions', '引導練習的技能')}</h3>
         <div className="form-stack" style={{ gap: '0.7rem' }}>
           {GOAL_OPTIONS.map((g) => {
             const n = stats.skillCounts[g.type]
@@ -98,7 +97,7 @@ export function DashboardScreen({ studentId, onBack, sections, readingProgress }
             return (
               <div key={g.type}>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span>{g.emoji} {g.label}</span>
+                  <span>{t(g.label, { reading: '閱讀', writing: '寫作', vocabulary: '詞彙', speaking: '口語' }[g.type])}</span>
                   <strong>{n}</strong>
                 </div>
                 <div className="progress-static" style={{ marginTop: '0.25rem' }}>
@@ -112,9 +111,9 @@ export function DashboardScreen({ studentId, onBack, sections, readingProgress }
 
       {/* 近期反思 */}
       <div className="card">
-        <h3 style={{ marginTop: 0 }}>My recent reflections</h3>
+        <h3 style={{ marginTop: 0 }}>{t('My recent reflections', '最近的反思')}</h3>
         {stats.recentReflections.length === 0 ? (
-          <p style={{ margin: 0, opacity: 0.75 }}>Your reflections will appear here.</p>
+          <p style={{ margin: 0, opacity: 0.75 }}>{t('Your reflections will appear here.', '你的反思會顯示在這裏。')}</p>
         ) : (
           <ul style={{ margin: 0, paddingLeft: '1.2rem' }}>
             {stats.recentReflections.map((r, i) => (
@@ -127,6 +126,8 @@ export function DashboardScreen({ studentId, onBack, sections, readingProgress }
           </ul>
         )}
       </div>
-    </div>
+        </div>
+      </div>
+    </main>
   )
 }

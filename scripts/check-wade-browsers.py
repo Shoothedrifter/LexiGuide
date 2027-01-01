@@ -16,9 +16,9 @@ import uvicorn
 from lexiguide.app import create_app
 from lexiguide.config import get_settings
 
-DEMO = ("student-navigation", "student-workflows", "me-practice", "short-email", "wade-entry",
+DEMO = ("student-navigation", "student-workflows", "me-practice", "layout-trial", "library", "short-email", "wade-entry",
         "reading-help", "reading-pip", "city-reading", "demo-classroom", "two-stories", "site-accessibility")
-PILOT = ("baseline", "daily-progress", "plan-reasons", "teacher-intervention", "family-release", "learner-sync",
+PILOT = ("baseline", "daily-progress", "plan-reasons", "teacher-intervention", "family-release", "family-contact", "learner-sync",
          "measurement", "cross-pack-support", "school-classroom", "site-accessibility-pilot", "extension-navigation",
          "school-inbox", "mock-practice", "games-privacy", "rubric-writing", "word-assignment", "pdf-redaction",
          "subject-isolation", "p0-journey")

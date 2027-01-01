@@ -23,6 +23,15 @@ export default async function journey({ signIn, assert, api, button }) {
     await fits(page)
   }
 
+  const firstStep = button(student, 'Open step').first()
+  await firstStep.waitFor()
+  const visible = await firstStep.evaluate(el => {
+    const b = el.getBoundingClientRect()
+    const hit = document.elementFromPoint(b.left + b.width / 2, b.bottom - 2)
+    return b.top >= 0 && b.bottom <= innerHeight && !!hit && el.contains(hit)
+  })
+  assert(visible, 'First task is below the fold or covered')
+
   // The active cookie changes without a BroadcastChannel notification.
   const old = await signIn('student-a')
   await button(old, 'Start reading').first().waitFor()

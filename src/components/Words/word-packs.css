@@ -1,0 +1,27 @@
+.study-page .pack-tile[data-course=true] { background: #dfebe3; }
+.study-page .pack-tile .study-actions { margin-top: auto; padding-top: 4px; }
+.study-page .pack-tile progress { margin-block: 5px; }
+.study-page.pack-page .study-heading { margin-block: 26px; }
+.pack-review { margin-block: 24px 14px; }
+.pack-words { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; }
+.pack-words label:has(input) { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.pack-words label input[type=checkbox] { flex: none; width: 1.1rem; height: 1.1rem; }
+.pack-words ul { list-style: none; padding: 0; }
+.pack-words ul li {
+  display: grid; grid-template-columns: 44px minmax(0,1fr) minmax(0, 34%); gap: 12px 16px;
+  border-top: 1px solid var(--line); align-items: center; padding-block: 14px;
+}
+.pack-words ul li > .study-actions { grid-column: 1/-1; }
+.pack-words .word-star { font-size: 1.38rem; padding: 0; min-height: 44px; border: none; background: transparent; }
+.pack-words .word-star[aria-pressed=true] { background: #fbeab7; }
+.pack-tools { text-align: end; }
+.pack-tools .study-actions { justify-content: end; }
+.pack-tools .help-controls { margin: 0; }
+.pack-tools .help-controls button { padding: 6px 10px; min-height: 44px; }
+.pack-page .word-round h1 { font-size: 1.23rem; }
+.pack-words textarea { display: block; }
+@media (max-width: 1020px) {
+  .pack-words ul li { grid-template-columns: 44px minmax(0,1fr); gap: 8px; }
+  .pack-tools { grid-column: 1/-1; text-align: start; }
+  .pack-tools .study-actions { justify-content: start; }
+}

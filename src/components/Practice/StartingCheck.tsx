@@ -1,3 +1,4 @@
+import { Harbour } from './Harbour'
 import { useLocale } from '../../lib/locale'
 import { uiText } from '../../lib/ui-copy'
 import { usePracticeProgress } from '../../hooks/usePracticeProgress'
@@ -17,7 +18,8 @@ export function StartingCheckProgress() {
   const { t, lang } = useLocale()
   const copy = uiText(lang)
   const completed = startingSkills.filter(skill => read(skill).done)
-  return <section className="card"><h3>{copy('startingChecks')}</h3>
+  return <section className="check-progress"><h3>{copy('startingChecks')}</h3>
+    <ul>{startingSkills.map(skill => <li key={skill}><span>{copy(skill)}</span><strong>{completed.includes(skill) ? t('Completed', '已完成') : read(skill).answer ? copy('continueWork') : t('Not done', '未完成')}</strong></li>)}</ul>
     <p>{t(completed.length + ' of ' + startingSkills.length + ' skills completed', '已完成 ' + completed.length + ' / ' + startingSkills.length + ' 項技能練習')}</p>
     {completed.length > 0 && <p>{t('Completed', '已完成')} · {completed.map(copy).join(t(', ', '、'))}</p>}
     <PageLink href="#check">{copy('startingCheck')}</PageLink>
@@ -35,7 +37,7 @@ export function StartingCheck({ skill }: { skill?: string }) {
     save(response.done ? { ...response, revision: answer } : { answer, done: false })
   }
   const prompts = {
-    reading: 'At noon the last bus left. Rosa decided to walk home. Which sentence tells us what Rosa decided?',
+    reading: 'Which sentence tells us what Rosa decided?',
     words: 'Which word means “a path at the side of a road for people walking”?',
     writing: 'Write three sentences introducing a place you know.',
     speaking: 'Describe a place you know aloud. How much could you say?',
@@ -49,9 +51,20 @@ export function StartingCheck({ skill }: { skill?: string }) {
     }
     return key !== 'writing' && answer === 'I am not sure' ? t(answer, '我不確定') : <span lang="en">{answer}</span>
   }
-  return <main className="student-home"><div className="portal-content"><h1>{copy('startingCheck')}</h1>
-    {key ? <section className="portal-card classroom-form">
-      <PageLink returnTo href="#check">{copy('allSkills')}</PageLink><h2>{copy(key)}</h2>
+  const descriptions = {
+    reading: t('Read a short text and choose a sentence.', '讀短文並選出一句話。'),
+    words: t('Find a word from its meaning.', '根據意思找出詞語。'),
+    writing: t('Write three sentences.', '寫三句話。'),
+    speaking: t('Describe a place, then rate your response.', '描述一個地方，然後自評。'),
+  }
+  return <main className="student-home check-space"><div className="portal-content">
+    <header className="check-bar"><h1>{key ? copy(key) : copy('startingCheck')}</h1>
+      {key ? <PageLink returnTo href="#check">{copy('allSkills')}</PageLink> : <button onClick={() => backTo('#student-home')}>{copy('back')}</button>}
+    </header>
+    {key ? <div className={'check-activity check-' + key}>
+      {key === 'reading' && <article lang="en"><h2>The last bus</h2><p className="reading-sample">At noon the last bus left. Rosa decided to walk home.</p></article>}
+      {key === 'speaking' && <Harbour t={t} />}
+      <section className="check-response">
       {response.done && response.revision === undefined ? <><p>{t('Your response', '你的答案')} · {display(response.answer)}</p>
         {key === 'reading' && <p>{copy('rosa')}</p>}
         {key === 'words' && <p>{copy('pavement')}</p>}
@@ -63,13 +76,15 @@ export function StartingCheck({ skill }: { skill?: string }) {
               onChange={() => edit(option)} /> {display(option)}</label>)}
           <button disabled={!value.trim()} onClick={() => save({ answer: value, done: true })}>{response.done ? copy('saveRevised') : copy('finishSkill')}</button>
           {response.done && <button onClick={() => save({ answer: response.answer, done: true })}>{copy('cancelChanges')}</button>}
-          <PageLink returnTo href="#check">{copy('pause')}</PageLink></>}</section> :
-      <><button onClick={() => backTo('#student-home')}>{copy('back')}</button><section className="portal-card"><h2>{copy('chooseSkill')}</h2>
+          <PageLink returnTo href="#check">{copy('pause')}</PageLink></>}</section></div> :
+      <section className="check-list"><h2>{copy('chooseSkill')}</h2>
+        <p>{t('Try one skill or all four. Take your time and come back to any unfinished response.', '可試做一項或全部四項。不限時間，未完成的答案可稍後繼續。')}</p>
         {startingSkills.map(s => {
           const saved = read(s)
           const label = saved.revision !== undefined ? copy('continueRevision') : saved.done ? copy('viewAnswer') : saved.answer ? copy('continueWork') : copy('start')
-          return <p key={s}><PageLink href={'#check/' + s}>{copy(s)} · {label}</PageLink></p>
+          return <div key={s}><div><strong>{copy(s)}</strong><p>{descriptions[s]}</p></div>
+            <PageLink href={'#check/' + s} aria-label={copy(s) + ' · ' + label}>{label}</PageLink></div>
         })}
-      </section></>}
+      </section>}
   </div></main>
 }

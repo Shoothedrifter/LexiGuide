@@ -104,12 +104,13 @@ export function GameWall({ userId, teacher, lang, pins = [], back }: {
       const send = (action: string, extra?: object) => load({ action, classId: room.classId, expectedRevision: room.revision, ...extra })
       const ready = pins.filter(pin => !room.entries.some(e => e.showcaseId === pin.id))
       return <section className="game-room game-panel game-flow" key={room.classId}>
-        <div className="game-row">
+        <header className="game-row">
           <h2>{room.classId}</h2>
+          <strong className="game-note">{room.open ? t('Open', '已開啟') : t('Paused', '已暫停')}</strong>
           {teacher && <button disabled={busy} onClick={() => void send(room.open ? 'pause' : 'open')}>
             {room.open ? t('Pause wall', '暫停班級牆') : t('Open wall', '開啟班級牆')}
           </button>}
-        </div>
+        </header>
         {!room.open ? <p>{t('Sharing is paused.', '分享已暫停。')}</p> :
           !room.entries.length && <p>{t('No shared cards yet.', '未有已分享的卡片。')}</p>}
         <div className="game-grid">{room.entries.map(entry => <article key={entry.id} className="game-flow">

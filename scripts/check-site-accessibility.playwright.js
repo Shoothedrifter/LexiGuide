@@ -60,6 +60,7 @@ async initial => {
     await reach(size)
     await page.keyboard.press('End')
     check(await size.inputValue() === '27', 'Text size does not reach 150% of 18px')
+    await page.locator('summary').filter({ hasText: '詞語標註' }).click()
     await page.getByLabel('詞語標註').selectOption('syllables')
     await page.getByLabel('字體', { exact: true }).selectOption('serif')
     for (const label of ['字距', '行距', '字重', '每行字數']) {
@@ -67,6 +68,7 @@ async initial => {
       await page.keyboard.press('End')
     }
     await fit('settings')
+    await page.locator('.settings-extra').filter({ has: page.locator('.voice-style-picker') }).locator('summary').click()
     await activate(page.getByRole('button', { name: /Claire.*溫暖活潑/ }))
     await page.reload()
     await page.locator('.reading-sample').waitFor()

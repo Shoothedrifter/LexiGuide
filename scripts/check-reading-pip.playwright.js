@@ -174,9 +174,57 @@ async currentPage => {
     await question.waitFor()
     await advance(180_000)
     await quiet('Another learner inherited this learner’s samples')
+    const geometry = []
+    const auditSizes = [[375, 812], [390, 812], [320, 812], [430, 812], [760, 812], [761, 900],
+      [1020, 900], [1021, 900], [1024, 900], [1280, 900], [1440, 900], [740, 360]]
+    for (const [width, height] of auditSizes) {
+      await page.setViewportSize({ width, height })
+      await page.evaluate(key => {
+        for (const storage of [sessionStorage, localStorage]) {
+          for (const key of Object.keys(storage)) if (key !== 'lexiguide.wadeDemo') storage.removeItem(key)
+        }
+        sessionStorage.setItem('lexiguide.work.guest', key)
+        sessionStorage.setItem('lexiguide.pip.v1.personal.' + key + '.evidence', '[30000,30000,30000]')
+      }, 'guest-pip-' + width)
+      await page.goto(origin + '/')
+      await page.goto(origin + '/#read-city')
+      await question.waitFor()
+      if (height === 360) {
+        const larger = page.locator('.role-header').getByRole('button', { name: 'Larger text' })
+        while (await larger.isEnabled()) await larger.click()
+      }
+      const count = commands.length
+      await advance(60_001)
+      await pip.waitFor()
+      for (const action of [button('Show me a hint'), thinking]) {
+        await action.scrollIntoViewIfNeeded()
+        const target = await action.evaluate(node => {
+          const box = node.getBoundingClientRect()
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+          return { button: node.textContent, rect: box.toJSON(), hit: hit?.tagName,
+            font: getComputedStyle(document.documentElement).fontSize, reachable: node.contains(hit) }
+        })
+        geometry.push({ width, height, ...target })
+        if (!target.reachable) throw Error('Pip action covered at ' + width + ': ' + await action.textContent())
+      }
+      await thinking.click()
+      await ready.waitFor()
+      if (commands.length !== count + 1 || commands[count].value !== 'thinking'
+        || await page.locator('.lesson-hints li').count()) throw Error('Unexpected thinking event at ' + width)
+      await advance(90_000)
+      await pip.waitFor()
+      await button('Show me a hint').click()
+      await page.locator('.lesson-hints li').waitFor()
+      if (commands.length !== count + 3 || commands[count + 1].value !== 'help'
+        || commands[count + 2].action !== 'hint' || !page.url().endsWith('#read-city')) throw Error('Unexpected hint at ' + width)
+      await advance(90_001)
+      await pip.waitFor()
+      await page.locator('.role-rail').getByRole('link', { name: 'Home' }).click()
+      if (!page.url().endsWith('#student-home')) throw Error('Home navigation failed at ' + width)
+    }
     if (errors.length) throw Error(errors.join(' | '))
     return { thresholdMs: 60_001, snoozeMs: 90_000, lostResponses: 2, committedHints: 1,
       keyboard: true, playbackAndFocus: true, visibilityAndDialog: true, independentAndTransferredChecks: true,
-      frameAndStep: true, isolatedHistory: true }
+      frameAndStep: true, isolatedHistory: true, geometry }
   } finally { await context.close() }
 }

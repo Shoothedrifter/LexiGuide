@@ -13,7 +13,8 @@ import { loadSettings, saveSettings, type Settings } from './lib/store'
 import type { VoiceName } from './lib/tts'
 import { CHARACTER_PREVIEW_TEXT, VOICE_CHARACTERS } from './lib/voice-characters'
 import { REFLECTION_QUESTIONS } from '../shared/reflection.ts'
-import { StudentHeader, PageLink, useStudentReturnFocus, type StudentTab } from './components/Student/StudentNav'
+import { StudentLayout, PageLink, useStudentReturnFocus, type StudentTab } from './components/Student/StudentNav'
+import { CustomWriting } from './components/Writing/WritingCatalogue'
 import { personalTasks } from './lib/writing-tasks'
 import { WritingStudio, personalWritingKey } from './components/Writing/WritingStudio'
 import { LearningDetails, type Detail } from './components/Student/LearningDetails'
@@ -34,6 +35,10 @@ import { ConfidenceScreen } from './components/Reflection/ConfidenceScreen'
 import { ChatScreen } from './components/Chat/ChatScreen'
 import { ReflectionScreen } from './components/Reflection/ReflectionScreen'
 import { DashboardScreen } from './components/Dashboard/DashboardScreen'
+import { PersonalDisplay } from './components/Settings/DeviceSettings'
+import { freeReadings } from './lib/free-readings'
+import { FreeReader } from './components/Student/FreeReading'
+import { LayoutTrial } from './components/Settings/LayoutTrial'
 import { SettingsScreen } from './components/Settings/SettingsScreen'
 import { MaterialReader } from './components/MaterialReader/MaterialReader'
 import type { ReaderPosition } from './lib/material-reader'
@@ -69,9 +74,11 @@ export default function App() {
   }, [settings])
   const changeSettings = useCallback((next: Settings) => { setSettings(next); saveSettings(next) }, [])
   return <LocaleContext.Provider value={locale}>
+    <PersonalDisplay.Provider value={{ style: settings, onChange: patch => changeSettings({ ...settings, ...patch }) }}>
     {hash === '#demo' || hash.startsWith('#demo/') ? <DemoClassroom route={hash} />
       : /^#city-report(?:\/[^/]*)?$/.test(hash) ? <EvidenceWorkspace route={hash} />
       : <LearningApp route={hash} settings={settings} handleSettingsChange={changeSettings} />}
+    </PersonalDisplay.Provider>
   </LocaleContext.Provider>
 }
 
@@ -85,7 +92,7 @@ function LearningApp({ route, settings, handleSettingsChange }: {
   const sessionVisible = route === '#session' || (!route && app.screen !== 'welcome')
   const [readerTarget, setReaderTarget] = useState<ReaderPosition>()
   const [materialFeatures, setMaterialFeatures] = useState<{ available: boolean; externalLayout: boolean } | null>(null)
-  const needsMaterialFeatures = !wadeDemo && (readerOpen || !route || route === '#student-home')
+  const needsMaterialFeatures = !wadeDemo && (readerOpen || !route || route === '#student-home' || route === '#read')
   const [materialAnswerDraft, setMaterialAnswerDraft] = useState('')
   const { playback, speak, speakAuto, stop: stopSpeech } = useTTS({
     rate: settings.ttsSpeed,
@@ -183,14 +190,9 @@ function LearningApp({ route, settings, handleSettingsChange }: {
   </>
   const resumeLink = app.sessionId || app.materialDraft || app.hasPending
     ? <PageLink href="#session">{t('Continue ', '繼續')}{app.task?.title ?? t('learning session', '練習')}</PageLink> : null
-  const header = (tab: StudentTab) => <StudentHeader active={tab}>
-    {tab === 'Home' && <><PageLink href="#demo">{t('Demo classroom', '示範課室')}</PageLink><a href="#city-report">{t('Teacher report', '教師報告')}</a><PageLink href="#me/settings">{t('Settings', '設定')}</PageLink></>}
-  </StudentHeader>
-
   if (readerOpen) {
     return (
-      <div className="material-reader-shell">
-        {header('Read')}
+      <StudentLayout active="Read"><div className="material-reader-shell">
         <MaterialReader
           layoutModelEnabled={materialFeatures?.externalLayout ?? false}
           onBack={closeReader}
@@ -207,53 +209,63 @@ function LearningApp({ route, settings, handleSettingsChange }: {
             target: { kind: 'material', id }, text, lang, localSpeechOnly: true, onFinish,
           })}
         />
-      </div>
+      </div></StudentLayout>
     )
   }
 
+  const free = freeReadings.find(item => route === item.reader || route === item.preview)
+  if (free) return <StudentLayout active="Read">
+    <FreeReader key={route} book={free} preview={route === free.preview} />
+  </StudentLayout>
   const lesson = readingLessons.find(item => route === item.reader || route === item.preview)
   if (lesson) return <EvidenceWorkspace route={route} lesson={lesson} />
-  if (route === '#me' || route === '#me/setup') return <>{header('Me')}
+  if (route === '#me' || route === '#me/setup') return <StudentLayout active="Me">
     <MePage key={app.student?.studentId ?? 'guest'} student={app.student} setup={route === '#me/setup'} />
-  </>
-  if (['#me/habits', '#me/trophies', '#me/mood'].includes(route)) return <>{header('Me')}
-    <LearningDetails key={route} page={route.slice(4) as Detail} student={app.student} /></>
-  if (route === '#me/profile') return <>{header('Me')}
+  </StudentLayout>
+  if (['#me/habits', '#me/trophies', '#me/mood'].includes(route)) return <StudentLayout active="Me">
+    <LearningDetails key={route} page={route.slice(4) as Detail} student={app.student} /></StudentLayout>
+  if (route === '#me/profile') return <StudentLayout active="Me">
     <ProfileForm student={app.student} busy={app.busy} onSave={app.ensureStudent}
       onBack={() => backTo('#me/setup')} onSaved={() => backTo('#me/setup')} />
-  </>
-  if (route === '#me/settings') return <>{header('Me')}
+  </StudentLayout>
+  if (route === '#me/fit' || route === '#fit') return <StudentLayout active="Me">
+    <LayoutTrial style={settings} apply={patch => handleSettingsChange({ ...settings, ...patch })} />
+  </StudentLayout>
+  if (route === '#me/settings') return <StudentLayout active="Me">
     <SettingsScreen settings={settings} onChange={handleSettingsChange} onPreview={previewVoice}
       playback={playback} onBack={() => backTo('#me')}/>
-  </>
-  if (route === '#me/progress') return <>{header('Me')}
+  </StudentLayout>
+  if (route === '#me/progress') return <StudentLayout active="Me">
     <DashboardScreen sections={<MeTabs active="learning" />} studentId={app.student?.studentId ?? 'demo'} onBack={() => backTo('#me')} readingProgress={<><ReadingShelf progress /><StartingCheckProgress /></>} />
-  </>
+  </StudentLayout>
   const pages = { '#read': 'Read', '#write': 'Write', '#words': 'Words' } as const
   if (Object.hasOwn(pages, route)) {
     const page = pages[route as keyof typeof pages]
-    return <>{header(page)}<StudentPages page={page} activeType={app.sessionId ? app.goalType : null} /></>
+    return <StudentLayout active={page}><StudentPages page={page} materials={materialFeatures?.available} activeType={app.sessionId ? app.goalType : null} /></StudentLayout>
   }
   const writing = /^#write\/task\/([^/]+)\/(understand|plan|write|improve|feedback)$/.exec(route)
+  if (writing && /^custom-[0-9a-f-]{36}$/.test(writing[1])) return <StudentLayout active="Write">
+    <CustomWriting key={writing[1]} id={writing[1]} step={writing[2]} />
+  </StudentLayout>
   if (writing && Object.hasOwn(personalTasks, writing[1])) {
     const taskId = writing[1] as keyof typeof personalTasks
-    return <>{header('Write')}<WritingStudio key={taskId} {...personalTasks[taskId]} recordKey={personalWritingKey(taskId)}
-      base={'#write/task/' + taskId} back="#write" step={writing[2]} /></>
+    return <StudentLayout active="Write"><WritingStudio key={taskId} {...personalTasks[taskId]} recordKey={personalWritingKey(taskId)}
+      base={'#write/task/' + taskId} back="#write" step={writing[2]} /></StudentLayout>
   }
   if (route.startsWith('#words/') && !['#words/goal', '#words/confidence'].includes(route)) {
-    return <>{header('Words')}<WordPacks key={route} route={route} /></>
+    return <StudentLayout active="Words"><WordPacks key={route} route={route} /></StudentLayout>
   }
-  if (route === '#check' || route.startsWith('#check/')) return <>{header(history.state?.practiceFromMe ? 'Me' : 'Home')}
-    <StartingCheck key={route} skill={route.split('/')[1]} /></>
-  if (route === '#practice' || route.startsWith('#practice/')) return <>{header(history.state?.practiceFromMe ? 'Me' : 'Home')}
-    <PracticeHub key={route.split('/')[1] ?? ''} route={route} /></>
-  if (route === '#activities') return <>{header('Home')}
+  if (route === '#check' || route.startsWith('#check/')) return <StudentLayout active={history.state?.practiceFromMe ? 'Me' : 'Home'}>
+    <StartingCheck key={route} skill={route.split('/')[1]} /></StudentLayout>
+  if (route === '#practice' || route.startsWith('#practice/')) return <StudentLayout active={history.state?.practiceFromMe ? 'Me' : 'Home'}>
+    <PracticeHub key={route.split('/')[1] ?? ''} route={route} /></StudentLayout>
+  if (route === '#activities') return <StudentLayout active="Home">
     <GoalTypeScreen onChoose={type => navigate(activityRoute[type])}
-      onBack={() => backTo('#student-home')} /></>
+      onBack={() => backTo('#student-home')} /></StudentLayout>
   const setup = /^#(write|words|speak)\/(goal|confidence)$/.exec(route)
   if (setup) {
     const tab = setup[1] as ActivityTab
-    return <>{header(tab === 'write' ? 'Write' : tab === 'words' ? 'Words' : 'Home')}
+    return <StudentLayout active={tab === 'write' ? 'Write' : tab === 'words' ? 'Words' : 'Home'}>
       {status}
       {app.sessionId || app.materialDraft || app.hasPending ? <main className="screen"><p>A learning session is in progress.</p>{resumeLink}</main> :
         <ActivitySetup key={tab} tab={tab} confidence={setup[2] === 'confidence'} student={app.student} busy={app.busy}
@@ -261,14 +273,14 @@ function LearningApp({ route, settings, handleSettingsChange }: {
             void app.beginChat(rating, { type, goal })
             navigate('#session')
           }} />}
-    </>
+    </StudentLayout>
   }
   if (route === '#session' && app.screen === 'welcome' && (app.busy || app.error)) {
-    return <>{header(practiceTab)}<main className="screen">{status}<button className="btn-secondary" onClick={() => backTo('#student-home')}>← Back</button></main></>
+    return <StudentLayout active={practiceTab}><main className="screen">{status}<button className="btn-secondary" onClick={() => backTo('#student-home')}>← Back</button></main></StudentLayout>
   }
   if (!sessionVisible || app.screen === 'welcome') {
-    return <>{header('Home')}<WelcomeScreen student={app.student} busy={app.busy}
-      onMaterials={materialFeatures?.available ? openReader : undefined} status={<>{status}{resumeLink}</>} /></>
+    return <StudentLayout active="Home"><WelcomeScreen student={app.student} busy={app.busy}
+      onMaterials={materialFeatures?.available ? openReader : undefined} status={<>{status}{resumeLink}</>} /></StudentLayout>
   }
 
   function renderSession() {
@@ -376,5 +388,5 @@ function LearningApp({ route, settings, handleSettingsChange }: {
         return null
     }
   }
-  return <>{header(practiceTab)}{app.screen !== 'chat' && status}{renderSession()}</>
+  return <StudentLayout active={practiceTab}>{app.screen !== 'chat' && status}{renderSession()}</StudentLayout>
 }

@@ -24,3 +24,83 @@
 .word-round .word-feedback { padding: 1rem; border-radius: .6rem; background: #e7f2e8; }
 .word-source { font-size: 1.1rem; line-height: 1.9; }
 .word-source mark { background: #ffedb8; color: inherit; }
+
+.role-content .word-desk { width: 100%; max-width: 1080px; margin: 0; gap: 18px; }
+.word-desk > .word-actions { justify-content: space-between; }
+.word-desk .word-actions h1 { font-size: 1.667rem; line-height: 1.2; }
+.word-desk :is(h2,h3) { color: var(--ink); }
+.word-desk .word-overview, .word-desk .word-edition, .word-desk .study-grid article {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; align-content: start;
+}
+.word-desk .word-edition { background: #e5eee7; }
+.word-desk .word-edition > button { justify-self: start; }
+.word-desk .study-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,300px),1fr)); gap: 18px; }
+.word-desk :is(button,input,select,textarea) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.role-content :is(.word-desk,.study-page) .pilot-primary { color: white; background: var(--forest); }
+.role-content :is(.word-desk,.study-page) .pilot-primary:enabled:hover { background: #134438; }
+.role-content :is(.word-desk,.study-page) progress {
+  width: 100%; display: block; appearance: none; border: 0; border-radius: 10px; height: 12px; background: #ece6d7;
+  accent-color: var(--forest); overflow: hidden;
+}
+.role-content :is(.word-desk,.study-page) progress::-webkit-progress-bar { background: #ece6d7; }
+.role-content :is(.word-desk,.study-page) progress::-webkit-progress-value { background: var(--forest); }
+.mode-grid { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 10px; }
+.role-content .mode-grid button {
+  display: flex; flex-direction: column; justify-content: flex-start; align-items: start; text-align: start;
+  gap: 6px; min-width: 0; line-height: 1.36; padding: 16px; border: 1px solid var(--forest); border-radius: 10px;
+  background: var(--card-paper); color: var(--ink); overflow-wrap: anywhere;
+}
+.mode-grid button span { color: #4d5b55; font-size: .86rem; font-weight: 400; }
+.role-content .mode-grid button:enabled:hover { background: #dfeae3; }
+.role-content .word-round { display: grid; grid-template-columns: minmax(0,1fr); gap: 15px; width: min(100%,680px); }
+.role-content .word-round[data-mode=match] { width: 100%; }
+.word-round :is(fieldset,legend) { margin: 0; padding: 0; border: 0; }
+.word-round :is(.word-actions, .word-question, form) > * { min-width: 0; max-width: 100%; }
+.word-round > .word-actions { justify-content: space-between; }
+.role-content .word-round > label { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.role-content .word-round > label select { width: auto; max-width: 100%; padding-block: 6px; min-height: 44px; margin: 0; }
+.word-round .word-question legend { font-size: 1.22rem; font-weight: 700; margin-bottom: 12px; }
+.word-round .word-question h3 { font-size: 1.7rem; margin: 0; color: var(--ink); }
+.role-content .word-round .word-face {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 12px; min-height: 240px; padding: 20px; background: var(--card-paper); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 16px; font-weight: 400;
+}
+.word-round .word-front { position: relative; }
+.word-round .word-front h3 { font-size: 2rem; }
+.word-round .word-front button::after { content: ''; position: absolute; inset: 0; border-radius: 16px; }
+.word-options > div { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.word-options:has(> strong) { display: grid; grid-template-columns: minmax(0,2fr) minmax(0,3fr); gap: 18px; }
+.word-options > strong { padding: 16px; border: 1px solid var(--forest); border-radius: 10px; background: #dfebe3; align-self: start; }
+.role-content .word-options button {
+  background: var(--card-paper); text-align: start; justify-content: start; font-weight: 500; color: var(--ink);
+  border: 1px solid #87958e; border-radius: 10px; padding: 14px 16px;
+}
+.role-content .word-options button:hover, .role-content .word-front:hover { background: #dfebe3; }
+.word-question .word-actions:empty { display: none; }
+@media (max-width: 1220px) { .mode-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 880px) {
+  .mode-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .role-content .mode-grid button { padding: 12px; }
+  .word-options:has(> strong) { grid-template-columns: minmax(0,1fr); }
+  .word-desk .word-actions h1 { font-size: 1.44rem; }
+}
+.word-slots { display: flex; gap: 8px; flex-wrap: wrap; }
+.word-slots span {
+  border: 1px dashed #687973; border-radius: 10px; min-width: 52px; min-height: 48px;
+  padding: 9px; background: var(--card-paper); text-align: center;
+}
+.word-publisher {
+  display: grid; align-items: start; gap: 36px; grid-template-columns: minmax(0,642fr) minmax(0,402fr);
+}
+.word-results, .word-publisher .pilot-paper { display: grid; gap: 16px; grid-template-columns: minmax(0,1fr); }
+.word-results > h2 { border-bottom: 3px solid #dfebe3; padding-bottom: 10px; }
+@media (max-width: 1020px) {
+  .word-publisher { grid-template-columns: minmax(0,1fr); gap: 24px; }
+}
+@media (max-width: 760px) {
+  .word-desk:has(> .word-round) > .word-actions { order: 1; }
+  .word-desk .word-round { gap: 10px; }
+  .word-desk .word-round label { font-size: .9rem; }
+  .word-desk .word-round label select { font-size: .9rem; padding-inline: 8px; }
+}

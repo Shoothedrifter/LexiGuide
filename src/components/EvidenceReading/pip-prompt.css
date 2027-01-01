@@ -2,9 +2,10 @@
   position: fixed;
   z-index: 5;
   inset-inline-end: .75rem;
-  inset-block-end: max(.75rem, env(safe-area-inset-bottom));
+  --pip-bottom: max(env(safe-area-inset-bottom), calc(var(--role-bottom-clearance, 0px) + .75rem));
+  inset-block-end: var(--pip-bottom);
   max-width: min(25rem, 100vw - 1.5rem);
-  max-height: 45dvh;
+  max-height: min(45dvh, calc(100dvh - var(--pip-bottom) - .75rem));
   overflow: auto;
   padding: .75rem;
   border: 1px solid var(--forest);

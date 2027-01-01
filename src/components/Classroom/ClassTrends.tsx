@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { Lang } from '../EvidenceReading/reading-api'
 
 export type Period = 'week' | 'term' | 'year'
@@ -31,20 +32,29 @@ export function ReadingScores({ lang, skills, previousSkills }: Pick<Trends, 'sk
   </div>
 }
 
-export function ClassTrends({ lang, data }: { lang: Lang; data: Trends }) {
+export function ClassTrends({ lang, data, compact, children }: { lang: Lang; data: Trends; compact?: boolean; children?: ReactNode }) {
   const t: Translate = (en, zh) => lang === 'en' ? en : zh
   const { counts, coverage } = data
   return <section className="teacher-trends">
     <p>{coverage.start} – {coverage.end} · {t('Hong Kong', '香港時間')}</p>
+    {compact ? <ul className="teacher-period-metrics">
+      <li><strong>{counts.sample} / {counts.learners}</strong>{t('Learners with a first choice', '有首次選句的學生')}</li>
+      <li><strong>{counts.started}</strong>{t('Tasks started', '已開始任務')}</li>
+      <li><strong>{counts.completed}</strong>{t('Of these, completed', '其中已完成')}</li>
+    </ul> : <>
     <p>{t('Records available', '實際記錄日期')} · {coverage.from ? coverage.from + ' – ' + coverage.to
       : t('No records in this period', '本期未有記錄')}</p>
     <p>{t('Learners with a first choice', '有首次選句的學生')} · {counts.sample} / {counts.learners}
       {'　'}{t('Tasks completed / started', '已完成／已開始任務')} · {counts.started
         ? counts.completed + ' / ' + counts.started : t('No valid sample', '無有效樣本')}</p>
+    </>}
     {counts.completedEarlierStarts > 0 && <p>{t('Earlier tasks completed this period', '本期完成的早前任務')}
       {' · '}{counts.completedEarlierStarts}</p>}
+    {children}
     <details>
       <summary>{t('Practice by skill', '各項技能練習')}</summary>
+      {compact && <p>{t('Records available', '實際記錄日期')} · {coverage.from ? coverage.from + ' – ' + coverage.to
+        : t('No records in this period', '本期未有記錄')}</p>}
       <p>{t('Correct first choices without help / questions attempted. Counts combine all learners.',
         '未用提示並首次選對的題數／已作答題數。合併全班題數計算。')}</p>
       <p>{t('Previous period', '上期')} · {coverage.previousStart} – {coverage.previousEnd}</p>

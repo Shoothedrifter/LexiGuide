@@ -1,8 +1,31 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Lang } from '../EvidenceReading/reading-api'
-import { games, groups, stepsFor, type Game, type GameStep, type MissedWord } from '../../lib/game-catalog'
+import { games, stepsFor, type Game, type GameStep, type MissedWord } from '../../lib/game-catalog'
 import { Artwork, captions, designs, GameWall, useGameData, type Pin, type Translate } from './GameWall'
+import { NavIcon } from '../Layout/RoleLayout'
+import { HarbourFerry } from './PracticeArt'
+import { GameHarbour, Listen } from './GameHarbour'
+import { Bay, PositionPicture } from './GameIllustrations'
+import { ClueMenu, CluePreview, FerryRoute } from './GamePuzzles'
+import { GameScene, ToolMenu, scenes, type Gear } from './GameScenes'
 import './game-library.css'
+import './game-scenes.css'
+
+const goals = [
+  { title: ['Word meanings', '理解詞義'], icon: 'Words', ids: ['meaning', 'missed'] },
+  { title: ['Spelling and word building', '拼寫與構詞'], icon: 'Write', ids: ['spelling', 'syllables', 'formation'] },
+  { title: ['Sentences', '句子結構'], icon: 'Work', ids: ['speech', 'order', 'prepositions'] },
+  { title: ['Reading for clues', '閱讀與線索'], icon: 'Read', ids: ['evidence', 'notice', 'clues'] },
+] as const
+
+function challengeType(game: Game, t: Translate) {
+  switch (game.steps[0].kind) {
+    case 'choose': return t('Choose from three', '三選一')
+    case 'arrange': return t('Arrange the pieces', '排列組合')
+    case 'spell': return t('Type the full word', '拼寫完整單詞')
+    case 'clue': return t('Write your own clues', '自行撰寫線索')
+  }
+}
 
 const rewards = {
   try: ['Gave it a go', '主動嘗試'], reread: ['Read again', '重讀線索'],
@@ -35,55 +58,63 @@ function Feedback({ step, item, t }: { step: GameStep; item: Answer; t: Translat
   </article>
 }
 
-function Challenge({ step, index, initial, busy, t, submit, replay = false }: {
-  step: GameStep; index: number; initial: Answer; busy: boolean; t: Translate; replay?: boolean
+function Challenge({ id, step, index, initial, busy, t, submit, gear, shield, spend, leave, replay = false }: {
+  id: string; step: GameStep; index: number; initial: Answer; busy: boolean; t: Translate; replay?: boolean
+  gear: Gear; shield: boolean; spend: () => void; leave: () => void
   submit: (item: Answer, check: boolean) => void
 }) {
   const [item, edit] = useState(initial)
-  const setAnswer = (answer: string) => edit({ ...item, answer })
-  const parts = item.answer ? item.answer.split('|') : []
-  const available = [...(step.options ?? [])]
-  if (step.kind === 'arrange') for (const part of parts) {
-    const position = available.indexOf(part)
-    if (position !== -1) available.splice(position, 1)
-  }
-  const clueReady = item.answer.trim().split(/\s+/).length >= 3 && !item.answer.toLowerCase().includes(step.answer)
-  const ready = item.answer.trim() && (step.kind !== 'arrange' || !available.length) && (step.kind !== 'clue' || clueReady)
+  const [hint, reveal] = useState(false)
+  const [retry, warn] = useState(false)
+  const [sideTrip, travel] = useState(false)
+  const [preview, tryPuzzle] = useState(false)
   const reading = useRef<HTMLParagraphElement>(null)
-  return <section className="game-panel game-flow">
-    <p className="game-kicker">{t('Step ' + (index + 1) + ' of 2', '第 ' + (index + 1) + ' 步，共 2 步')}</p>
+  const setAnswer = (answer: string) => { edit({ ...item, answer }); warn(false) }
+  const clueReady = item.answer.trim().split(/\s+/).length >= 3 && !item.answer.toLowerCase().includes(step.answer)
+  const ready = item.answer.trim() && (step.kind !== 'arrange' || item.answer.split('|').length === step.options?.length)
+    && (step.kind !== 'clue' || clueReady)
+  const check = () => {
+    if (gear === 'umbrella' && shield && item.answer !== step.answer) {
+      spend()
+      warn(true)
+    } else submit(item, true)
+  }
+  const source = <>
     <p ref={reading} tabIndex={-1} lang="en" className={'game-source' + (item.reread ? ' game-reread' : '')}>{step.source}</p>
-    <button disabled={busy} aria-pressed={item.reread} onClick={() => {
-      edit({ ...item, reread: true })
-      reading.current?.focus()
-    }}>{t('Read again', '重讀線索')}</button>
     <h2 lang="en">{step.prompt}</h2>
-    {step.kind === 'arrange' ? <>
-      <p>{t('Select the pieces in order. Undo to change your last choice.', '按順序選擇，按復原可更改上一步。')}</p>
-      <p className="game-pieces" aria-live="polite" lang="en">{parts.join(' · ') || '…'}</p>
-      <div className="game-row">
-        {[...new Set(available)].map(piece => <button lang="en" disabled={busy} key={piece}
-          onClick={() => setAnswer([...parts, piece].join('|'))}>{piece}</button>)}
-        <button disabled={busy || !parts.length} onClick={() => setAnswer(parts.slice(0, -1).join('|'))}>{t('Undo', '復原')}</button>
+  </>
+  if (preview) return <CluePreview step={step} text={item.answer} t={t} back={() => tryPuzzle(false)}/>
+  return <section className="game-flow game-challenge">
+    {id === 'notice' && <div className="game-row">
+      <button aria-pressed={!sideTrip} onClick={() => travel(false)}>{t('Club notices','社團通告')}</button>
+      <button aria-pressed={sideTrip} onClick={() => travel(true)}>{t('Ferry route','渡輪路線')}</button>
+    </div>}
+    {sideTrip ? <FerryRoute t={t}/> : <>
+      <div className="game-row game-strip">
+        <p className="game-kicker">{t('Step ' + (index + 1) + ' of 2', '第 ' + (index + 1) + ' 步，共 2 步')}</p>
+        <button disabled={busy} aria-pressed={item.reread} onClick={() => {
+          edit({ ...item, reread: true })
+          reading.current?.focus()
+        }}>{t('Read again', '重讀線索')}</button>
+        {id !== 'spelling' && <Listen text={step.source} t={t}/>}
+        {gear === 'lantern' && <button aria-pressed={hint} onClick={() => reveal(!hint)}>{t('Show a hint','提示')}</button>}
+        {hint && <span role="status">{t('The first letter is ' + step.answer[0] + '.', '第一個字母是 ' + step.answer[0] + '。')}</span>}
+        {gear === 'umbrella' && <span>{shield ? t('Umbrella ready','雨傘可用') : t('Umbrella used','已用雨傘')}</span>}
+        {gear === 'bell' && <span>{t('Double lights on the last step','最後一步雙倍燈光')}</span>}
       </div>
-    </> : step.kind === 'choose' ? <div className="game-row">
-      {step.options?.map(option => <button lang="en" disabled={busy} key={option}
-        aria-pressed={item.answer === option} onClick={() => setAnswer(option)}>{option}</button>)}
-    </div> : <>
-      {step.kind === 'clue' && <p>{t('Write at least three words. Leave out the secret word and personal details.',
-        '最少寫三個英文單詞，不要寫出謎底或個人資料。')}</p>}
-      <label>{t('Your answer', '你的答案')}
-        <input lang="en" type="text" spellCheck={false} autoComplete="off" autoCorrect="off" autoCapitalize="none"
-          maxLength={300} disabled={busy} value={item.answer} onChange={event => setAnswer(event.target.value)} /></label>
+      <GameScene {...{ id, index, step, source, t, busy, setAnswer }} answer={item.answer}/>
+      {step.kind === 'clue' && <button disabled={busy || !ready} onClick={() => tryPuzzle(true)}>{t('Try my puzzle','試玩謎題')}</button>}
+      {retry && <p className="game-strip" role="status">{t('Try another word before you check.', '核對前，再試試另一個詞。')}</p>}
+      <label>{t('Explain your thinking (optional, private)', '解釋你的想法（選填，私人）')}
+        <input disabled={busy} autoComplete="off" maxLength={300} value={item.explanation}
+          onChange={event => edit({ ...item, explanation: event.target.value })} /></label>
+      <div className="game-row">
+        <button className="game-primary" disabled={busy || !ready} onClick={check}>{t('Check answer', '核對答案')}</button>
+        <button disabled={busy} onClick={() => submit(item, false)}>
+          {replay ? t('Back to saved work', '返回練習記錄') : t('Pause and return', '暫停並返回')}</button>
+        {!replay && <button disabled={busy} onClick={leave}>{t('Leave without saving','離開並放棄本次修改')}</button>}
+      </div>
     </>}
-    <label>{t('Explain your thinking (optional, private)', '解釋你的想法（選填，私人）')}
-      <input disabled={busy} autoComplete="off" maxLength={300} value={item.explanation}
-        onChange={event => edit({ ...item, explanation: event.target.value })} /></label>
-    <div className="game-row">
-      <button className="game-primary" disabled={busy || !ready} onClick={() => submit(item, true)}>{t('Check answer', '核對答案')}</button>
-      <button disabled={busy} onClick={() => submit(item, false)}>
-        {replay ? t('Back to saved work', '返回練習記錄') : t('Pause and return', '暫停並返回')}</button>
-    </div>
   </section>
 }
 
@@ -117,10 +148,16 @@ function Round({ game, card, run, pins, leave, ...controls }: Controls & {
   const { t, save, busy } = controls
   const [feedback, show] = useState(false)
   const [replay, setReplay] = useState<Answer[]>()
+  const [gear, equip] = useState<Gear>('none')
+  const [shield, protect] = useState(true)
+  const [intro, welcome] = useState(!run && ['meaning', 'clues'].includes(game.id))
   const steps = stepsFor(game, card)
+  const scene = { id: game.id, gear, shield, spend: () => protect(false), leave }
+  const plays = replay ?? run?.answers ?? []
+  const lights = plays.reduce((sum, entry, i) => sum + (steps[i].answer === entry.answer ? (i === 1 && gear === 'bell' ? 2 : 1) : 0), 0)
   const index = replay?.length ?? run?.progress ?? 0
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [index, feedback])
+  useEffect(() => { heading.current?.focus() }, [index, feedback, intro])
   const submit = async (item: Answer, check: boolean) => {
     if (replay) {
       setReplay(check ? [...replay, item] : undefined)
@@ -134,8 +171,14 @@ function Round({ game, card, run, pins, leave, ...controls }: Controls & {
     }
   }
   return <div className="game-flow game-round">
-    <h1 tabIndex={-1} ref={heading}>{t(...game.name)}</h1>
-    {replay ? <>
+    <header className="game-round-title">
+      <h1 tabIndex={-1} ref={heading}>{t(...scenes[game.id])}</h1>
+      {game.id === 'meaning' && !intro && (replay || feedback || !run?.completed) &&
+        <strong>{lights} {t('round lights', '本輪燈光')}</strong>}
+    </header>
+    {intro ? (game.id === 'meaning'
+      ? <ToolMenu t={t} leave={leave} pick={tool => { equip(tool); welcome(false) }}/>
+      : <ClueMenu t={t} leave={leave} write={() => welcome(false)}/>) : replay ? <>
       <p>{t('This extra round stays on this screen. Your saved work and marks stay the same.',
         '加練只在這個畫面顯示，原有練習記錄和印記會保留。')}</p>
       {feedback ? <>
@@ -143,14 +186,16 @@ function Round({ game, card, run, pins, leave, ...controls }: Controls & {
         <Feedback step={steps[index - 1]} item={replay[index - 1]} t={t} />
         {index === 1 && <button onClick={() => show(false)}>{t('Next step', '下一步')}</button>}
         <button onClick={() => setReplay(undefined)}>{t('Back to saved work', '返回練習記錄')}</button>
-      </> : <Challenge step={steps[index]} index={index} initial={blank} busy={false} t={t} submit={submit} replay />}
+      </> : <Challenge {...scene} step={steps[index]} index={index} initial={blank} busy={false} t={t} submit={submit} replay />}
     </> : run?.completed ? <>
       <h2>{t('Activity complete', '練習完成')}</h2>
       <p>{t('Your process marks', '你的學習印記')}</p>
       <ul className="game-row game-marks">{run.rewards.map(key => <li key={key}>{t(rewards[key][0], rewards[key][1])}</li>)}</ul>
       <div className="game-row">
         <button disabled={busy} onClick={leave}>{t('All games', '所有練習')}</button>
-        <button disabled={busy} onClick={() => { setReplay([]); show(false) }}>{t('Practise again', '再練一次')}</button>
+        <button disabled={busy} onClick={() => {
+          setReplay([]); show(false); protect(true); welcome(['meaning','clues'].includes(game.id))
+        }}>{t('Practise again', '再練一次')}</button>
       </div>
       {run.answers.map((answer, i) => <Feedback key={i} item={answer} step={steps[i]} t={t} />)}
       <PinMaker run={run} pins={pins} {...controls} />
@@ -160,7 +205,7 @@ function Round({ game, card, run, pins, leave, ...controls }: Controls & {
         <button className="game-primary" onClick={() => show(false)}>{t('Next step', '下一步')}</button>
         <button onClick={leave}>{t('Pause and return', '暫停並返回')}</button>
       </div>
-    </> : <Challenge key={run?.revision ?? 0} step={steps[index]} index={index} initial={run?.draft ?? blank}
+    </> : <Challenge {...scene} key={run?.revision ?? 0} step={steps[index]} index={index} initial={run?.draft ?? blank}
       t={t} busy={busy} submit={submit} />}
   </div>
 }
@@ -200,6 +245,12 @@ function StudentGames({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
   const card = version === '1' ? undefined : chosen ?? unfinished ?? suggested[0] ?? saved[0]
   const runFor = (id: string) => data.runs.find(run => run.activityId === id &&
     run.contentVersion === (id === 'missed' ? card?.contentVersion ?? '1' : '1'))
+  const interrupted = games.find(game => {
+    const run = runFor(game.id)
+    return run && !run.completed
+  })
+  const next = interrupted ?? games.find(game => game.id === 'spelling' && !runFor(game.id)) ?? games.find(game => !runFor(game.id))
+  const completed = new Set(data.runs.filter(run => run.completed).map(run => run.activityId)).size
   const start = async (game: Game) => {
     if (game.id === 'missed') {
       // Save the chosen edition before a review on another device can change the suggestions.
@@ -217,23 +268,34 @@ function StudentGames({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
       selected ? <Round key={selected.id + (selected.id === 'missed' ? card?.contentVersion ?? '1' : '')}
         game={selected} card={selected.id === 'missed' ? card : undefined} run={runFor(selected.id)}
         busy={busy} save={load} pins={data.showcase} t={t} leave={back} /> : <>
-        <div className="game-banner game-row">
-          <div>
-            <p className="game-kicker">{t('English · at your pace', '英語 · 按自己的步伐')}</p>
-            <h1 ref={heading}>{t('Practice games', '練習遊戲')}</h1>
-            <p>{t('Try a pair of challenges. Earn marks for trying, reading again and explaining your thinking.',
-              '每項有兩個挑戰。嘗試、重讀和解釋想法都可獲得印記。')}</p>
-          </div>
+        <header className="game-row">
+          <h1 ref={heading}>{t('Practice games', '練習遊戲')}</h1>
+          <strong className="game-gold">{completed} {t('buildings lit', '座建築已亮燈')}</strong>
           {data.wallEnabled && <button id="game-link-wall" onClick={() => open(true)}>{t('Class wall', '班級牆')}</button>}
-        </div>
-        {groups.map(group => <section className="game-flow" key={group.title[0]}>
-          <h2>{t(...group.title)}</h2>
-          <div className="game-grid">{group.games.map(game => {
+        </header>
+        {next && <section className="game-banner" aria-label={t('Your next challenge', '下一個挑戰')}>
+          <div className="game-flow">
+            <p>{t('Your next challenge', '下一個挑戰')}</p>
+            <h2>{t(...scenes[next.id])} · {t(...next.name)}</h2>
+            <p>{t(...next.purpose)} {interrupted && t('Continue at step ', '繼續第 ') + ((runFor(next.id)?.progress ?? 0) + 1) + ' / 2'}</p>
+            <button className="pilot-primary" disabled={busy} onClick={() => void start(next)}>
+              {interrupted ? t('Resume game', '繼續遊戲') : t('Play now', '立即開始')}
+            </button>
+          </div>
+          {next.id === 'spelling' ? <Bay /> : <HarbourFerry />}
+        </section>}
+        {goals.map(group => <section className="game-group" key={group.icon} aria-labelledby={'goal-' + group.icon}>
+          <h2 id={'goal-' + group.icon}><NavIcon name={group.icon} />{t(group.title[0], group.title[1])}</h2>
+          <div className="game-grid">{games.filter(game => group.ids.some(id => id === game.id)).map(game => {
             const run = runFor(game.id)
             const name = t(...game.name)
             const label = run?.completed ? t('Review ', '回看') : run ? t('Continue ', '繼續') : t('Start ', '開始')
-            return <article className="game-panel game-tile game-flow" key={game.id}>
-              <h3>{name}</h3><p>{t(...game.purpose)}</p>
+            return <article className="game-tile game-flow" key={game.id}>
+              {game.id === 'spelling' && <Bay/>}
+              {game.id === 'speech' && <div className="game-crates" aria-hidden="true"><span>noun</span><span>verb</span><span>adj</span></div>}
+              {game.id === 'prepositions' && <PositionPicture/>}
+              <h3>{t(...scenes[game.id])}</h3><p><b>{t('Goal','目標')}</b> · {t(...game.purpose)}</p>
+              <p className="game-mode">{challengeType(game, t)} · {t('2 steps', '兩步')}</p>
               {game.id === 'missed' && (saved.length || suggested.length ? <label>{t('Choose a word', '選擇單詞')}
                 <select disabled={busy} value={card?.contentVersion ?? '1'} onChange={event => choose(event.target.value)}>
                   {saved.length > 0 && <optgroup label={t('Saved practice', '已儲存的練習')}>
@@ -247,15 +309,20 @@ function StudentGames({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
                   <option value="1">{t('Sample', '樣例')}</option>
                 </select></label> : <p>{t('Try a sample word.', '先試試樣例詞。')}</p>)}
               <div className="game-row">
-                <button id={'game-link-' + game.id} disabled={busy} aria-label={label + name}
+                <button className="pilot-primary" id={'game-link-' + game.id} disabled={busy} aria-label={label + name}
                   onClick={() => void start(game)}>
-                  {label.trim()}</button>
+                  {label.trim()} {name}</button>
                 {run && <span>{run.completed ? t('Finished', '已完成') : t('Step ', '步驟 ') + (run.progress + 1) + ' / 2'}</span>}
               </div>
             </article>
           })}</div>
         </section>)}
-        <section className="game-flow">
+        <GameHarbour completed={completed} t={t}>
+          <h3>{t('My colours', '我的配色')}</h3>
+          <div className="game-row">{Object.entries(themes).map(([key, name]) => <button key={key} disabled={busy}
+            onClick={() => void load({ action: 'dress', theme: key })} aria-pressed={data.theme === key}>{t(name[0], name[1])}</button>)}</div>
+        </GameHarbour>
+        <section className="game-flow game-panel">
           <h2>{t('My private showcase', '我的私人精選')} · {data.showcase.length} / 4</h2>
           <p>{t('Choose up to four designs after practice. Removing a card also withdraws all shared copies.',
             '完成後可選最多四張卡片。移除卡片會一併撤回所有分享。')}</p>
@@ -268,9 +335,8 @@ function StudentGames({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
                 {t('Remove card', '移除卡片')}</button>
             </article>
           })}</div>
-          <h3>{t('My colours', '我的配色')}</h3>
-          <div className="game-row">{Object.entries(themes).map(([key, name]) => <button key={key} disabled={busy}
-            onClick={() => void load({ action: 'dress', theme: key })} aria-pressed={data.theme === key}>{t(name[0], name[1])}</button>)}</div>
+          <p>{t('Trying, reading again and explaining a choice earn process marks. Your answers stay private.',
+            '主動嘗試、重讀和解釋想法都可獲得學習印記。答案只供自己查看。')}</p>
         </section>
       </>}
   </div>

@@ -1,0 +1,64 @@
+.student-home .student-content.home-dashboard { width: 100%; padding: 0; }
+.home-greeting, .home-greeting > span {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.home-greeting h1 { font-size: 1.67rem; line-height: 1.2; }
+.home-greeting > span {
+  background: #fffdf8;
+  border: 1px solid var(--line);
+  border-radius: 26px;
+  padding: 6px 16px;
+  gap: 4px 12px;
+  font-size: .94rem;
+}
+.home-greeting strong { background: var(--gold); padding: 0 12px; border-radius: 18px; }
+.home-dashboard :is(.home-practice, .home-extras, .home-check) h2 { font-size: 1.167rem; }
+.home-dashboard :is(.home-practice, .home-extras, .home-check) a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--forest);
+  text-underline-offset: .2em;
+  font-weight: 700;
+}
+.home-practice, .home-extras { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: 18px; }
+.home-practice, .home-extras section, .home-check {
+  background: var(--card-paper, #fffdf8);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.home-practice { padding: 18px 22px; align-items: stretch; }
+.home-practice > div { align-self: center; }
+.home-dashboard .home-practice > a {
+  flex-direction: column;
+  justify-content: center;
+  align-items: start;
+  gap: 4px;
+  border-radius: 10px;
+  padding: 14px 18px;
+  color: var(--ink);
+  font-weight: inherit;
+  text-decoration: none;
+  background: #f6dec8;
+}
+.home-dashboard .home-practice > a:last-child { background: #dcebea; }
+.home-dashboard .home-practice > a:hover strong { text-decoration: underline; }
+.home-extras section, .home-check { padding-bottom: 16px; }
+.home-extras h2, .home-check h2 { background: #f6e1d6; border-radius: 15px 15px 0 0; padding: 13px 22px; }
+.home-journal h2 { background: #fbe9b4; }
+.home-games h2 { background: #d1e5ec; }
+.home-check h2 { background: #e7e2ef; }
+.home-extras p, .home-check p { padding: 18px 22px 8px; }
+.home-extras :is(a,button), .home-check a { margin-inline: 22px; }
+.home-dashboard .home-extras a { display: flex; flex-wrap: wrap; gap: .25em; }
+.home-check { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.home-check h2 { grid-column: 1 / -1; }
+.home-check a { margin-top: 10px; }
+@container learner-home (max-width: 650px) {
+  .home-check { grid-template-columns: minmax(0, 1fr); }
+  .home-practice { gap: 12px; padding: 16px; }
+  .home-greeting h1 { font-size: 1.45rem; }
+}

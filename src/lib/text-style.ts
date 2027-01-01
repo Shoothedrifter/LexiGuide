@@ -1,4 +1,5 @@
 // Device presentation only. Reading permissions and attempts never enter this record.
+export const READER_FONTS = ['sans', 'serif', 'mono', 'verdana', 'system'] as const
 export const TEXT_LAYOUTS = ['standard', 'spaced', 'short-lines'] as const
 export const MARKINGS = ['off', 'syllables', 'morphemes', 'grammar'] as const
 export type Marking = typeof MARKINGS[number]
@@ -9,7 +10,7 @@ export interface TextStyle {
   lineHeight: number
   fontWeight: number
   lineWidth: number
-  fontFamily: 'sans' | 'serif' | 'mono'
+  fontFamily: typeof READER_FONTS[number]
 }
 export type DisplayPreferences = TextStyle & { marking: Marking }
 export const defaultStyle: TextStyle = {
@@ -33,12 +34,14 @@ export function displayPreferences(input: unknown): DisplayPreferences {
     lineHeight: limit(data.lineHeight, 1.4, 2.4, layout.lineHeight),
     fontWeight: limit(data.fontWeight, 400, 700, defaultStyle.fontWeight),
     lineWidth: limit(data.lineWidth, 30, 80, layout.lineWidth),
-    fontFamily: data.fontFamily === 'serif' || data.fontFamily === 'mono' ? data.fontFamily : 'sans',
+    fontFamily: READER_FONTS.find(x => x === data.fontFamily) ?? 'sans',
     marking: MARKINGS.find(x => x === data.marking) ?? 'off',
   }
 }
 
-const fonts = {
+export const fonts = {
+  verdana: 'Verdana, Geneva, sans-serif',
+  system: 'system-ui, sans-serif',
   sans: "'Atkinson Hyperlegible Reader', Arial, sans-serif",
   serif: 'Georgia, serif',
   mono: "'Courier New', monospace",

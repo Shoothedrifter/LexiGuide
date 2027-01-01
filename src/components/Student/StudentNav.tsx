@@ -1,7 +1,8 @@
 import { useLayoutEffect, type ComponentProps, type ReactNode } from 'react'
 import { useLocale } from '../../lib/locale'
+import { HomeHelp } from '../Layout/HomeHelp'
 import { LanguageSwitch } from './LanguageSwitch'
-import { BrandLogo } from '../Brand/BrandLogo'
+import { NavIcon, RoleLayout, SubjectSwitch } from '../Layout/RoleLayout'
 import { isMePage, isPracticePage, navigate, studentRoute } from '../../lib/student-navigation'
 import '../GoalSetter/student-home.css'
 
@@ -44,13 +45,23 @@ export function PageLink({ href, children, onClick, returnTo, ...props }: Compon
   }}>{children}</a>
 }
 
-export function StudentHeader({ active, children }: { active: StudentTab; children?: ReactNode }) {
-  const zh = useLocale().lang === 'zh'
-  return <header className="student-home student-bar portal-header">
-    <PageLink href="#student-home" aria-label={zh ? '學生首頁' : 'Student home'}><BrandLogo /></PageLink>
-    <nav aria-label={zh ? '學生導覽' : 'Student navigation'}>
-      {tabs.map(([tab, chinese, hash]) => <PageLink key={tab} href={hash} aria-current={active === tab ? 'page' : undefined}>{zh ? chinese : tab}</PageLink>)}
-    </nav>
-    <div className="home-tools">{children}<LanguageSwitch /></div>
-  </header>
+export function StudentLayout({ active, children }: { active: StudentTab; children: ReactNode }) {
+  const { t } = useLocale()
+  const chinese = studentRoute().startsWith('#practice/chinese')
+  return <RoleLayout label={t('Student navigation', '學生導覽')}
+    help={active === 'Home' && studentRoute() === '#student-home' && <HomeHelp role="student" />}
+    identity={<>
+      <span className="role-caption">LexiGuide</span>
+      <PageLink className="role-badge" href="#student-home" aria-label={t('Student home', '學生首頁')}>{t('Student', '學生')}</PageLink>
+      <PageLink href="#demo">{t('Demo classroom', '示範課室')}</PageLink>
+      <a href="#city-report">{t('Teacher report', '教師報告')}</a>
+    </>}
+    tools={<><LanguageSwitch />{active === 'Home' && <PageLink className="role-action" href="#me/settings"
+      aria-label={t('Settings', '設定')}><NavIcon name="Settings" /><span>{t('Settings', '設定')}</span></PageLink>}</>}
+    subject={<SubjectSwitch chinese={chinese} onChange={zh => navigate(zh ? '#practice/chinese' : '#student-home')} />}
+    navigation={tabs.map(([tab, zh, hash]) => <PageLink key={tab} href={hash} aria-current={active === tab ? 'page' : undefined}>
+      <NavIcon name={tab} /><span>{t(tab, zh)}</span>
+    </PageLink>)}>
+    {children}
+  </RoleLayout>
 }

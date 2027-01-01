@@ -203,6 +203,7 @@ async def test_unrecorded_evaluation_is_not_backfilled_from_answers(pilot_env):
     result = await weekly(family)
     assert result["coverage"]["questions"] == 0 and result["summary"]["difficulty"] is None
     assert len(result["releasedItems"]) == 1
+    assert result["skills"] == {"current": {}, "previous": {}}
 
 
 async def test_rebound_guardian_requires_a_new_explicit_release_without_waiting_for_cleanup(pilot_env):
@@ -287,3 +288,29 @@ async def test_c04_upgrade_preserves_only_already_confirmed_full_releases(pilot_
         assert [q["number"] for q in released["evidence"]] == [1, 2, 3]
         assert versions(db, row, "guardian-b") == []
         assert versions(db, row, teacher=True)[0]["shareRevision"] == 1
+
+
+async def test_skill_counts_only_use_live_shared_versions_in_two_windows(pilot_env):
+    teacher, _, old = await submitted(pilot_env, "Earlier reading", hint=True)
+    await share(teacher, old, V1)
+    pilot_env.advance(7 * DAY_MS)
+    teacher, student, latest = await submitted(pilot_env, "New reading")
+    family = await pilot_env.client("guardian-a")
+    await submitted(pilot_env, "Never shared", hint=True)
+    await share(teacher, latest, V1)
+    await post(student, latest + "/submissions", {
+        "expectedVersion": 1, "requestId": str(uuid4()), "reflection": "Not a new exercise"})
+    await share(teacher, latest, V1 | {"version": 2})
+    week = await weekly(family)
+    assert week["skills"] == {
+        "current": {"explicit-evidence": {"questions": 3, "withHelp": 0}},
+        "previous": {"explicit-evidence": {"questions": 3, "withHelp": 1}},
+    }
+    assert [item["submitted"] for item in week["releasedItems"]] == ["2027-01-22", "2027-01-22"]
+    assert "Earlier reading" not in str(week) and "Never shared" not in str(week)
+    await post(teacher, old + "/unshare", V1)
+    assert (await weekly(family))["skills"]["previous"] == {}
+    await post(teacher, latest + "/unshare", V1 | {"version": 2})
+    assert (await weekly(family))["skills"]["current"] == week["skills"]["current"]
+    await post(teacher, latest + "/unshare", V1)
+    assert (await weekly(family))["skills"] == {"current": {}, "previous": {}}

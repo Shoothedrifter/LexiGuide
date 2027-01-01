@@ -12,6 +12,10 @@ export default async function wordAssignment({ signIn, button, assert, api }) {
     await page.locator('.word-desk h1').waitFor()
   }
   await open(teacher)
+  await teacher.setViewportSize({ width: 1440, height: 900 })
+  const form = await teacher.locator('.word-form').boundingBox()
+  assert(form.width <= 642, 'Word form should leave room for the results column')
+  await teacher.setViewportSize({ width: 375, height: 812 })
   const title = teacher.getByLabel('Pack title', { exact: true })
   const input = teacher.getByRole('textbox', { name: 'Word list', exact: true })
   await title.fill('Saturday walk')
@@ -31,14 +35,35 @@ export default async function wordAssignment({ signIn, button, assert, api }) {
   await button(learner, 'city · word meaning').press('Enter')
   await learner.getByRole('dialog').getByText('Leo moved to a new city last month.', { exact: true }).waitFor()
   await button(learner, 'Back to sentence').press('Enter')
+  // The dialog close event is queued. A subsequent navigation must keep its new focus.
+  await button(learner, 'city · word meaning').press('Enter')
+  await learner.getByRole('dialog').waitFor()
+  const keptFocus = await button(learner, 'Back to workspace').evaluate(back => new Promise(resolve => {
+    const dialog = document.querySelector('dialog[open]')
+    dialog.addEventListener('close', () => requestAnimationFrame(() => resolve(document.activeElement === back)), { once: true })
+    dialog.close()
+    back.focus()
+  }))
+  assert(keptFocus, 'A delayed word dialog close stole navigation focus')
   await button(learner, 'Back to workspace').press('Enter')
   await open(learner)
+  await button(learner, 'Star city').waitFor()
+  const classModes = learner.getByRole('group', { name: 'Class practice activities' }).getByRole('button')
+  assert(await classModes.count() === 6, 'Missing class practice shortcuts')
+  await classModes.nth(1).press('Enter')
+  await button(learner, 'Show meaning').press('Enter')
+  await learner.getByRole('combobox', { name: 'Practice mode', exact: true }).selectOption('spell')
+  await button(learner, 'Back to words').press('Enter')
+  assert((await api(second, reviews)).body.assignments[0].cards[0].result == null, 'Switching modes recorded an answer')
   await button(learner, 'Star city').press('Enter')
   await button(learner, 'Unstar city').waitFor()
   await button(learner, 'Read source for city').press('Enter')
   await learner.locator('.word-source mark').filter({ hasText: 'Leo moved to a new city last month.' }).waitFor()
   await button(learner, 'Back to words').press('Enter')
   await button(learner, 'Review due words').press('Enter')
+  await learner.setViewportSize({ width: 1440, height: 900 })
+  assert((await learner.locator('.word-round').boundingBox()).width === 680, 'Flashcards should use short-form width')
+  await learner.setViewportSize({ width: 375, height: 812 })
   await button(learner, 'Show meaning').press('Enter')
   const pending = learner.waitForRequest(request => request.url().endsWith(reviews) && request.method() === 'POST')
   await button(learner, 'Try again tomorrow').press('Enter')
@@ -79,6 +104,69 @@ export default async function wordAssignment({ signIn, button, assert, api }) {
     'Reissuing a word reset learning')
   assert(after.assignments[1].cards[0].sentence === 'We crossed the city on foot.', 'Older source changed')
   assert((await api(family, reviews)).status === 404 && !await button(family, 'Word packs').count(), 'Family saw private cards')
+  await title.fill('Things on the walk')
+  await input.fill([
+    'leaf | Part of a plant. | A leaf fell. | leaf',
+    'path | A way to walk. | We took this path. | path',
+    'bench | A long seat. | I sat on the bench. | bench',
+    'hill | A high place. | We walked up a hill. | hill',
+    'gate | An entrance. | The gate closed. | gate',
+    'bird | An animal with feathers. | I saw a bird. | bird',
+  ].join('\n'))
+  // A game is a view of a pinned word pack. Preparing, playing and checking a link
+  // must not publish a pack, upload words, navigate to a provider or leak results.
+  const requests = []
+  const inspect = r => {
+    if (r.method() !== 'GET' || new URL(r.url()).origin !== new URL(teacher.url()).origin) requests.push(r.method())
+  }
+  teacher.on('request', inspect)
+  assert(await button(teacher, 'Make a game').count(), 'Missing teacher game workshop')
+  await button(teacher, 'Make a game').click()
+  await button(teacher, 'Know the meanings').click()
+  await button(teacher, 'Play a preview').press('Enter')
+  await button(teacher, 'Part of a plant.').press('Enter')
+  await teacher.getByText('Correct', { exact: true }).waitFor()
+  await button(teacher, 'Back to the game maker').click()
+  await button(teacher, 'Games from other sites').click()
+  const url = teacher.getByLabel('Game link', { exact: true })
+  const check = button(teacher, 'Check link')
+  await teacher.getByLabel('Display name').fill('Word practice')
+  for (const invalid of ['<iframe src="https://wordwall.net/resource/123"></iframe>', 'https://wordwall.net.example.org/resource/123', 'http://wordwall.net/resource/123']) {
+    await url.fill(invalid)
+    await check.click()
+    await teacher.locator('.game-maker [role=alert]').waitFor()
+    assert(!await teacher.locator('.game-maker a, .game-maker iframe').count(), 'Unsafe link rendered')
+  }
+  await url.fill('https://wordwall.net/resource/12345?student=private#token')
+  await check.click()
+  const safe = teacher.locator('.game-maker a')
+  assert(await safe.getAttribute('href') === 'https://wordwall.net/resource/12345' &&
+    (await safe.getAttribute('rel')).includes('noreferrer'), 'External URL was not reduced to a resource URL')
+  const exported = await teacher.getByRole('textbox', { name: 'Words only', exact: true }).inputValue()
+  assert(exported === 'leaf\npath\nbench\nhill\ngate\nbird', 'Export must contain only approved terms')
+  await button(teacher, 'Remove link').click()
+  await button(teacher, 'Make a game').click()
+  await button(teacher, 'Review before a test').click()
+  await button(teacher, 'Prepare class pack').click()
+  assert(await title.inputValue() === 'Things on the walk' &&
+    await teacher.getByRole('combobox', { name: 'Activity', exact: true }).inputValue() === 'exam', 'Game settings lost in handoff')
+  assert(!requests.length, 'Game preview sent a request')
+  teacher.off('request', inspect)
+  await button(teacher, 'Check words').press('Enter')
+  await button(teacher, 'Assign pack').press('Enter')
+  await teacher.getByText('Things on the walk · v1', { exact: true }).waitFor()
+  await button(second, 'Refresh word packs').press('Enter')
+  await second.getByRole('heading', { name: 'Things on the walk · v1', exact: true }).waitFor()
+  assert(await second.getByRole('heading', { name: 'Private review · 6 due', exact: true }).count(), 'Review total truncated to queue size')
+  const edition = second.locator('.word-edition').filter({ hasText: 'Things on the walk' })
+  await button(edition, 'Play for practice').click()
+  await button(second, 'Part of a plant.').click()
+  await button(second, 'Back to class packs').click()
+  const untouched = (await api(second, reviews)).body.assignments.find(x => x.title === 'Things on the walk')
+  assert(untouched.cards.every(c => c.result == null), 'Optional word game submitted a class answer')
+  await button(second, 'Review due words').press('Enter')
+  await second.getByRole('heading', { name: 'Word 1 / 5', exact: true }).waitFor()
+  await button(second, 'Back to words').press('Enter')
   await button(second, '繁體中文').press('Enter')
   await second.locator('.word-desk').getByRole('heading', { name: '我的詞包', exact: true }).waitFor()
   for (const page of [teacher, learner, second]) {

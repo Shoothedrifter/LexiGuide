@@ -16,6 +16,7 @@ export default async function pdfRedaction({ signIn, button, assert, api }) {
     await button(page, 'Open practice PDF').waitFor()
     assert(await page.locator('.pdf-review input[type=file]').count() === 0, 'Personal PDFs selectable')
   }
+  assert(await teacher.getByRole('heading', { name: 'Before you share' }).isVisible(), 'Missing PDF privacy guide')
   async function review(page, number) {
     await page.getByRole('heading', { name: 'Page ' + number + ' of 2' }).waitFor()
     for (const name of ['name', 'class', 'score']) await key(page, 'Cover ' + name)
@@ -42,6 +43,9 @@ export default async function pdfRedaction({ signIn, button, assert, api }) {
       await page.getByLabel('Teaching purpose').selectOption('discussion')
       await page.getByLabel('Suggested level').selectOption('F2')
     }
+    const followsReview = await button(page, 'Read covered pages').evaluate(el =>
+      !!(el.compareDocumentPosition(document.querySelector('.pdf-review canvas')) & Node.DOCUMENT_POSITION_PRECEDING))
+    assert(followsReview, 'OCR action must follow the covered-page review')
     const before = requests.length
     await review(page, 1)
     await key(page, 'Go to page 2')

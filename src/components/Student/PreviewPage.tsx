@@ -2,7 +2,9 @@ import { lazy, Suspense, type ComponentType } from 'react'
 import type { Lang } from '../EvidenceReading/reading-api'
 import './preview-page.css'
 
-type Props = { lang: Lang; role: 'student' | 'teacher' | 'guardian'; userId: string }
+import type { WorkInquiry } from '../Classroom/FamilyWork'
+
+type Props = { lang: Lang; role: 'student' | 'teacher' | 'guardian'; userId: string; inquiry?: WorkInquiry; explicitContact?: boolean }
 const previews: Record<string, { title: [string, string]; Page: ComponentType<Props> }> = {
   words: { title: ['Word packs', '詞彙包'], Page: lazy(() => import('./WordReviews').then(m => ({ default: m.WordReviews }))) },
   writing: { title: ['Writing workshop', '寫作工房'], Page: lazy(() => import('../Classroom/RubricEditor').then(m => ({ default: m.RubricEditor }))) },
@@ -32,11 +34,11 @@ export function PreviewLinks({ allowed, disabled, lang }: { allowed: string[]; d
   </nav>
 }
 
-export function PreviewPage({ feature, ...props }: Props & { feature: string }) {
+export function PreviewPage({ feature, inquiry, explicitContact, ...props }: Props & { feature: string }) {
   const Page = previews[feature]?.Page
   return <main className="pilot-desk pilot-preview">
     <Suspense fallback={<p role="status">{props.lang === 'en' ? 'Opening…' : '正在開啟…'}</p>}>
-      {Page && <Page {...props} />}
+      {Page && <Page {...props} {...(feature === 'messages' ? { inquiry, explicitContact } : {})} />}
     </Suspense>
   </main>
 }

@@ -24,7 +24,7 @@ export function ProfileForm({ student, busy, nextTask, onBack, onSave, onSaved }
   const [error, setError] = useState('')
   const guestReadings = student ? [] : readingLessons.filter(lesson => guestReadingInTab(lesson))
   return <main className="student-home"><div className="portal-content">
-    <form className="student-profile" onSubmit={e => {
+    <form className="student-profile me-form" onSubmit={e => {
       e.preventDefault()
       if (!name.trim() || busy) return
       try {

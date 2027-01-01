@@ -40,3 +40,13 @@ test('missing UI translations report the offending key and language', async () =
   assert.deepEqual(missingTranslations({ action: { en: 'Continue', zh: '  ' }, test: { zh: '測試' } }), ['action.zh', 'test.en'])
   assert.deepEqual(missingTranslations(uiCopy), [])
 })
+
+test('reading designer keeps five approved font choices and a non-preset size after reload', async () => {
+  const { displayPreferences } = await import('../src/lib/text-style.ts')
+  for (const fontFamily of ['sans', 'serif', 'mono', 'verdana', 'system']) {
+    const style = displayPreferences({ fontFamily, fontSize: 19, marking: 'grammar' })
+    assert.equal(style.fontFamily, fontFamily)
+    assert.equal(style.fontSize, 19)
+    assert.deepEqual(displayPreferences(style), style)
+  }
+})

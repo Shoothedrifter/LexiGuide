@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { WordAudio } from '../Words/WordAudio'
+import './word-reviews.css'
 import { apiRequest, ReadingError, type Lang } from '../EvidenceReading/reading-api'
 
 export type Entry = { word: string; meaning: string; sentence: string; syllables: string[] }
@@ -12,6 +14,26 @@ export const reviews = '/api/me/word-reviews'
 export const activityNames = (lang: Lang) => lang === 'en'
   ? { meaning: 'Meanings', spelling: 'Optional spelling', exam: 'Pre-exam review' }
   : { meaning: '配對詞義', spelling: '自選拼寫', exam: '考前溫習' }
+
+export function modeNames(lang: Lang) {
+  return lang === 'en'
+    ? { learn: 'Learn', flip: 'Flashcards', match: 'Match a meaning', syllables: 'Build syllables', listen: 'Listen and choose', spell: 'Spelling' }
+    : { learn: '學習', flip: '翻卡', match: '配對詞義', syllables: '拼音節', listen: '聆聽並選擇', spell: '拼寫' }
+}
+export function PracticeModes({ lang, start, classroom, disabled, audio = true }: {
+  lang: Lang; start: (mode: Mode) => void; classroom?: boolean; disabled?: boolean; audio?: boolean
+}) {
+  const label = classroom ? (lang === 'en' ? 'Class practice activities' : '課堂練習項目') : (lang === 'en' ? 'Practice activities' : '練習項目')
+  const hints = lang === 'en'
+    ? ['Choose a meaning', 'Turn and check', 'Pair word and meaning', 'Put the parts in order', 'Hear it, choose it', 'Write from memory']
+    : ['選出意思', '翻卡自評', '詞語和意思配對', '依次組合詞語', '聽詞選義', '憑記憶寫出單詞']
+  return <div role="group" aria-label={label} className="mode-grid">
+    {Object.entries(modeNames(lang)).map(([mode, name], i) => <button key={mode} aria-label={name}
+      disabled={disabled || (mode === 'listen' && !audio)} onClick={() => start(mode as Mode)}>
+      <strong>{name}</strong><span>{hints[i]}</span>
+    </button>)}
+  </div>
+}
 
 function shuffle<T>(items: T[]) {
   const copy = [...items]
@@ -40,10 +62,6 @@ export function WordRound({ round, lang, back, lost }: {
   const current = round.cards[index]
   const heading = useRef<HTMLHeadingElement>(null)
   const guard = useRef(false)
-  const labels: Record<Mode, string> = {
-    learn: t('Study', '學習'), flip: t('Flashcards', '翻卡'), match: t('Match a meaning', '配對詞義'),
-    syllables: t('Build syllables', '拼音節'), listen: t('Listen and choose', '聽辨'), spell: t('Spelling', '拼寫'),
-  }
   useEffect(() => { heading.current?.focus() }, [index, changed])
   async function save(answer: Answer) {
     if (guard.current) return
@@ -61,12 +79,16 @@ export function WordRound({ round, lang, back, lost }: {
       else setRetry(answer)
     } finally { guard.current = false; setBusy(false) }
   }
-  return <section className="pilot-paper word-round">
+  return <section className="word-round" data-mode={mode}>
+    <div className="word-actions">
+      <button disabled={busy} onClick={back}>{t('Back to words', '返回詞包')}</button>
+      <h2 ref={heading} tabIndex={-1}>{changed ? t('Progress changed on another device', '其他裝置已更新進度')
+        : current ? t('Word ', '詞語 ') + (index + 1) + ' / ' + round.cards.length : t('Round complete', '本輪完成')}</h2>
+    </div>
+    <progress value={index} max={round.cards.length} aria-label={t('Round progress', '本輪進度')} />
     <p className="lesson-kicker">{round.preview ? t('Extra practice · no changes to your schedule', '自由練習 · 不更改溫習日程')
       : round.classroom ? t('Class pack · each result goes to your teacher', '課堂詞包 · 每題結果會交給老師')
       : t('Private practice · only you see your answers', '私人溫習 · 只有你可查看答案')}</p>
-    <h2 ref={heading} tabIndex={-1}>{changed ? t('Progress changed on another device', '其他裝置已更新進度')
-      : current ? t('Word ', '詞語 ') + (index + 1) + ' / ' + round.cards.length : t('Round complete', '本輪完成')}</h2>
     {last && <div role="status" className="word-feedback">
       <strong>{last.known ? t('Recalled', '記得') : t('Keep practising', '再試一次')}</strong>
       <p lang="en">{last.card.word} · {last.card.meaning}</p>
@@ -76,21 +98,21 @@ export function WordRound({ round, lang, back, lost }: {
     {current && !changed && <>
       <label>{t('Practice mode', '練習模式')}
         <select disabled={busy || !!retry} value={mode} onChange={event => setMode(event.target.value as Mode)}>
-          {Object.entries(labels).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          {Object.entries(modeNames(lang)).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select>
       </label>
-      <Question key={current.cardId + mode} card={current} mode={mode} pool={round.pool} lang={lang}
+      <WordQuestion key={current.cardId + mode} card={current} mode={mode} pool={round.pool} lang={lang}
         disabled={busy || !!retry} submit={known => void save({ cardId: current.cardId, packVersion: current.packVersion,
           reviewId: crypto.randomUUID(), mode, result: known ? 'known' : 'again' })} />
     </>}
     {retry && <div role="alert">{t('Connection lost. Retry this answer to check that it was saved.',
       '連線中斷。請重試以確認答案已儲存。')} <button disabled={busy} onClick={() => void save(retry)}>{t('Retry answer', '重試儲存')}</button></div>}
-    <button disabled={busy} onClick={back}>{t('Back to words', '返回詞包')}</button>
   </section>
 }
 
-function Question({ card, mode, pool, lang, disabled, submit }: {
-  card: Card; mode: Mode; pool: Card[]; lang: Lang; disabled: boolean; submit: (known: boolean) => void
+export function WordQuestion({ card, mode, pool, lang, disabled, submit, personal, revealed, reveal }: {
+  card: Entry & { chinese?: string; sentenceId?: string }; mode: Mode; pool: Entry[]; lang: Lang; disabled: boolean
+  submit: (known: boolean) => void; personal?: boolean; revealed?: boolean; reveal?: () => void
 }) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const [flipped, flip] = useState(false)
@@ -113,31 +135,42 @@ function Question({ card, mode, pool, lang, disabled, submit }: {
     window.speechSynthesis.cancel()
     window.speechSynthesis.speak(speech)
   }
-  const showMeaning = flipped || mode === 'learn' || mode === 'spell' || mode === 'syllables'
+  const shown = revealed ?? flipped
+  const listenLabel = mode === 'listen' ? t('Play word', '播放單詞') : t('Hear this word', '聆聽這個詞語')
+  const audio = personal ? <WordAudio uiLang={lang} text={card.word} sentenceId={card.sentenceId} label={listenLabel} /> :
+    <><button onClick={listen}>{listenLabel}</button>
+      {noVoice && <p role="status">{t('Local English audio is unavailable. Use the written word instead.',
+        '本機沒有可用的英語語音，請看以下單詞。')} <strong lang="en">{card.word}</strong></p>}</>
   return <fieldset className="word-question" disabled={disabled}>
     <legend>{mode === 'listen' ? t('Which meaning did you hear?', '你聽到的單詞是甚麼意思？')
-      : mode === 'spell' ? t('Write the word or switch to another mode.', '寫出單詞，或選用其他模式。')
-      : mode === 'syllables' ? t('Choose the syllables in order.', '依次選擇音節。')
-      : mode === 'match' ? t('Choose its meaning.', '選出詞義。') : t('Think of the meaning.', '想想這個詞的意思。')}</legend>
-    {['learn', 'flip', 'match'].includes(mode) && <h3 lang="en">{card.word}</h3>}
-    {showMeaning && <p lang="en">{card.meaning}</p>}
-    {mode === 'listen' && <>
-      <button onClick={listen}>{t('Play word', '播放單詞')}</button>
-      {noVoice && <p role="status">{t('Local English audio is unavailable. Use the written word instead.',
-        '本機沒有可用的英語語音，請看以下單詞。')} <strong lang="en">{card.word}</strong></p>}
-    </>}
-    {(mode === 'match' || mode === 'listen') && options.map(text =>
-      <button lang="en" key={text} onClick={() => submit(text === card.meaning)}>{text}</button>)}
-    {(mode === 'learn' || mode === 'flip') && (showMeaning ? <>
-      <blockquote lang="en">{card.sentence}</blockquote>
-      <div className="word-actions"><button onClick={() => submit(false)}>{t('Try again tomorrow', '明天再練')}</button>
-        <button className="pilot-primary" onClick={() => submit(true)}>{t('I remembered', '我記得')}</button></div>
-    </> : <button className="pilot-primary" onClick={() => flip(true)}>{t('Show meaning', '顯示詞義')}</button>)}
+      : mode === 'spell' ? t('Write the word from memory.', '憑記憶寫出單詞。')
+      : mode === 'syllables' ? t('Choose the parts in order.', '依次選擇詞語的各部分。')
+      : mode === 'match' ? t('Pair the word with its meaning.', '把單詞和詞義配對。') : t('Think of the meaning.', '想想這個詞的意思。')}</legend>
+    {mode === 'flip' && (shown ? <>
+      <div className="word-face"><h3 lang="en">{card.word}</h3><p lang="en">{card.meaning}</p>
+        {lang === 'zh' && card.chinese && <p>{card.chinese}</p>}
+        {card.sentence && <blockquote lang="en">{card.sentence}</blockquote>}</div>
+      <div className="word-actions"><button onClick={() => submit(false)}>
+        {personal ? t('Not yet', '還未記得') : t('Try again tomorrow', '明天再練')}</button>
+        <button className="pilot-primary" onClick={() => submit(true)}>
+          {personal ? t('I knew it', '我記得') : t('I remembered', '我記得')}</button></div>
+    </> : <div className="word-face word-front">
+      <h3 lang="en" aria-label={card.word}>{card.syllables.join('·')}</h3>
+      <button onClick={() => reveal ? reveal() : flip(true)}>{t('Show meaning', '顯示詞義')}</button>
+    </div>)}
+    {mode === 'learn' && <h3 lang="en">{card.syllables.join('·')}</h3>}
+    {(mode === 'spell' || mode === 'syllables') && <p lang="en">{card.meaning}</p>}
+    <div className="word-actions">{audio}</div>
+    {['match', 'learn', 'listen'].includes(mode) && <div className="word-options">
+      {mode === 'match' && <strong lang="en">{card.word}</strong>}
+      <div>{options.map(text => <button lang="en" key={text} onClick={() => submit(text === card.meaning)}>{text}</button>)}</div>
+    </div>}
     {mode === 'syllables' && <>
+      <div className="word-slots" role="status" lang="en">{card.syllables.map((_, i) =>
+        <span key={i}>{tiles[chosen[i]] || ' '}</span>)}</div>
       <div className="word-actions">{tiles.map((part, i) =>
         <button key={i} disabled={chosen.includes(i) || chosen.length === card.syllables.length} lang="en"
           onClick={() => choose([...chosen, i])}>{part}</button>)}</div>
-      <p role="status" lang="en">{chosen.map(i => tiles[i]).join(' · ') || '…'}</p>
       <div className="word-actions">
         <button disabled={!chosen.length} onClick={() => choose(chosen.slice(0, -1))}>{t('Undo', '復原')}</button>
         <button className="pilot-primary" disabled={chosen.length !== card.syllables.length}

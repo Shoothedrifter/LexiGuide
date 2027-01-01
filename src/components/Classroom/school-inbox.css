@@ -1,7 +1,33 @@
-.school-inbox { max-width: 46rem; margin: auto; }
-.school-inbox label, .school-inbox select, .school-inbox small { display: block; margin-block: .55rem; }
-.school-inbox p { white-space: pre-line; }
-.school-inbox .pilot-paper { margin-top: 1rem; }
-.school-inbox .inbox-in, .school-inbox .inbox-out { margin-block: .65rem; padding: .55rem 1rem; background: #eef4f2; border-radius: .8rem; }
-.school-inbox .inbox-out { margin-left: 1.25rem; background: #fff4d8; }
-.school-inbox button { margin: .5rem .4rem .25rem 0; }
+.school-inbox {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:18px;
+  container:inbox / inline-size;
+}
+.school-inbox header, .school-inbox .inbox-actions { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+.pilot-site .school-inbox header h1 { margin-inline-end:auto; color:var(--ink); font-size:1.667rem; line-height:1.2; }
+.school-inbox label { display:grid; gap:6px; font-weight:700; min-width:0; }
+.school-inbox select, .school-inbox textarea { display:block; width:100%; min-height:48px; font-weight:400; }
+.school-inbox p { white-space:pre-wrap; }
+.school-inbox .inbox-contact { width:min(100%,680px); }
+.inbox-layout { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,1fr); gap:24px 36px; align-items:start; }
+.school-inbox .pilot-paper { grid-template-columns:minmax(0,1fr); gap:14px; }
+.school-inbox h2 { border-bottom:3px solid #dfeae3; padding-bottom:10px; }
+.school-inbox .inbox-in, .school-inbox .inbox-out, .school-inbox .inbox-guidance {
+  padding:14px 16px; background:#eee9d9; border-radius:14px;
+}
+.school-inbox .inbox-in { margin-inline-end:1.25rem; border-bottom-left-radius:3px; }
+.school-inbox .inbox-out { margin-inline-start:1.25rem; background:#dfebe3; border-bottom-right-radius:3px; }
+.school-inbox article small { display:block; font-weight:700; margin-bottom:6px; }
+.school-inbox button { justify-self:start; }
+.school-inbox [role=status] { grid-column:1/-1; }
+.school-inbox [role=status]:empty { display:none; }
+@container inbox (max-width:740px) {
+  .inbox-layout { grid-template-columns:minmax(0,1fr); gap:16px; }
+  .pilot-site .school-inbox header h1 { font-size:1.445rem; }
+}
+.school-inbox .family-prompts { display:flex; flex-wrap:wrap; gap:10px; }
+.pilot-preview .school-inbox .family-prompts button { padding:9px 12px; }
+.pilot-preview .school-inbox .family-prompts button[aria-pressed=true] { background:#dfebe3; color:var(--forest); }
+.school-inbox .inbox-identities { margin:0; padding-inline-start:1.5em; overflow-wrap:anywhere; }
+.school-inbox .inbox-identity { overflow-wrap:anywhere; }

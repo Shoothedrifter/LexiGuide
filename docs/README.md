@@ -23,6 +23,10 @@
 
 ## 产品迭代
 
+[Wade V9 界面对齐方案](product/wade-v9-ui-alignment.md) · [39 个路由与 170 个页面状态](product/wade-v9-ui-inventory.md) · [首批实施清单](superpowers/plans/2027-01-01-wade-v9-ui.md) · [P0 界面验收与三栏对照](evaluations/WADE_V9_UI_P0.md) · [P1 实施清单](superpowers/plans/2027-01-01-wade-v9-ui-p1.md) · [P1 十个模块验收与三栏对照](evaluations/WADE_V9_UI_P1.md) · [P2 实施清单](superpowers/plans/2027-01-01-wade-v9-ui-p2.md) · [P2 六个模块验收与三栏对照](evaluations/WADE_V9_UI_P2.md)
+
+[P0–P2 界面复查](evaluations/WADE_V9_UI_REAUDIT.md) · [318 条画面与组件差异](product/wade-v9-ui-reaudit-index.md) · [P3 界面优化实施计划](superpowers/plans/2027-01-02-wade-v9-ui-p3.md) · [P3.0 家校沟通与阅读提示验收](evaluations/WADE_V9_UI_P3_0.md) · [P3.1 五个模块验收](evaluations/WADE_V9_UI_P3_1.md)
+
 [P0 A–E 联调与 G01–G13 整体验收](evaluations/WADE_V9_ACCEPTANCE.md) · [Wade V9 总计划](superpowers/plans/2027-01-01-wade-v9.md) · [阶段 A 演示验收](evaluations/WADE_V9_DEMO.md) · [阶段 B 试点安全验收](evaluations/WADE_V9_SAFETY.md) · [阶段 C 学习验收](evaluations/WADE_V9_LEARNING.md) · [阶段 D 三端与六周演练](evaluations/WADE_V9_PILOT.md) · [阶段 E 教学扩展验收](evaluations/WADE_V9_EXTENSIONS.md) · [容量与扩容条件](operations/PILOT_SCALE.md) · [题库校审](evaluations/WADE_V9_CONTENT.md) · [试点数据操作与恢复](operations/PILOT_DATA.md)
 
 [Wade V9 演示版工程验收](evaluations/WADE_V9_DEMO.md)记录 A01–A06 实现、九项检查、双窗口计时、回退构建和待签认事项。

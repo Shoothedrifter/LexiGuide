@@ -26,6 +26,17 @@ async initial => {
   try {
     await p.goto(origin)
     await goMe()
+    await active(me, 'My page')
+    const order = await me.getByRole('link').allTextContents()
+    if (order.join('|') !== 'My page|How I learn|Trophies|My learning|Effort and mood|Set up') throw Error('Me sections do not follow the prototype')
+    async function columns(selector) {
+      await p.setViewportSize({ width: 1440, height: 900 })
+      const widths = await p.locator(selector).evaluate(el => getComputedStyle(el).gridTemplateColumns)
+      if (widths !== '642px 402px') throw Error(selector + ' columns: ' + widths)
+      await p.setViewportSize({ width: 375, height: 812 })
+      await noOverflow()
+    }
+    await columns('.me-columns')
     await pressLink('Games')
     await active(nav, 'Me')
     await pressLink('Start exercise')
@@ -35,7 +46,14 @@ async initial => {
     await route('#me')
     if (!await link('Games').evaluate(el => el === document.activeElement)) throw Error('Return focus lost on My page')
     await pressLink('Set up')
+    await pressLink('School practice')
+    if (await link('Back to My page').getAttribute('href', { timeout: 2000 }) !== '#me/setup') throw Error('Lost the originating Me section')
+    await pressLink('Back to My page')
+    await route('#me/setup')
+    if (!await link('School practice').evaluate(el => el === document.activeElement)) throw Error('Lost the shortcut focus on Set up')
     await pressLink('Starting check')
+    await link('writing · Start').waitFor()
+    if (await p.locator('.check-list [href^="#check/"]').count() !== 4) throw Error('Missing individual starting checks')
     await pressLink('writing · Start')
     const draft = 'The library has a bright window.'
     await p.getByLabel('My response').fill(draft)
@@ -69,6 +87,11 @@ async initial => {
     await active(me, 'My page')
     await pressLink('Set up')
     await pressLink('Settings')
+    await columns('.layout-designer')
+    await p.locator('main #font').focus()
+    await p.keyboard.press('ArrowRight')
+    await p.reload()
+    if (await p.locator('main #font').inputValue() !== '19') throw Error('Existing continuous font size was rounded to a preset')
     await p.getByLabel('Try a layout').selectOption('spaced')
     await button('Light green').click()
     await p.reload()
@@ -84,6 +107,7 @@ async initial => {
     const choices = { reading: 'Rosa decided to walk home.', words: 'Pavement', writing: draft, speaking: 'A sentence' }
     for (const [skill, answer] of Object.entries(choices)) {
       await pressLink(skill + (skill === 'writing' ? ' · Continue' : ' · Start'))
+      if (skill === 'reading') await columns('.check-reading')
       if (skill === 'writing') {
         if (await p.getByLabel('My response').inputValue() !== draft) throw Error('Guest check did not transfer')
       } else await radio(answer).check()
@@ -135,6 +159,8 @@ async initial => {
       } else {
         await nav.getByRole('link', { name: 'Home', exact: true }).click()
         await pressLink('School practice, languages and games')
+        await link(zh ? '從短文找線索' : 'Read a short notice').waitFor()
+        if (await p.locator('.practice-hub article a').count() < 4) throw Error('Missing practice destinations')
         await pressLink(zh ? '從短文找線索' : 'Read a short notice')
         await active(nav, 'Home')
       }
@@ -147,6 +173,9 @@ async initial => {
         await route('#practice/dse')
       }
       await pressLink(category === 'game' ? 'Continue exercise' : zh ? '開始練習' : 'Start exercise')
+      await p.setViewportSize({ width: 1440, height: 900 })
+      if (await p.locator('.practice-exercise').evaluate(el => el.getBoundingClientRect().width) > 680) throw Error('Drill too wide')
+      await p.setViewportSize({ width: 375, height: 812 })
       if (category === 'game') {
         await seen('re')
         await button('read').click()

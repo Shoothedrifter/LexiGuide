@@ -1,5 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiRequest, ReadingError, type Lang } from '../EvidenceReading/reading-api'
+import { FamilyPrompts, type Intent } from './FamilySchool'
+import type { WorkInquiry, WritingDesk } from './FamilyWork'
+import { useFamilyRelease } from './FamilyRelease'
 import './school-inbox.css'
 
 const root = '/api/pilot/threads'
@@ -13,49 +16,77 @@ type Thread = { id: string; contact: string; learnerId: string; classId: string;
 type Draft = { draft: string; sources: string[] }
 type Props = { role: string; lang: Lang }
 
-export function TeacherInbox({ role, lang }: Props) {
+type InboxProps = Props & { userId: string; inquiry?: WorkInquiry; explicitContact?: boolean }
+
+export function TeacherInbox({ role, lang, userId, inquiry, explicitContact }: InboxProps) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const [threads, setThreads] = useState<Thread[]>([])
   const [selected, select] = useState('')
   const [error, setError] = useState(false)
+  const reading = useFamilyRelease<{ releasedItems: { version: number }[] }>(inquiry?.kind === 'reading'
+    ? '/api/pilot/children/' + encodeURIComponent(inquiry.learnerId) + '/week' : undefined)
+  const writing = useFamilyRelease<WritingDesk>(inquiry?.kind === 'writing' ? '/api/pilot/writing' : undefined)
+  const source = inquiry?.kind === 'writing' ? writing : reading
+  const pending = !!inquiry && !source.data && !source.error
+  const valid = !inquiry || (inquiry.kind === 'reading'
+    ? !!reading.data && !!inquiry.releaseTag && reading.etag === inquiry.releaseTag
+    : writing.data?.userId === userId && writing.data.works.some(work => work.id === inquiry.workId &&
+      work.learnerId === inquiry.learnerId && work.versions.some(v => v.version === inquiry.version)))
+  const firstLoad = useRef(true)
   const sequence = useRef(0)
-  function close() { sequence.current++; setThreads([]); select(''); setError(true) }
-  async function refresh() {
+  const close = useCallback(() => { sequence.current++; setThreads([]); select(''); setError(true) }, [])
+  const refresh = useCallback(async () => {
     const request = ++sequence.current
     try {
       const { threads: data } = await apiRequest<{ threads: Thread[] }>(root)
       if (request !== sequence.current) return
       setError(false)
-      setThreads(data)
-      select(id => data.some(row => row.id === id) ? id : data[0]?.id ?? '')
+      const candidates = inquiry ? data.filter(row => row.learnerId === inquiry.learnerId &&
+        (!inquiry.classId || inquiry.classId === row.classId) && (!inquiry.threadId || inquiry.threadId === row.id)) : data
+      const autoSelect = firstLoad.current && candidates.length > 0 && (inquiry
+        ? candidates.length === 1 && !!(inquiry.classId || inquiry.threadId) : !explicitContact)
+      firstLoad.current = false
+      setThreads(candidates)
+      select(id => candidates.some(row => row.id === id) ? id : autoSelect ? candidates[0].id : '')
     } catch { if (request === sequence.current) close() }
-  }
+  }, [inquiry, explicitContact, close])
   useEffect(() => {
     const check = () => { if (!document.hidden) void refresh() }
     check()
     const timer = setInterval(check, 15000)
     document.addEventListener('visibilitychange', check)
     return () => { clearInterval(timer); sequence.current++; document.removeEventListener('visibilitychange', check) }
-  }, [])
+  }, [refresh])
   const current = threads.find(item => item.id === selected)
   return <section className="school-inbox">
-    <h1>{t('School inbox', '校內信箱')}</h1>
+    <header><h1>{t('School inbox', '校內信箱')}</h1>
+      <button onClick={() => {
+        if (inquiry) source.retry()
+        void refresh()
+      }}>{t('Refresh inbox', '更新信箱')}</button>
+    </header>
     <p>{t('Messages stay in this school inbox. No email or phone notifications.', '訊息僅在校內信箱顯示，不會寄出電郵或手機通知。')}</p>
-    <button onClick={refresh}>{t('Refresh inbox', '更新信箱')}</button>
     {error && <p role="alert">{t('Unable to open this inbox. Check your connection and access.', '未能開啟信箱。請檢查網絡及權限。')}</p>}
-    {current && <><label>{t('Contact', '聯絡人')}<select value={selected} onChange={e => select(e.target.value)}>
+    {!valid && !pending && <p role="status">{t('This shared work is no longer available. Reopen the family catalogue.', '這份分享作品已無法核實，請重新開啟家庭作品目錄。')}</p>}
+    {valid && !error && <><label className="inbox-contact">{t('Contact', '聯絡人')}<select value={selected} onChange={e => select(e.target.value)}>
+      <option value="">{t('Choose a contact', '選擇聯絡人')}</option>
       {threads.map(row => <option key={row.id} value={row.id}>{row.contact} · {row.learnerId} · {row.classId} · {row.unread} {t('unread','未讀')}{row.needsReply && t(' · Reply due',' · 待回覆')}</option>)}
     </select></label>
-    <Conversation key={current.id} row={current} lang={lang} role={role} refresh={refresh} close={close} /></>}
+    {!firstLoad.current && !threads.length && <p role="status">{t('No authorised contact is available.', '暫無已獲授權的聯絡人。')}</p>}
+    {!current && threads.length > 0 && <ul className="inbox-identities">{threads.map(row =>
+      <li key={row.id}>{row.learnerId} · {row.classId} · {row.contact}</li>)}</ul>}</>}
+    {current && (valid || pending) && <div hidden={!valid}>
+      <Conversation key={current.id} initialTopic={inquiry?.kind === 'writing' ? 'homework' : 'reading'} row={current} lang={lang} role={role} refresh={refresh} close={close} /></div>}
   </section>
 }
 
-function Conversation({ row, lang, role, refresh, close }: Props & { row: Thread; refresh: () => Promise<void>; close: () => void }) {
+function Conversation({ row, lang, role, initialTopic, refresh, close }: Props & { initialTopic: Topic; row: Thread; refresh: () => Promise<void>; close: () => void }) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const index = lang === 'en' ? 0 : 1
   const [note, setNote] = useState(row.note)
   const [text, setText] = useState('')
-  const [topic, setTopic] = useState<Topic>('reading')
+  const [intent, setIntent] = useState<Intent>('question')
+  const [topic, setTopic] = useState<Topic>(initialTopic)
   const [preview, setPreview] = useState('')
   const [kind, setKind] = useState('facts')
   const [draft, setDraft] = useState<Draft>()
@@ -76,9 +107,43 @@ function Conversation({ row, lang, role, refresh, close }: Props & { row: Thread
         : t('Could not save. Check your connection and retry.', '未能儲存，請檢查網絡後重試。'))
     } finally { setBusy(false) }
   }
-  return <>
+  return <div className="inbox-layout">
+    <section className="pilot-paper">
+      <h2>{t('Write to ','寫給 ')}{row.contact}</h2>
+      <strong className="inbox-identity">{row.classId} · {row.learnerId} · {row.contact} · {topics[topic][index]}</strong>
+      {topic === 'meeting' && <p className="inbox-guidance">{t('This sends a request. A meeting time still needs to be agreed.', '這是會面請求，時間仍需雙方確認。')}</p>}
+      {preview ? <>
+        <p>{text.trim()}</p>
+        <div className="inbox-actions"><button disabled={busy} onClick={() => setPreview('')}>{t('Edit','修改')}</button>
+        <button className="pilot-primary" disabled={busy} onClick={() => perform(async () => {
+          await apiRequest(url + '/messages', { requestId: preview, topic, text, confirmed: true })
+          setPreview(''); setText(''); setStatus(t('Message sent.', '訊息已送出。')); await refresh()
+        })}>{t('Confirm and send','確認送出')}</button></div>
+      </> : <>
+        {role === 'guardian' && <FamilyPrompts intent={intent} choose={next => {
+          setIntent(next)
+          if (next === 'meeting') setTopic('meeting')
+          else if (next === 'home') setTopic('homework')
+          else if (topic === 'meeting') setTopic('reading')
+        }} />}
+        <label>{t('Topic','主題')}<select value={topic} onChange={e => {
+          const next = e.target.value as Topic
+          setTopic(next)
+          if (next === 'meeting') setIntent('meeting')
+          else if (intent === 'meeting' || (intent === 'home' && next !== 'homework')) setIntent('question')
+        }}>
+          {Object.entries(topics).map(([key, labels]) => <option key={key} value={key}>{labels[index]}</option>)}
+        </select></label>
+        <label>{t('Message text','訊息內容')}<textarea rows={5} maxLength={1500}
+          placeholder={role === 'guardian' ? undefined : topic === 'meeting' ? t('What would you like to discuss? When are you free?', '希望討論甚麼？何時方便會面？')
+            : topic === 'homework' ? t('What went well? Where did you get stuck?', '哪部分很順利？哪裏遇到困難？')
+              : t('Share a reading moment or ask a question.', '分享閱讀時的發現，或提出問題。')} value={text} onChange={e => setText(e.target.value)} /></label>
+        <button className="pilot-primary" disabled={busy || !text.trim()} onClick={() => setPreview(crypto.randomUUID())}>{t('Preview message','預覽訊息')}</button>
+      </>}
+    </section>
     <article className="pilot-paper">
-      <h2>{row.contact} · {row.learnerId}</h2>
+      <h2>{t('Messages so far', '往來訊息')}</h2>
+      <strong>{row.contact} · {row.learnerId}</strong>
       <p>{row.unread} {t('unread', '未讀')}{row.needsReply && t(' · Reply due', ' · 待回覆')}</p>
       {!row.messages.length && <p>{t('No messages yet.', '未有訊息。')}</p>}
       {row.messages.map(m => <div key={m.id} className={m.mine ? 'inbox-out' : 'inbox-in'}>
@@ -88,6 +153,15 @@ function Conversation({ row, lang, role, refresh, close }: Props & { row: Thread
         await apiRequest(url + '/read', { through: row.messages.at(-1)!.id }); await refresh()
       })}>{t('Mark as read','標記為已讀')}</button>}
     </article>
+    <section className="pilot-paper">
+      <h2>{t('For you only', '僅供自己查看')}</h2>
+      <label>{t('Private meeting note','私人會面筆記')}<textarea disabled={busy} value={note.text} maxLength={2000} onChange={e => setNote({...note,text:e.target.value})} /></label>
+      <small>{t('Only you can read this note. It will not be sent.', '只有你能閱讀，不會送出。')}</small>
+      <button disabled={busy} onClick={() => perform(async () => {
+        setNote(await apiRequest<Thread['note']>(url + '/note', { text: note.text, expectedVersion: note.version }, undefined, { method: 'PUT' }))
+        setStatus(t('Private note saved.', '私人筆記已儲存。'))
+      })}>{t('Save note', '儲存筆記')}</button>
+    </section>
     {role === 'teacher' && <section className="pilot-paper">
       <h2>{t('Lesson preparation','備課')}</h2>
       <label>{t('Prepare for class','選擇內容')}<select disabled={busy} value={kind} onChange={e => { setKind(e.target.value); setDraft(undefined) }}>
@@ -99,31 +173,6 @@ function Conversation({ row, lang, role, refresh, close }: Props & { row: Thread
       {draft && <div><p>{draft.draft}</p><small>{t('Source','資料來源')} · {draft.sources.join(' · ')}</small>
         {kind !== 'facts' && !preview && <button disabled={busy || !!text} onClick={() => setText(draft.draft)}>{t('Use in message','放入訊息')}</button>}</div>}
     </section>}
-    <section className="pilot-paper">
-      <h2>{t('Write to ','寫給 ')}{row.contact}</h2>
-      {preview ? <>
-        <strong>{row.learnerId} · {row.contact} · {topics[topic][index]}</strong><p>{text.trim()}</p>
-        <button disabled={busy} onClick={() => setPreview('')}>{t('Edit','修改')}</button>
-        <button className="pilot-primary" disabled={busy} onClick={() => perform(async () => {
-          await apiRequest(url + '/messages', { requestId: preview, topic, text, confirmed: true })
-          setPreview(''); setText(''); setStatus(t('Message sent.', '訊息已送出。')); await refresh()
-        })}>{t('Confirm and send','確認送出')}</button>
-      </> : <>
-        <label>{t('Topic','主題')}<select value={topic} onChange={e => setTopic(e.target.value as Topic)}>
-          {Object.entries(topics).map(([key, labels]) => <option key={key} value={key}>{labels[index]}</option>)}
-        </select></label>
-        <label>{t('Message text','訊息內容')}<textarea maxLength={1500} value={text} onChange={e => setText(e.target.value)} /></label>
-        <button disabled={busy || !text.trim()} onClick={() => setPreview(crypto.randomUUID())}>{t('Preview message','預覽訊息')}</button>
-      </>}
-    </section>
-    <section className="pilot-paper">
-      <label>{t('Private meeting note','私人會面筆記')}<textarea disabled={busy} value={note.text} maxLength={2000} onChange={e => setNote({...note,text:e.target.value})} /></label>
-      <small>{t('Only you can read this note. It will not be sent.', '只有你能閱讀，不會送出。')}</small>
-      <button disabled={busy} onClick={() => perform(async () => {
-        setNote(await apiRequest<Thread['note']>(url + '/note', { text: note.text, expectedVersion: note.version }, undefined, { method: 'PUT' }))
-        setStatus(t('Private note saved.', '私人筆記已儲存。'))
-      })}>{t('Save note', '儲存筆記')}</button>
-    </section>
     <p role="status">{status}</p>
-  </>
+  </div>
 }

@@ -7,7 +7,14 @@ export default async function planReasons({ signIn, api, button, assert }) {
     document.documentElement.scrollWidth <= innerWidth + 1), 'Plan overflow at 375px')
   const read = async () => (await api(s, '/api/me/plan')).body
   await plan.getByRole('heading', { name: 'Today’s plan' }).waitFor()
-  await plan.getByText('A New City', { exact: true }).waitFor()
+  const work = plan.getByRole('listitem').first()
+  const featured = plan.getByRole('region')
+  const expectFirst = async title => {
+    await work.getByText(title, { exact: true }).waitFor()
+    assert(await featured.getByRole('heading', { name: title, exact: true }).isVisible(), 'Shortcut missing or different from step 1')
+    assert(await button(featured, 'Open step').isEnabled(), 'Featured task cannot be opened')
+  }
+  await expectFirst('A New City')
   await plan.getByText(/Not enough readings/).waitFor()
   await compact()
   // A refresh in flight must not swallow a keyboard choice.
@@ -22,12 +29,14 @@ export default async function planReasons({ signIn, api, button, assert }) {
   await refreshing
   await button(plan, 'Try harder').press('Enter')
   release()
-  await plan.getByText('The Seed Shelf', { exact: true }).waitFor()
+  await expectFirst('The Seed Shelf')
+  assert(await featured.getByRole('heading').evaluate(el => document.activeElement === el),
+    'Changing difficulty moved keyboard focus past the replacement task')
   await s.reload()
-  await plan.getByText('The Seed Shelf', { exact: true }).waitFor()
+  await expectFirst('The Seed Shelf')
   assert((await read()).items[0].grade === 'F2', 'Difficulty choice lost')
   await button(plan, 'Try easier').press('Enter')
-  await plan.getByText('A New City', { exact: true }).waitFor()
+  await expectFirst('A New City')
   assert(!(await api(s, '/api/pilot/workspace')).body.learners[0].attempts.length, 'Plan preview started reading')
   await plan.getByText('Reading time observations', { exact: true }).press('Enter')
   await button(plan, 'Turn on observations').press('Enter')
@@ -47,8 +56,8 @@ export default async function planReasons({ signIn, api, button, assert }) {
   })
   assert(assignment.status === 200, 'Unable to assign work')
   await button(plan, 'Refresh plan').press('Enter')
-  const work = plan.getByRole('listitem').first()
-  await work.getByText('Garden clues', { exact: true }).waitFor()
+  await expectFirst('Garden clues')
+  assert(await featured.getByRole('button').count() === 1, 'Shortcut can edit locked work')
   assert((await work.innerText()).includes(due), 'Missing due date')
   assert(await work.getByRole('button').count() === 1, 'Assigned work can be edited')
   const current = await read()
@@ -58,10 +67,27 @@ export default async function planReasons({ signIn, api, button, assert }) {
   await plan.getByRole('heading', { name: '今日計劃' }).waitFor()
   await compact()
   await button(s, 'English').click()
-  await button(work, 'Open step').press('Enter')
+  let resume
+  const gate = new Promise(resolve => { resume = resolve })
+  const start = s.waitForRequest('**/api/pilot/assignments/*/start')
+  await s.route('**/api/pilot/assignments/*/start', async route => {
+    await gate
+    await route.continue()
+  }, { times: 1 })
+  await button(featured, 'Open step').press('Enter')
+  await start
+  const blocked = await plan.getByRole('button', { name: 'Open step', exact: true })
+    .evaluateAll(buttons => buttons.length >= 2 && buttons.every(button => button.disabled))
+  resume()
+  assert(blocked, 'A second task can replace the assignment while it opens')
   await s.locator('#reading-question').waitFor()
   const row = (await api(s, '/api/pilot/assignments')).body.assignments[0].recipients[0]
   assert(row.attemptId && row.readingVersion === 0, 'Wrong assignment destination')
+  await button(s, 'Back to workspace').click()
+  await button(work, 'Open step').press('Enter')
+  await s.locator('#reading-question').waitFor()
+  const reopened = (await api(s, '/api/pilot/assignments')).body.assignments[0].recipients[0]
+  assert(reopened.attemptId === row.attemptId && reopened.readingVersion === 0, 'List and shortcut opened different attempts')
   await button(s, 'Back to workspace').click()
   await plan.getByRole('heading', { name: 'Today’s plan' }).waitFor()
   const optional = plan.getByRole('listitem').filter({ hasText: 'A New City' })
@@ -90,4 +116,42 @@ export default async function planReasons({ signIn, api, button, assert }) {
   assert((await read()).items[0].minutes === 5, 'Updated time budget was ignored')
   await compact()
   assert(await s.evaluate(() => !localStorage.length && !sessionStorage.length), 'Personal choices stored on device')
+
+  // Simulate a newer choice on another device, then skip from the outdated first card.
+  const other = await signIn('student-b')
+  const otherPlan = other.locator('.today-plan')
+  const shortcut = otherPlan.getByRole('region')
+  await shortcut.getByRole('heading', { name: 'A New City' }).waitFor()
+  const saved = (await api(other, '/api/me/plan')).body
+  const update = await api(other, '/api/me/plan/choices', { date: saved.date, expectedVersion: saved.version,
+    action: 'harder', activityId: saved.items[0].activityId })
+  assert(update.status === 200, 'Unable to simulate a newer plan')
+  await button(shortcut, 'Skip today').press('Enter')
+  await otherPlan.getByRole('alert').filter({ hasText: 'The plan changed' }).waitFor()
+  await shortcut.getByRole('heading', { name: 'The Seed Shelf' }).waitFor()
+  assert((await api(other, '/api/me/plan')).body.version === update.body.version, 'Outdated choice replayed')
+  await button(shortcut, 'Skip today').press('Enter')
+  await shortcut.getByRole('heading', { name: 'Short practice' }).waitFor()
+  await button(shortcut, 'Skip today').press('Enter')
+  await otherPlan.getByText('No more steps fit today’s plan.').waitFor()
+  assert(!await button(otherPlan, 'Open step').count(), 'Empty plan kept the previous shortcut')
+  assert(await button(otherPlan, 'Refresh plan').isEnabled(), 'Empty plan has no refresh action')
+  assert(!(await api(other, '/api/pilot/workspace')).body.learners[0].attempts.length, 'Skipping created an attempt')
+
+  const reader = await signIn('student-d')
+  const reading = reader.locator('.today-plan').getByRole('region')
+  await button(reading, 'Open step').press('Enter')
+  await reader.locator('input[value="p3s2"]').press('Space')
+  await button(reader, 'Submit selected sentence').press('Enter')
+  await reader.locator('#reading-reason').waitFor()
+  const attempts = async () => (await api(reader, '/api/pilot/workspace')).body.learners[0].attempts
+  const [original] = await attempts()
+  assert(original.pack === 'reading-01.v1' && original.version === 1, 'Wrong first reading opened')
+  await button(reader, 'Back to workspace').click()
+  await reading.getByText('Pick up where you left off.').waitFor()
+  await button(reading, 'Open step').press('Enter')
+  await reader.locator('#reading-reason').waitFor()
+  const resumed = await attempts()
+  assert(resumed.length === 1 && resumed[0].attemptId === original.attemptId && resumed[0].version === 1,
+    'The shortcut started a second reading or changed the answer')
 }

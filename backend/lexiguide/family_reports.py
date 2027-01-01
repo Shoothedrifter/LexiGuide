@@ -147,7 +147,8 @@ def _item(row):
         example = {"number": number, "question": dict(question["ask"]), "prompt": dict(question["rephrase"])}
     words = [{"term": word["term"], "meaning": _copy(word["meaning"], word["chinese"])}
              for word in pack.glosses.values()] if row["with_words"] else []
-    return {"title": row["title"], "version": row["version"], "example": example, "words": words,
+    return {"title": row["title"], "version": row["version"], "submitted": hk_day(row["submitted_ms"]).isoformat(),
+            "example": example, "words": words,
             "suggestion": SCENES.get(row["home_scene"])}
 
 
@@ -168,6 +169,7 @@ def family_week(db, actor, learner, now, days):
     previous = start - timedelta(days=7)
     items, seen = [], set()
     skills, difficulties = Counter(), Counter()
+    earlier, earlier_help = Counter(), Counter()
     current_count = prior_count = 0
     for row in _releases(db, actor, learner, now, days):
         submitted = hk_day(row["submitted_ms"])
@@ -182,13 +184,15 @@ def family_week(db, actor, learner, now, days):
         seen.add(row["assignment_id"])
         if submitted < start:
             prior_count += 1
-            continue
-        current_count += 1
+            counts, help_counts = earlier, earlier_help
+        else:
+            current_count += 1
+            counts, help_counts = skills, difficulties
         for fact in _observations(db, learner, row, now):
             skill = fact["skill_id"]
-            skills[skill] += 1
+            counts[skill] += 1
             if fact["needed_help"]:
-                difficulties[skill] += 1
+                help_counts[skill] += 1
     coverage = {"from": start.isoformat(), "to": end.isoformat(), "assignments": current_count,
                 "previousAssignments": prior_count, "questions": sum(skills.values())}
     summary, prompt = None, None
@@ -202,7 +206,13 @@ def family_week(db, actor, learner, now, days):
         skill = focus[0][0] if focus else "explicit-evidence"
         summary = {"change": change, "difficulty": DIFFICULTIES.get(skill) if difficulties else None}
         prompt = PROMPTS.get(skill, PROMPTS["explicit-evidence"])
-    return {"summary": summary, "coverage": coverage, "homePrompt": prompt, "releasedItems": items}
+    # A missing skill has no observations. Never turn it into a zero score.
+    def totals(counts, needed):
+        return {key: {"questions": count, "withHelp": needed[key]}
+                for key, count in counts.items() if key in PROMPTS}
+
+    return {"summary": summary, "coverage": coverage, "homePrompt": prompt, "releasedItems": items,
+            "skills": {"current": totals(skills, difficulties), "previous": totals(earlier, earlier_help)}}
 
 
 def family_reports_router():

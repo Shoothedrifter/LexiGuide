@@ -35,6 +35,7 @@ export default async function pilotAccessibility({ signIn, assert, button, api }
       await fit()
       const row = (await api(page, '/api/pilot/workspace')).body.learners[0].attempts[0]
       await settings.press('Enter')
+      await dialog.locator('summary').filter({ hasText: '詞語標註' }).click()
       await dialog.getByLabel('詞語標註').selectOption('syllables')
       await dialog.getByLabel('字體', { exact: true }).selectOption('serif')
       await page.keyboard.press('Escape')

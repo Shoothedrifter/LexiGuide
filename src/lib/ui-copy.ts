@@ -10,6 +10,8 @@ export const uiCopy = {
   font: { en: 'Font', zh: '字體' },
   sans: { en: 'Sans serif', zh: '無襯線體' },
   serif: { en: 'Serif', zh: '襯線體' },
+  verdana: { en: 'Verdana', zh: 'Verdana' },
+  system: { en: 'System font', zh: '系統字體' },
   mono: { en: 'Monospace', zh: '等寬體' },
   standard: { en: 'Standard', zh: '標準' },
   spaced: { en: 'Wide spacing', zh: '寬鬆間距' },

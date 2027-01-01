@@ -4,8 +4,10 @@
  * 全部持久化（localStorage），即时生效
  */
 
-import { useState } from 'react'
 import type { PlaybackState } from '../../hooks/useTTS'
+import { cityLesson } from '../../lib/reading-lessons'
+import { defaultStyle, fonts, layoutPreset, READER_FONTS, type TextStyle } from '../../lib/text-style'
+import { PageLink } from '../Student/StudentNav'
 import { TextControls } from './DeviceSettings'
 import { useLocale } from '../../lib/locale'
 import { uiText } from '../../lib/ui-copy'
@@ -37,27 +39,45 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
   }
   const statuses = { loading: t('Loading…', '載入中…'), playing: t('Playing…', '播放中…'), unavailable: t('Sample unavailable', '未能播放，請重試') }
   const state = (enabled: boolean) => enabled ? t('ON', '開啟') : t('OFF', '關閉')
-  const [draft, setDraft] = useState<Settings>(settings)
+  const apply = (patch: Partial<Settings>) => onChange({ ...settings, ...patch })
 
-  const apply = (patch: Partial<Settings>) => {
-    const next = { ...draft, ...patch }
-    setDraft(next)
-    onChange(next)
-  }
-
+  const presets: [string, TextStyle][] = [
+    [t('Default', '預設'), defaultStyle],
+    [t('Airy', '寬鬆'), { ...defaultStyle, ...layoutPreset('spaced') }],
+    [t('Book', '書本'), { ...defaultStyle, fontFamily: 'serif', lineHeight: 1.8, letterSpacing: .02 }],
+    [t('Strong', '粗體'), { ...defaultStyle, fontWeight: 700 }],
+    [copy('short-lines'), { ...defaultStyle, ...layoutPreset('short-lines') }],
+  ]
   return (
-    <div className="screen">
+    <main className="screen reading-settings">
       <div className="topbar">
-        <h2 style={{ margin: 0 }}>⚙️ {t('Settings', '設定')}</h2>
-        <button type="button" className="btn-secondary" onClick={onBack}>
-          {copy('back')}
-        </button>
+        <button type="button" className="settings-return" onClick={onBack}>{copy('back')}</button>
+        <h1>{t('Make the words yours', '設計適合你的閱讀排版')}</h1>
+        <p>{t('Try a layout and adjust the text. Changes apply as you go.', '先選一種排版，再調整文字。更改會即時套用。')}</p>
+        <PageLink className="compare-layouts" href="#me/fit">{t('Compare three layouts', '比較三種排版')}</PageLink>
       </div>
-
-      <section className="card">
-        <h3>{copy('layout')}</h3>
-        <TextControls style={draft} onChange={apply} />
-      </section>
+      <div className="layout-designer">
+        <section className="settings-preview" aria-label={t('Live preview', '即時預覽')} lang="en">
+          <h2>{cityLesson.title}</h2>
+          <p className="reading-sample">{cityLesson.content.split('\n')[0]}<span>{'\n' + cityLesson.content.split('\n').slice(1).join('\n')}</span></p>
+        </section>
+        <section className="settings-controls">
+          <h2>{t('Start from', '從預設樣式開始')}</h2>
+          <div className="layout-options">{presets.map(([label, preset]) =>
+            <button type="button" key={label} onClick={() => apply({ ...preset, fontSize: settings.fontSize })}
+              aria-pressed={Object.keys(preset).every(k => k === 'fontSize' || settings[k as keyof TextStyle] === preset[k as keyof TextStyle])}>
+              {label}</button>)}</div>
+          <TextControls style={settings} onChange={apply} sample={false} />
+          <details className="settings-extra"><summary>{t('Compare font samples', '比較字體樣本')}</summary>
+          <div className="layout-fonts">
+            {READER_FONTS.map(font => <button type="button" key={font} style={{ fontFamily: fonts[font] }}
+              aria-pressed={settings.fontFamily === font} onClick={() => apply({ fontFamily: font })}>
+              {copy(font)} <span lang="en">· A New City</span>
+            </button>)}
+          </div>
+          </details>
+        </section>
+      </div>
       {/* 背景色 */}
       <div className="card">
         <p id="background-colour" className="background-heading">{copy('background')}</p>
@@ -66,9 +86,9 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
             <button
               key={color}
               type="button"
-              className={`background-option ${draft.bgColor === color ? 'btn-primary' : 'btn-secondary'}`}
+              className={`background-option ${settings.bgColor === color ? 'btn-primary' : 'btn-secondary'}`}
               onClick={() => apply({ bgColor: color })}
-              aria-pressed={draft.bgColor === color}
+              aria-pressed={settings.bgColor === color}
             >
               <span
                 aria-hidden="true"
@@ -82,16 +102,16 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
       </div>
 
       {/* 语音 */}
-      <div className="card">
-        <p style={{ margin: 0, fontWeight: 'bold' }}>{copy('voice')}</p>
+      <details className="card settings-extra">
+        <summary>{copy('voice')}</summary>
         <div className="form-stack" style={{ gap: '0.8rem', marginTop: '0.6rem' }}>
           <button
             type="button"
-            className={draft.ttsEnabled ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => apply({ ttsEnabled: !draft.ttsEnabled })}
-            aria-pressed={draft.ttsEnabled}
+            className={settings.ttsEnabled ? 'btn-primary' : 'btn-secondary'}
+            onClick={() => apply({ ttsEnabled: !settings.ttsEnabled })}
+            aria-pressed={settings.ttsEnabled}
           >
-            🔊 {t('Read aloud', '朗讀')} · {state(draft.ttsEnabled)}
+            🔊 {t('Read aloud', '朗讀')} · {state(settings.ttsEnabled)}
           </button>
 
           {/* 引擎选择：高品质 AI 语音 / 系统语音 */}
@@ -100,17 +120,17 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
             <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className={draft.ttsEngine === 'cosyvoice' ? 'btn-primary' : 'btn-secondary'}
+                className={settings.ttsEngine === 'cosyvoice' ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => apply({ ttsEngine: 'cosyvoice' })}
-                aria-pressed={draft.ttsEngine === 'cosyvoice'}
+                aria-pressed={settings.ttsEngine === 'cosyvoice'}
               >
                 ✨ {t('High quality (AI)', '高音質（人工智能）')}
               </button>
               <button
                 type="button"
-                className={draft.ttsEngine === 'system' ? 'btn-primary' : 'btn-secondary'}
+                className={settings.ttsEngine === 'system' ? 'btn-primary' : 'btn-secondary'}
                 onClick={() => apply({ ttsEngine: 'system' })}
-                aria-pressed={draft.ttsEngine === 'system'}
+                aria-pressed={settings.ttsEngine === 'system'}
                 title={t('Google voice, same as Google Translate', '使用 Google 翻譯的語音')}
               >
                 🌐 {t('Google voice', 'Google 語音')}
@@ -119,25 +139,25 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
           </div>
 
           {/* CosyVoice 音色选择 */}
-          {draft.ttsEngine === 'cosyvoice' && (
+          {settings.ttsEngine === 'cosyvoice' && (
             <div role="group" aria-labelledby="voice-style" className="voice-style-picker">
               <p id="voice-style" className="voice-style-heading">{copy('voiceStyle')}</p>
               <div className="voice-motion-setting">
                 <button
                   type="button"
                   className="btn-secondary voice-motion-button"
-                  onClick={() => apply({ characterMotionEnabled: !draft.characterMotionEnabled })}
+                  onClick={() => apply({ characterMotionEnabled: !settings.characterMotionEnabled })}
                   role="switch"
-                  aria-checked={draft.characterMotionEnabled}
+                  aria-checked={settings.characterMotionEnabled}
                   aria-describedby="character-motion-help"
                 >
-                  {t('Character motion', '角色動作')} <span aria-hidden="true">{state(draft.characterMotionEnabled)}</span>
+                  {t('Character motion', '角色動作')} <span aria-hidden="true">{state(settings.characterMotionEnabled)}</span>
                 </button>
                 <p id="character-motion-help">{copy('motionHelp')}</p>
               </div>
               <div className="voice-character-options">
                 {VOICE_OPTIONS.map((v) => {
-                  const selected = draft.ttsVoice === v.key
+                  const selected = settings.ttsVoice === v.key
                   const preview = playback?.target.kind === 'preview' && playback.target.id === v.key
                     ? playback
                     : null
@@ -155,7 +175,7 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
                           <VoiceCharacter
                             voice={v.key}
                             className="voice-settings-portrait"
-                            motionEnabled={draft.characterMotionEnabled}
+                            motionEnabled={settings.characterMotionEnabled}
                             playbackId={preview?.phase === 'playing' ? preview.requestId : null}
                           />
                         </span>
@@ -190,7 +210,7 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
 
           <div>
             <label htmlFor="rate" style={{ fontWeight: 'bold', display: 'block' }}>
-              {copy('speed')} · {draft.ttsSpeed.toFixed(1)}x
+              {copy('speed')} · {settings.ttsSpeed.toFixed(1)}x
             </label>
             <input
               id="rate"
@@ -198,55 +218,60 @@ export function SettingsScreen({ settings, onChange, onBack, onPreview, playback
               min={0.8}
               max={1.2}
               step={0.1}
-              value={draft.ttsSpeed}
-              disabled={!draft.ttsEnabled}
+              value={settings.ttsSpeed}
+              disabled={!settings.ttsEnabled}
               onChange={(e) => apply({ ttsSpeed: Number(e.target.value) })}
               aria-label={copy('speed')}
               style={{ width: '100%', accentColor: 'var(--primary)' }}
             />
           </div>
 
+        </div>
+      </details>
+      <details className="card settings-extra">
+        <summary>{t('Voice input', '語音輸入')}</summary>
+        <div className="form-stack">
           <button
             type="button"
-            className={draft.voiceInputEnabled ? 'btn-primary' : 'btn-secondary'}
-            onClick={() => apply({ voiceInputEnabled: !draft.voiceInputEnabled })}
-            aria-pressed={draft.voiceInputEnabled}
+            className={settings.voiceInputEnabled ? 'btn-primary' : 'btn-secondary'}
+            onClick={() => apply({ voiceInputEnabled: !settings.voiceInputEnabled })}
+            aria-pressed={settings.voiceInputEnabled}
           >
-            🎤 {t('Speak my answers', '口述答案')} · {state(draft.voiceInputEnabled)}
+            🎤 {t('Speak my answers', '口述答案')} · {state(settings.voiceInputEnabled)}
           </button>
 
           {/* 识别语言 */}
-          {draft.voiceInputEnabled && (
+          {settings.voiceInputEnabled && (
             <div>
               <p style={{ margin: '0 0 0.5rem', fontWeight: 'bold' }}>{copy('speak')}</p>
               <div style={{ display: 'flex', gap: '0.7rem', flexWrap: 'wrap' }}>
                 <button
                   type="button"
-                  className={draft.asrLanguage === 'auto' ? 'btn-primary' : 'btn-secondary'}
+                  className={settings.asrLanguage === 'auto' ? 'btn-primary' : 'btn-secondary'}
                   onClick={() => apply({ asrLanguage: 'auto' })}
-                  aria-pressed={draft.asrLanguage === 'auto'}
+                  aria-pressed={settings.asrLanguage === 'auto'}
                   title={t('Cantonese, Chinese and English mixed', '粵語、普通話和英語混合')}
                 >
                   🗣️ 粵語 + English
                 </button>
                 <button
                   type="button"
-                  className={draft.asrLanguage === 'en' ? 'btn-primary' : 'btn-secondary'}
+                  className={settings.asrLanguage === 'en' ? 'btn-primary' : 'btn-secondary'}
                   onClick={() => apply({ asrLanguage: 'en' })}
-                  aria-pressed={draft.asrLanguage === 'en'}
+                  aria-pressed={settings.asrLanguage === 'en'}
                 >
                   🇬🇧 {t('English only', '只用英語')}
                 </button>
               </div>
               <p style={{ margin: '0.4rem 0 0', fontSize: '0.85rem', opacity: 0.75 }}>
-                {draft.asrLanguage === 'auto'
+                {settings.asrLanguage === 'auto'
                   ? copy('mixed')
                   : copy('english')}
               </p>
             </div>
           )}
         </div>
-      </div>
-    </div>
+      </details>
+    </main>
   )
 }

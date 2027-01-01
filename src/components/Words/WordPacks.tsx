@@ -1,14 +1,31 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocale } from '../../lib/locale'
 import { uiText } from '../../lib/ui-copy'
-import { WordAudio } from './WordAudio'
 import { PageLink } from '../Student/StudentNav'
+import { PracticeModes, modeNames, WordQuestion, type Mode } from '../Student/WordRound'
 import { navigate } from '../../lib/student-navigation'
 import { readingLessons } from '../../lib/reading-lessons'
 import { loadSettings } from '../../lib/store'
-import { changePacks, cityGlosses, dayAfter, libraryKey, loadPacks, reviewCard, type WordPack } from '../../lib/word-packs'
+import { changePacks, dayAfter, libraryKey, loadPacks, reviewCard, type WordPack } from '../../lib/word-packs'
+import { PackWords } from './PackWords'
+import './word-packs.css'
 
-interface Round { cards: string[]; index: number; revealed: boolean; known: number; listen?: boolean }
+interface Round {
+  cards: string[]; index: number; revealed: boolean; known: number
+  listen?: boolean; mode?: Mode; preview?: boolean; last?: boolean
+}
+const parts: Record<string, string> = {
+  city: 'cit·y', envelopes: 'en·ve·lopes', alike: 'a·like', label: 'la·bel', lunchtime: 'lunch·time', notebook: 'note·book',
+}
+function entry(c: WordPack['cards'][number], build = false) {
+  const split = Object.hasOwn(parts, c.term.toLowerCase()) && parts[c.term.toLowerCase()]
+  // Use letters for new words without a verified syllable breakdown.
+  const syllables = split ? split.split('·') : build && c.term.length > 1 && !c.source ? Array.from(c.term) : [c.term]
+  return { word: c.term, meaning: c.meaning, sentence: c.source?.sentence ?? '', sentenceId: c.source?.sentenceId,
+    chinese: c.chinese, syllables }
+}
+const dueCards = (p: WordPack) => p.cards.filter(c => c.due <= dayAfter())
+
 export function WordPacks({ route }: { route: string }) {
   const { t, lang } = useLocale()
   const copy = uiText(lang)
@@ -23,8 +40,10 @@ export function WordPacks({ route }: { route: string }) {
   const [meaning, setMeaning] = useState(card?.meaning ?? '')
   const [zh, setZh] = useState(card?.chinese ?? '')
   const [title, setTitle] = useState('')
-  const [showZh, setShowZh] = useState(false)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [remove, confirm] = useState(false)
   const [busy, setBusy] = useState(false)
+  const audio = loadSettings().ttsEnabled
   const roundKey = libraryKey() + '.round.' + packId + '.' + id
   const [round, setRound] = useState<Round | null>(() => section === 'cards' ? JSON.parse(sessionStorage.getItem(roundKey) ?? 'null') : null)
   useEffect(() => {
@@ -40,87 +59,158 @@ export function WordPacks({ route }: { route: string }) {
   async function save(change: (list: WordPack[]) => void, target?: string) {
     setError(undefined)
     setBusy(true)
-    try { await changePacks(change); if (target) navigate(target) }
-    catch { setError('saveError') }
+    try { await changePacks(change); if (target) navigate(target); return true }
+    catch { setError('saveError'); return false }
     finally { setBusy(false) }
   }
-  function beginReview(listen = false) {
-    if (!pack) return
-    const cards = pack.cards.filter(c => c.due <= dayAfter()).slice(0, 5).map(c => c.id)
+  function beginReview(source: WordPack, mode: Mode = 'flip', missed = false) {
+    const due = dueCards(source)
+    const pool = missed ? source.cards.filter(c => c.lastKnown === false) : due.length ? due : source.cards
+    const preview = missed || !due.length
+    const cards = (preview ? pool : pool.slice(0, 5)).map(c => c.id)
     if (!cards.length) return
     const run = crypto.randomUUID()
-    sessionStorage.setItem(libraryKey() + '.round.' + pack.id + '.' + run, JSON.stringify({ cards, index: 0, revealed: false, known: 0, listen }))
-    navigate(base + '/cards/' + run)
+    const value: Round = { cards, index: 0, revealed: false, known: 0, mode, preview }
+    sessionStorage.setItem(libraryKey() + '.round.' + source.id + '.' + run, JSON.stringify(value))
+    navigate('#words/' + source.id + '/cards/' + run)
   }
   async function rate(known: boolean) {
     if (!pack || !round || busy) return
     setError(undefined)
     setBusy(true)
     try {
-      const recorded = await reviewCard(pack.id, round.cards[round.index], id, known)
-      saveRound({ ...round, known: round.known + Number(recorded), index: round.index + 1, revealed: false })
+      const recorded = round.preview ? known : await reviewCard(pack.id, round.cards[round.index], id, known)
+      saveRound({ ...round, last: recorded, known: round.known + Number(recorded), index: round.index + 1, revealed: false })
     } catch { setError('reviewError') }
     finally { setBusy(false) }
   }
-  if (!packId) return <section className="portal-card word-packs"><h2>{copy('myPacks')}</h2>
-    <ul>{packs.map(p => <li key={p.id}><PageLink href={'#words/' + p.id}>{titleFor(p)}</PageLink> · {p.cards.length} {t('words', '個詞語')} · {p.cards.filter(c => c.due <= dayAfter()).length} {t('due', '個待溫習')}</li>)}</ul>
-    <form onSubmit={e => {
-      e.preventDefault()
-      if (!title.trim() || busy) return
-      const packId = crypto.randomUUID()
-      void save(list => list.push({ id: packId, title: title.trim(), cards: [] }), '#words/' + packId)
-    }}><label>{copy('packName')} <input maxLength={70} value={title} onChange={e => setTitle(e.target.value)} /></label>
-      <button disabled={busy || !title.trim()}>{copy('createPack')}</button></form>{error && <p role="alert">{copy(error)}</p>}
-  </section>
+  if (!packId) {
+    const first = packs.find(p => dueCards(p).length)
+    const due = packs.reduce((count, p) => count + dueCards(p).length, 0)
+    const total = packs.reduce((count, p) => count + p.cards.length, 0)
+    return <>
+      <header className="study-heading">
+        <div><h1>{copy('myPacks')}</h1>
+          <p>{t(total + ' words in ' + packs.length + ' packs. ' + due + ' ready to review.', '共 ' + packs.length + ' 個詞包、' + total + ' 個詞語，' + due + ' 個待溫習。')}</p>
+        </div>
+        <div className="study-actions">
+          {first && <button className="study-primary" onClick={() => beginReview(first)}>
+            {t('Review ' + Math.min(5, dueCards(first).length) + ' now', '立即溫習 ' + Math.min(5, dueCards(first).length) + ' 詞')}</button>}
+          <button onClick={() => dialog.current?.showModal()}><span aria-hidden="true">＋</span>{t('New pack', '新建詞包')}</button>
+        </div>
+      </header>
+      <dialog className="study-dialog" ref={dialog} aria-labelledby="pack-title">
+        <form onSubmit={e => {
+          e.preventDefault()
+          if (!title.trim() || busy) return
+          const id = crypto.randomUUID()
+          void save(list => list.push({ id, title: title.trim(), cards: [] }), '#words/' + id)
+        }}>
+          <h2 id="pack-title">{copy('createPack')}</h2>
+          <label>{copy('packName')} <input maxLength={70} value={title} onChange={e => setTitle(e.target.value)} /></label>
+          <div className="study-actions"><button className="study-primary" disabled={busy || !title.trim()}>{copy('createPack')}</button>
+            <button type="button" onClick={() => dialog.current?.close()}>{copy('cancel')}</button></div>
+          {error && <p role="alert">{copy(error)}</p>}
+        </form>
+      </dialog>
+      <div className="study-grid">{packs.map(p => {
+        const story = readingLessons.find(item => item.wordPack === p.id)
+        const known = p.cards.filter(c => c.lastKnown).length
+        return <article className="study-tile pack-tile" key={p.id} data-course={p.id === 'seed-shelf'}>
+          <h2>{titleFor(p)}</h2>
+          <small>{story ? (p.id === 'seed-shelf' ? t('Course pack', '課程詞包') : t('Saved while reading', '閱讀查詞')) : t('Made by you', '個人詞包')}
+            {' · '}{p.cards.length} {t('words', '個詞語')}</small>
+          <progress aria-label={t('Recalled', '記得')} value={known} max={p.cards.length || 1} />
+          <small>{known} {t('recalled', '個記得')} · {dueCards(p).length} {t('due', '個待溫習')}</small>
+          <div className="study-actions">
+            {p.cards.length > 0 && <button className="study-primary" onClick={() => beginReview(p, 'learn')}>{t('Study', '學習')}</button>}
+            <PageLink className="study-button" href={'#words/' + p.id} aria-label={titleFor(p)}>{t('Open', '開啟')}</PageLink>
+          </div>
+        </article>
+      })}</div>
+    </>
+  }
   if (!pack) return <main className="screen"><h1>{copy('noPack')}</h1><PageLink returnTo href="#words">{copy('allPacks')}</PageLink></main>
   const story = readingLessons.find(lesson => lesson.wordPack === pack.id)
   const current = round && pack.cards.find(c => c.id === round.cards[round.index])
-  const meanings = current ? [...new Set([current.meaning, ...pack.cards.map(c => c.meaning), ...Object.values(cityGlosses).map(c => c.meaning)])].slice(0, 3).sort() : []
-  const due = pack.cards.filter(c => c.due <= dayAfter()).length
-  return <main className="student-home"><div className="portal-content">
-    <PageLink returnTo href="#words">{copy('allPacks')}</PageLink>
-    <h1>{titleFor(pack)}</h1>
-    <section className="portal-card word-packs">
-      {error && <p role="alert">{copy(error)}</p>}
+  const previous = round && pack.cards.find(c => c.id === round.cards[round.index - 1])
+  const mode = round?.mode ?? (round?.listen ? 'listen' : 'flip')
+  const due = dueCards(pack).length
+  const duplicate = pack.cards.some(c => c.id !== card?.id && c.term.toLowerCase() === term.trim().toLowerCase())
+  return <main className="student-home"><div className="portal-content study-page pack-page">
+    {error && <p role="alert">{copy(error)}</p>}
+    {section === 'cards' && round ? <section className="word-round personal-round" data-mode={mode}>
+      <div className="word-actions">
+        <PageLink className="study-button" returnTo href={base}>{copy('backPack')}</PageLink>
+        <PageLink href="#words">{copy('allPacks')}</PageLink>
+        <strong>{round.index} / {round.cards.length}</strong>
+      </div>
+      <progress aria-label={t('Round progress', '本輪進度')} value={round.index} max={round.cards.length} />
+      <h1>{titleFor(pack)}</h1>
+      {round.preview && <p>{t('Extra practice · no changes to your schedule', '自由練習 · 不更改溫習日程')}</p>}
+      {previous && round.last !== undefined && <div role="status" className="word-feedback">
+        <strong>{round.last ? t('Recalled', '記得') : t('Keep practising', '再試一次')}</strong>
+        <p>{previous.term} · {previous.meaning}</p>
+      </div>}
+      {round.index >= round.cards.length ? <><h2>{copy('finishSet')}</h2>
+        <p>{t(round.known + ' of ' + round.cards.length + ' recalled.', '記得 ' + round.known + ' / ' + round.cards.length + ' 個詞語。')}</p></>
+        : current ? <>
+          <label>{t('Practice mode', '練習模式')}
+            <select disabled={busy} value={mode} onChange={e => saveRound({ ...round, revealed: false, mode: e.target.value as Mode })}>
+              {Object.entries(modeNames(lang)).map(([key, name]) => <option key={key} disabled={key === 'listen' && !audio} value={key}>{name}</option>)}
+            </select>
+          </label>
+          <WordQuestion key={current.id + mode} card={entry(current, mode === 'syllables')} pool={pack.cards.map(item => entry(item))} lang={lang} mode={mode}
+            personal disabled={busy} revealed={round.revealed} reveal={() => saveRound({ ...round, revealed: true })} submit={known => void rate(known)} />
+          {mode === 'listen' && <button onClick={() => saveRound({ ...round, mode: 'flip', revealed: false })}>{copy('written')}</button>}
+        </> : <p>{copy('removedWord')}</p>}
+    </section> : <>
+      <PageLink returnTo href="#words">{copy('allPacks')}</PageLink>
+      <header className="study-heading"><div><h1>{titleFor(pack)}</h1>
+        {story && <PageLink returnTo href={story.reader}>{story.title} · {t('Open reading', '開啟閱讀')}</PageLink>}</div>
+        {!section && <div className="study-actions">
+          <button disabled={busy} onClick={() => {
+            const id = crypto.randomUUID()
+            void save(list => list.push({ id, title: t('Copy of ', '副本 · ') + titleFor(pack),
+              cards: pack.cards.map(({ term, meaning, chinese, source }) =>
+                ({ id: crypto.randomUUID(), term, meaning, chinese, source, step: 0, due: dayAfter() })) }), '#words/' + id)
+          }}>{t('Make a copy', '製作副本')}</button>
+          {/^[0-9a-f-]{36}$/.test(pack.id) &&
+            <button disabled={busy} onClick={() => confirm(true)}>{t('Delete pack', '刪除詞包')}</button>}
+        </div>}
+      </header>
       {!section ? <>
-        {story && <PageLink returnTo href={story.reader}>{story.title} · {t('Open reading', '開啟閱讀')}</PageLink>}
-        <p>{due} {t('due for review', '個詞語待溫習')}</p>
-        {!pack.cards.length && <p>{copy('emptyPack')}</p>}<button onClick={() => beginReview()} disabled={!due}>{copy('review')}</button>
-        {loadSettings().ttsEnabled && <button onClick={() => beginReview(true)} disabled={!due}>{copy('listenChoose')}</button>}
-        <label><input type="checkbox" checked={showZh} onChange={e => setShowZh(e.target.checked)} /> {t('Show Chinese meanings', '顯示中文詞義')}</label>
-        <PageLink href={base + '/add'}>{copy('addWord')}</PageLink>
-        <ul>{pack.cards.map(c => <li key={c.id}><strong lang="en">{c.term}</strong> · <span lang="en">{c.meaning}</span>{showZh && ' · ' + c.chinese}
-          {c.source && <p>{c.source.title} · “{c.source.sentence}”</p>}<p>{c.due ? t('Next review · ', '下次溫習 · ') + c.due : copy('firstReview')}</p><WordAudio uiLang={lang} sentenceId={c.source?.sentenceId} text={c.term} label={t('Hear ', '聆聽') + c.term} />
-          <button aria-pressed={!!c.starred} onClick={() => void save(list => {
-            const target = list.find(p => p.id === packId)?.cards.find(item => item.id === c.id)
-            if (target) target.starred = !target.starred
-          })}>{c.starred ? copy('unstar') : copy('star')} {c.term}</button> <PageLink href={base + '/edit/' + c.id}>{t('Edit', '編輯')} {c.term}</PageLink>
-        </li>)}</ul></> : section === 'add' || (section === 'edit' && card) ? <form onSubmit={e => {
-          e.preventDefault()
-          if (!term.trim() || !meaning.trim() || busy) return
-          void save(list => {
-            const target = list.find(p => p.id === packId)!
-            const values = { term: term.trim(), meaning: meaning.trim(), chinese: zh.trim() }
-            if (card) Object.assign(target.cards.find(c => c.id === id)!, values)
-            else target.cards.push({ id: crypto.randomUUID(), ...values, due: dayAfter(), step: 0 })
-          }, base)
-        }}>
-          <label>{copy('word')} <input value={term} maxLength={60} onChange={e => setTerm(e.target.value)} /></label>
-          <label>{copy('meaning')} <input value={meaning} maxLength={240} onChange={e => setMeaning(e.target.value)} /></label>
-          <label>{copy('chineseMeaning')} <input value={zh} maxLength={120} onChange={e => setZh(e.target.value)} /></label>
-          <button disabled={busy || !term.trim() || !meaning.trim()}>{copy('saveWord')}</button> <PageLink returnTo href={base}>{copy('cancel')}</PageLink>
-        </form> : section === 'cards' && round ? <>
-          {round.index >= round.cards.length ? <><h2>{copy('finishSet')}</h2><p>{t(round.known + ' of ' + round.cards.length + ' recalled.', '記得 ' + round.known + ' / ' + round.cards.length + ' 個詞語。')}</p></> :
-            current ? <><p>{t('Card', '詞卡')} {round.index + 1} {t('of', '/')} {round.cards.length}</p>{round.listen ? <>
-              <h2>{copy('hearChoose')}</h2><WordAudio uiLang={lang} sentenceId={current.source?.sentenceId} text={current.term} label={copy('playWord')} />
-              {meanings.map(m => <button key={m} disabled={busy} onClick={() => void rate(m === current.meaning)}>{m}</button>)}
-              <button onClick={() => saveRound({ ...round, listen: false })}>{copy('written')}</button></> :
-              <><h2>{current.term}</h2><WordAudio uiLang={lang} sentenceId={current.source?.sentenceId} text={current.term} label={copy('hearWord')} />
-              {round.revealed ? <><p>{current.meaning}</p><button disabled={busy} onClick={() => void rate(false)}>{copy('notYet')}</button>
-                <button disabled={busy} onClick={() => void rate(true)}>{copy('knewIt')}</button></> :
-                <button onClick={() => saveRound({ ...round, revealed: true })}>{copy('showMeaning')}</button>}</>}</> : <p>{copy('removedWord')}</p>}
-          <PageLink returnTo href={base}>{copy('backPack')}</PageLink>
-        </> : <PageLink returnTo href={base}>{copy('backPack')}</PageLink>}
-    </section>
+        {remove && <div className="study-actions"><p>{t('Delete this pack and its review history?', '刪除此詞包及其溫習紀錄？')}</p>
+          <button disabled={busy} onClick={() => void save(list => {
+            const index = list.findIndex(p => p.id === packId)
+            if (index >= 0) list.splice(index, 1)
+          }, '#words')}>{t('Confirm removal', '確認刪除')}</button>
+          <button onClick={() => confirm(false)}>{copy('cancel')}</button></div>}
+        <PracticeModes lang={lang} audio={audio} disabled={!pack.cards.length} start={mode => beginReview(pack, mode)} />
+        <div className="study-actions pack-review">
+          <p>{due} {t('due for review', '個詞語待溫習')}</p>
+          <button className="study-primary" onClick={() => beginReview(pack)} disabled={!due}>{copy('review')}</button>
+          {pack.cards.some(c => c.lastKnown === false) && <button onClick={() => beginReview(pack, 'match', true)}>{t('Practise missed words', '錯詞短練')}</button>}
+        </div>
+        <PackWords pack={pack} busy={busy} save={save} />
+      </> : section === 'add' || (section === 'edit' && card) ? <form className="study-form" onSubmit={e => {
+        e.preventDefault()
+        if (!term.trim() || !meaning.trim() || busy || duplicate) return
+        void save(list => {
+          const target = list.find(p => p.id === packId)!
+          const values = { term: term.trim(), meaning: meaning.trim(), chinese: zh.trim() }
+          if (target.cards.some(c => c.id !== card?.id && c.term.toLowerCase() === values.term.toLowerCase())) throw Error('Duplicate')
+          if (card) Object.assign(target.cards.find(c => c.id === id)!, values)
+          else target.cards.push({ id: crypto.randomUUID(), ...values, due: dayAfter(), step: 0 })
+        }, base)
+      }}>
+        <label>{copy('word')} <input value={term} maxLength={60} onChange={e => setTerm(e.target.value)} /></label>
+        {duplicate && <p role="alert">{t('This word is already in the pack.', '此詞語已在詞包內。')}</p>}
+        <label>{copy('meaning')} <input value={meaning} maxLength={240} onChange={e => setMeaning(e.target.value)} /></label>
+        <label>{copy('chineseMeaning')} <input value={zh} maxLength={120} onChange={e => setZh(e.target.value)} /></label>
+        <div className="study-actions"><button className="study-primary" disabled={busy || duplicate || !term.trim() || !meaning.trim()}>{copy('saveWord')}</button>
+          <PageLink returnTo href={base}>{copy('cancel')}</PageLink></div>
+      </form> : <PageLink returnTo href={base}>{copy('backPack')}</PageLink>}
+    </>}
   </div></main>
 }

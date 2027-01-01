@@ -122,7 +122,10 @@ function Workshop({ teacher, t }: { teacher: boolean; t: Copy }) {
     return () => { controller.abort(); window.clearInterval(poll); window.removeEventListener('focus', verify) }
   }, [doc, busy, clear])
 
-  useLayoutEffect(() => { if (!busy) title.current?.focus() }, [doc, source, busy])
+  useLayoutEffect(() => {
+    // Finishing a library fetch must not steal focus from the workspace controls.
+    if (!busy && document.activeElement === document.body) title.current?.focus()
+  }, [doc, source, busy])
 
   function open(previous?: Item) {
     clear()
@@ -181,11 +184,24 @@ function Workshop({ teacher, t }: { teacher: boolean; t: Copy }) {
         back={refresh} label={label[doc.status]}
         revise={library?.items.some(item => item.id === doc.id && item.revision > doc.revision) ? undefined : () => open(doc)} /> :
         <>
-          <div className="pdf-actions">
-            {library && <button className="pdf-primary" disabled={busy} onClick={() => open()}>{t('Open practice PDF', '開啟練習 PDF')}</button>}
-            <button onClick={refresh} disabled={busy}>{t('Refresh library', '重新整理書庫')}</button>
+          <div className="pdf-layout">
+            <article>
+              <h2>{t('The garden gate', '花園的閘門')}</h2>
+              <p>{t('Cover the name, class and score on both pages. You can check each image before it leaves this device.',
+                '請遮蓋兩頁上的姓名、班別和分數。傳送前可逐頁核對圖片。')}</p>
+              <div className="pdf-actions">
+                {library && <button className="pdf-primary pilot-primary" disabled={busy} onClick={() => open()}>{t('Open practice PDF', '開啟練習 PDF')}</button>}
+                <button onClick={refresh} disabled={busy}>{t('Refresh library', '重新整理書庫')}</button>
+              </div>
+            </article>
+            <article>
+              <h2>{teacher ? t('Before you share', '分享前核對') : t('Private reading', '私人閱讀')}</h2>
+              <p>{teacher ? t('Confirm permission, purpose and level. Check the recognized text and its source before publishing to a class.',
+                '請確認使用權、教學用途及程度。核對辨識文字及試題出處後，再發佈至班級。')
+                : t('Only you can open your personal copies. Your teacher cannot use them as class material.', '只有你可以開啟私人副本。老師不能把它們用作班級教材。')}</p>
+            </article>
           </div>
-          {library && <article><h2>{t('The garden gate', '花園的閘門')}</h2>
+          {library && <article><h2>{t('Library', '書庫')} · {library.items.length}</h2>
             {!library.items.length && <p>{t('No saved revisions yet.', '尚未儲存版本。')}</p>}
             {library.items.map(item => <div key={path(item)} className="pdf-actions">
               <button disabled={busy} onClick={() => show(path(item))}>{label[item.status]} · v{item.revision}</button>
@@ -218,50 +234,54 @@ function ReviewPages({ teacher, pages, t, busy, save, cancel }: {
   }, [pages, page, current])
   useLayoutEffect(() => { heading.current?.focus() }, [page])
 
-  return <article>
-    {teacher && <fieldset disabled={busy}>
-      <legend>{t('Teaching use', '教材用途')}</legend>
-      <label><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} />
-        {t('I have permission to use this exercise', '我有權使用這份練習')}</label>
-      <label>{t('Teaching purpose', '教學用途')}
-        <select value={purpose} onChange={e => setPurpose(e.target.value)}>
-          <option value="">{t('Choose a purpose', '選擇用途')}</option>
-          <option value="discussion">{t('Discussion', '課堂討論')}</option>
-          <option value="close-reading">{t('Close reading', '精讀')}</option>
-        </select>
-      </label>
-      <label>{t('Suggested level', '建議程度')}
-        <select value={level} onChange={e => setLevel(e.target.value)}>
-          <option value="">{t('Choose a level', '選擇程度')}</option>
-          {['F1', 'F2', 'F3'].map(value => <option key={value}>{value}</option>)}
-        </select>
-      </label>
-    </fieldset>}
-    <h2 ref={heading} tabIndex={-1}>{t('Page ' + (page + 1) + ' of 2', '第 ' + (page + 1) + ' 頁，共 2 頁')}</h2>
-    <p>{t('Cover each header field, then check the full page. Changing a cover resets this page’s check.',
-      '請逐一遮蓋頁首資料，再核對整頁。更改遮蓋後需要重新確認這一頁。')}</p>
-    <canvas ref={canvas} role="img" aria-label={t('Practice scan with name, class and score across the top',
-      '練習掃描頁，頁首依次為姓名、班級及分數')} />
-    <div className="pdf-actions">{fields.map(field => {
-      const covered = Boolean(current.masks[field])
-      return <button key={field} disabled={busy} aria-pressed={covered} onClick={() => change(toggleCover(current, field))}>
-        {t((covered ? 'Uncover ' : 'Cover ') + field,
-          (covered ? '取消遮蓋' : '遮蓋') + { name: '姓名', class: '班級', score: '分數' }[field])}
-      </button>
-    })}</div>
-    <label><input type="checkbox" disabled={busy || fields.some(f => !current.masks[f])}
-      checked={current.reviewed} onChange={e => change({ ...current, reviewed: e.target.checked })} />
-      {t('I checked this covered page', '我已核對本頁的遮蓋結果')}</label>
-    <div className="pdf-actions">
-      <button disabled={busy} onClick={() => setPage(1 - page)}>{t('Go to page ' + (2 - page), '前往第 ' + (2 - page) + ' 頁')}</button>
-      <span role="status">{checks.filter(c => c.reviewed).length} / 2 {t('checked', '已核對')}</span>
+  return <article className="pdf-layout pdf-inspect">
+    <div className="pdf-column">
+      <h2 ref={heading} tabIndex={-1}>{t('Page ' + (page + 1) + ' of 2', '第 ' + (page + 1) + ' 頁，共 2 頁')}</h2>
+      <p>{t('Cover each header field, then check the full page. Changing a cover resets this page’s check.',
+        '請逐一遮蓋頁首資料，再核對整頁。更改遮蓋後需要重新確認這一頁。')}</p>
+      <canvas ref={canvas} role="img" aria-label={t('Practice scan with name, class and score across the top',
+        '練習掃描頁，頁首依次為姓名、班級及分數')} />
+      <div className="pdf-actions">{fields.map(field => {
+        const covered = Boolean(current.masks[field])
+        return <button key={field} disabled={busy} aria-pressed={covered} onClick={() => change(toggleCover(current, field))}>
+          {t((covered ? 'Uncover ' : 'Cover ') + field,
+            (covered ? '取消遮蓋' : '遮蓋') + { name: '姓名', class: '班級', score: '分數' }[field])}
+        </button>
+      })}</div>
+      <label><input type="checkbox" disabled={busy || fields.some(f => !current.masks[f])}
+        checked={current.reviewed} onChange={e => change({ ...current, reviewed: e.target.checked })} />
+        {t('I checked this covered page', '我已核對本頁的遮蓋結果')}</label>
+      <div className="pdf-actions">
+        <button disabled={busy} onClick={() => setPage(1 - page)}>{t('Go to page ' + (2 - page), '前往第 ' + (2 - page) + ' 頁')}</button>
+        <span role="status">{checks.filter(c => c.reviewed).length} / 2 {t('checked', '已核對')}</span>
+      </div>
     </div>
-    <p>{t('Only the two covered images will be sent for local OCR. The PDF stays here. This preview closes after five minutes.',
-      '只會傳送兩張遮蓋後的圖片作本地文字辨識。PDF 留在裝置上。預覽將於五分鐘後關閉。')}</p>
-    <div className="pdf-actions">
-      <button className="pdf-primary" disabled={busy || !complete} onClick={() => save(checks, { rights, purpose, level })}>
-        {t('Read covered pages', '辨識已遮蓋頁面')}</button>
-      <button onClick={cancel}>{t('Discard PDF', '放棄 PDF')}</button>
+    <div className="pdf-column">
+      {teacher && <fieldset disabled={busy}>
+        <legend>{t('Teaching use', '教材用途')}</legend>
+        <label><input type="checkbox" checked={rights} onChange={e => setRights(e.target.checked)} />
+          {t('I have permission to use this exercise', '我有權使用這份練習')}</label>
+        <label>{t('Teaching purpose', '教學用途')}
+          <select value={purpose} onChange={e => setPurpose(e.target.value)}>
+            <option value="">{t('Choose a purpose', '選擇用途')}</option>
+            <option value="discussion">{t('Discussion', '課堂討論')}</option>
+            <option value="close-reading">{t('Close reading', '精讀')}</option>
+          </select>
+        </label>
+        <label>{t('Suggested level', '建議程度')}
+          <select value={level} onChange={e => setLevel(e.target.value)}>
+            <option value="">{t('Choose a level', '選擇程度')}</option>
+            {['F1', 'F2', 'F3'].map(value => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+      </fieldset>}
+      <p>{t('Only the two covered images will be sent for local OCR. The PDF stays here. This preview closes after five minutes.',
+        '只會傳送兩張遮蓋後的圖片作本地文字辨識。PDF 留在裝置上。預覽將於五分鐘後關閉。')}</p>
+      <div className="pdf-actions">
+        <button className="pdf-primary pilot-primary" disabled={busy || !complete} onClick={() => save(checks, { rights, purpose, level })}>
+          {t('Read covered pages', '辨識已遮蓋頁面')}</button>
+        <button onClick={cancel}>{t('Discard PDF', '放棄 PDF')}</button>
+      </div>
     </div>
   </article>
 }
@@ -328,7 +348,8 @@ function Reader({ doc, label, classes, t, busy, show, back, revise, remove }: {
       {source}
       <label><input type="checkbox" checked={verified} disabled={!question} onChange={e => setVerified(e.target.checked)} />
         {t('I checked the question and source', '我已核對試題及原文')}</label>
-      <button className="pdf-primary" disabled={!question || !verified || !classes.includes(group) || checked.length !== doc.pages.length}
+      {group && question && <p>{t('Class reading', '班級閱讀')} · {group} · v{doc.revision} · {checked.length}/{doc.pages.length} {t('checked', '已核對')}</p>}
+      <button className="pdf-primary pilot-primary" disabled={!question || !verified || !classes.includes(group) || checked.length !== doc.pages.length}
         onClick={() => show(path(doc) + '/publish', {
           classId: group, questionId: selection, questionReviewed: verified, ocrReviewed: [...checked].sort(),
         })}>{t('Publish to class', '發佈至班級')}</button>

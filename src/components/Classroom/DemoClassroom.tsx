@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { backTo, navigate } from '../../lib/student-navigation'
+import { RoleLayout, NavIcon, type IconName } from '../Layout/RoleLayout'
+import { ReadingCompanion } from '../Student/HomeFeature'
+import './family-week.css'
+import './demo-classroom.css'
 import { PageLink } from '../Student/StudentNav'
 import { TeacherReport } from '../EvidenceReading/TeacherReport'
 import { shortEmail, type WritingSubmission } from '../../lib/writing-tasks'
@@ -135,19 +139,78 @@ function FamilyView({ view, section, base }: { view: View; section?: string; bas
     const entry = Object.values(w.pupils)[0]?.latest
     return entry && (section === 'past' ? filter === 'all' || w.kind === filter : entry.at >= start)
   })
-  return <><nav className="portal-actions"><PageLink href={base}>{t('This week', '本週')}</PageLink><PageLink href={base + '/past'}>{t('Past work', '過往作業')}</PageLink>
-    <PageLink href={base + '/help'}>{t('How to help', '如何協助')}</PageLink><PageLink href={base + '/school'}>{t('School', '學校')}</PageLink></nav>
+  const shared = t(visible.length + ' shared ' + (visible.length === 1 ? 'assignment' : 'assignments'), '已分享 ' + visible.length + ' 份作業')
+  return <div className="demo-family">
+    {!section && <header className="family-intro">
+      <div><p>{view.name} · {t('This week', '本週')}</p>
+        <h1>{shared}</h1>
+        <p>{visible.length ? t('Ask which part your child would like to show you first.', '問問孩子最想先跟你分享哪一部分。') : copy('emptyFamily')}</p>
+      </div>
+      <ReadingCompanion compact />
+      <div className="family-jumps"><PageLink href={base + '/help'}>{t('Try at home', '在家試試')}</PageLink></div>
+    </header>}
     {section === 'school' ? <FamilySchool recordKey={base + '.meeting'} /> : section === 'help' ? <section className="portal-card"><h2>{t('Reading together', '親子共讀')}</h2>
       <details><summary>{t('When a passage feels difficult', '遇到難讀的段落時')}</summary><p>{t('Read one sentence together. Ask which word helped your child understand it.', '一起讀一句，問問孩子哪個詞幫助理解句意。')}</p></details>
       <details><summary>{t('After writing', '完成寫作後')}</summary><p>{t('Ask which detail your child added and why.', '問問孩子加了甚麼細節，為甚麼。')}</p></details></section> :
       <section className="portal-card"><h2>{section === 'past' ? t('Past work', '過往作業') : t('This week', '本週')}</h2>
         {section === 'past' && <label>{t('Filter by activity', '按活動篩選')} <select value={filter} onChange={e => setFilter(e.target.value)}>
           {(['all', 'writing', 'reading', 'words', 'check'] as const).map(k => <option key={k} value={k}>{activityName(k)}</option>)}</select></label>}
-        <p>{t(visible.length + ' shared ' + (visible.length === 1 ? 'assignment' : 'assignments'), '已分享 ' + visible.length + ' 份作業')}</p>
-        {!visible.length && <p>{copy(section === 'past' && filter !== 'all' ? 'emptyFilter' : 'emptyFamily')}</p>}
+        {section === 'past' && <p>{shared}</p>}
+        {section === 'past' && !visible.length && <p>{copy(section === 'past' && filter !== 'all' ? 'emptyFilter' : 'emptyFamily')}</p>}
         {visible.map(w => { const row = Object.values(w.pupils)[0]; return <details key={w.id}>
           <summary>{w.title}</summary>{row.latest && <SubmittedText version={row.latest} />}<p>{row.feedback}</p></details> })}
-      </section>}</>
+      </section>}</div>
+}
+
+function DemoNavigation({ view, section, base }: { view: View; section?: string; base: string }) {
+  const { t } = useClassroomCopy()
+  const items: [string, IconName, string][] = view.role === 'parent' ? [
+    ['', 'Home', t('This week', '本週')], ['past', 'Work', t('Past work', '過往作業')],
+    ['help', 'Help', t('How to help', '如何協助')], ['school', 'School', t('School', '學校')],
+  ] : view.role === 'teacher' ? [
+    ['', 'Today', t('Today', '今天')], ['reports', 'Reports', t('Reports', '報告')],
+    ['materials', 'Read', t('Materials', '參考材料')], ['rubrics', 'Write', t('Rubrics', '評分準則')],
+    ['assign', 'Work', t('Set work', '布置作業')], ['helper', 'Help', t('Classroom helper', '課室助手')],
+  ] : [['', 'Work', t('Classwork', '班級作業')]]
+  const active = section === 'student' || section === 'evidence' || section === 'support' ? 'reports'
+    : section === 'work' ? '' : section ?? ''
+  return items.map(([path, icon, label]) => <PageLink key={icon} href={path ? base + '/' + path : base}
+    aria-current={path === active ? 'page' : undefined} aria-label={label}>
+    <NavIcon name={icon} /><span>{path === 'helper' ? t('Helper', '助手') : label}</span>
+  </PageLink>)
+}
+
+function DemoToday({ view, base, reports }: { view: View; base: string; reports: boolean }) {
+  const { t } = useClassroomCopy()
+  const students = Object.entries(view.roster!)
+  const rows = view.work.flatMap(work => Object.values(work.pupils))
+  const pending = rows.filter(row => !row.version).length
+  const grading = rows.filter(row => row.latest && !row.feedback).length
+  return <div className="demo-today">
+    <header>
+      <p>{view.name} · {t('Demo classroom', '示範課室')}</p>
+      <h1>{reports ? t('Class reports', '班級報告') : grading ? t('Work is ready for feedback.', '有作業等待評閱。')
+        : pending ? t('Some assignments are still due.', '還有作業尚未提交。') : t('Today', '今天')}</h1>
+    </header>
+    <ul className="demo-counts">
+      <li><strong>{students.length}</strong>{t('learners', '名學生')}</li>
+      <li><strong>{pending}</strong>{t('awaiting submission', '待提交')}</li>
+      <li><strong>{grading}</strong>{t('to mark', '待評閱')}</li>
+      <li><strong>{rows.filter(row => row.feedback).length}</strong>{t('returned', '已發還')}</li>
+    </ul>
+    <div className="demo-columns">
+      <section className="portal-card">
+        <h2>{t('Learners', '學生')}</h2>
+        {students.map(([id, name]) => <p key={id}><PageLink href={base + '/student/' + id}>{name}</PageLink>
+          <span>{view.work.filter(w => w.pupils[id]?.version).length} {t('submitted', '已提交')} / {
+            view.work.filter(w => w.pupils[id]).length} {t('assigned', '已布置')}</span></p>)}
+      </section>
+      <section className="portal-card">
+        <h2>{t('Follow-up', '跟進')}</h2>
+        <PageLink href={base + '/support'}>{t('Support cards', '支援卡')}</PageLink>
+      </section>
+    </div>
+  </div>
 }
 
 function ClassroomView({ token, route }: { token: string; route: string }) {
@@ -213,15 +276,22 @@ function ClassroomView({ token, route }: { token: string; route: string }) {
     <h2>{view.roster[target]}</h2><SupportNote key={target} pupil={target} initial={view.notes?.[target] ?? ''} act={act} />
     {!view.work.some(w => w.pupils[target]) && <p>{copy('emptyLearner')}</p>}
     {view.work.filter(w => w.pupils[target]).map(w => <TeacherWork key={w.id + target + w.pupils[target].version} work={w} row={w.pupils[target]} pupil={target} base={base} act={act} />)}</>
-  else content = <><nav className="portal-actions"><PageLink href={base}>{t('Today', '今天')}</PageLink><PageLink href={base + '/reports'}>{t('Reports', '報告')}</PageLink><PageLink href={base + '/assign'}>{t('Set work', '布置作業')}</PageLink><PageLink href={base + '/materials'}>{t('Materials', '參考材料')}</PageLink><PageLink href={base + '/rubrics'}>{t('Rubrics', '評分準則')}</PageLink><PageLink href={base + '/support'}>{t('Support cards', '支援卡')}</PageLink><PageLink href={base + '/helper'}>{t('Classroom helper', '課室助手')}</PageLink></nav>
-    <section className="portal-card"><h2>{section === 'reports' ? t('Class reports', '班級報告') : t('Today', '今天')}</h2>
-      {Object.entries(view.roster!).map(([id, name]) => <p key={id}><PageLink href={base + '/student/' + id}>{name}</PageLink> · {
-        view.work.filter(w => w.pupils[id]?.version).length} {t('submitted', '已提交')} / {view.work.filter(w => w.pupils[id]).length} {t('assigned', '已布置')}</p>)}
-    </section></>
-  return <div className="student-home lesson-shell"><header className="portal-actions demo-bar">
-    <PageLink href={base}>{t('Demo classroom', '示範課室')}{view ? ' · ' + roleName(view.role) + ' · ' + view.name : ''}</PageLink>
-    <button onClick={() => setReload(n => n + 1)}>{t('Refresh classroom', '重新整理課室')}</button><PageLink href="#demo">{t('Demo roles', '示範角色')}</PageLink><LanguageSwitch />
-  </header><div className="portal-content">{error && view && <p role="alert">{errorMessage(error)}</p>}{content}</div></div>
+  else content = <DemoToday view={view} base={base} reports={section === 'reports'} />
+  const nestedMain = (section === 'evidence' && work?.pupils[step]?.report) ||
+    (section === 'work' && step && (work?.kind === 'writing' || (step === 'read' && work?.kind === 'reading')))
+  const Body = nestedMain ? 'div' : 'main'
+  return <RoleLayout label={t('Classroom navigation', '課室導覽')}
+    identity={<>
+      <PageLink href={base} className="demo-identity">{t('Demo classroom', '示範課室')}{view ? ' · ' + roleName(view.role) + ' · ' + view.name : ''}</PageLink>
+      <PageLink href="#demo">{t('Demo roles', '示範角色')}</PageLink>
+    </>}
+    tools={<><LanguageSwitch /><button className="role-action" aria-label={t('Refresh classroom', '重新整理課室')}
+      onClick={() => setReload(n => n + 1)}><NavIcon name="Refresh" /><span>{t('Refresh classroom', '重新整理課室')}</span></button></>}
+    navigation={view && <DemoNavigation view={view} section={section} base={base} />}>
+    <div className="student-home lesson-shell">
+      <Body className="portal-content">{error && view && <p role="alert">{errorMessage(error)}</p>}{content}</Body>
+    </div>
+  </RoleLayout>
 }
 export function DemoClassroom({ route }: { route: string }) {
   const token = route.split('/')[1]

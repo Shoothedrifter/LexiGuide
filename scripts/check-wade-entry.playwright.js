@@ -33,9 +33,20 @@ async initial => {
       await page.getByRole('navigation').waitFor()
       if (await page.locator('input[type=file], .material-reader-shell').count()) throw Error('Upload route still accessible at ' + path)
       await page.getByRole('button', { name: '開始閱讀', exact: true }).waitFor()
+      const ordered = page.getByRole('region', { name: '今天的學習計劃' }).locator('ol')
+      if (!await ordered.getByRole('listitem').first().getByRole('button', { name: /A New City/ }).isVisible()) {
+        throw Error('First numbered step does not match the featured reading')
+      }
       if (await page.getByRole('button', { name: /Use my schoolwork|使用我的功課/ }).count()) throw Error('Upload button still present')
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Home overflow at 375px and 24px text')
     }
+    const school = page.getByRole('link', { name: /校本練習/ })
+    if (!await school.isVisible()) throw Error('Missing school practice shortcut on Home')
+    await school.press('Enter')
+    await page.getByRole('heading', { name: '尋找線索' }).waitFor()
+    await page.goBack()
+    await school.waitFor()
+    if (!await school.evaluate(el => document.activeElement === el)) throw Error('Practice shortcut lost focus on Back')
     await page.getByRole('link', { name: '教師報告', exact: true }).press('Enter')
     await page.getByText('等候學生選句或索取提示。', { exact: true }).waitFor()
     await page.getByRole('link', { name: '學生首頁', exact: true }).press('Enter')
