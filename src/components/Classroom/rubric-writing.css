@@ -1,0 +1,50 @@
+.rubric-workshop :is(.rubric-steps, .rubric-work, .rubric-version, .rubric-fields, .rubric-return, .rubric-inputs, .rubric-criteria) {
+  display: grid;
+  gap: .85rem;
+  min-width: 0;
+}
+.rubric-workshop .rubric-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .85rem;
+}
+.rubric-workshop :is(.rubric-grid > div, .rubric-return) {
+  background: #e9f1e9;
+  padding: .9rem;
+  border-radius: .65rem;
+}
+.rubric-workshop :is(.rubric-version, .rubric-criteria, fieldset) {
+  border: 1px solid var(--line);
+  border-radius: .65rem;
+  padding: clamp(.65rem, 2vw, 1.2rem);
+  margin: 0;
+}
+.rubric-workshop .rubric-inputs { border: none; padding: 0; }
+.rubric-workshop .rubric-inputs:empty { display: none; }
+.rubric-workshop :is(.rubric-progress, .rubric-actions) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .6rem;
+  padding: 0;
+  list-style: none;
+}
+.rubric-workshop .rubric-progress li {
+  padding: .4rem .6rem;
+  border-bottom: 3px solid var(--line);
+}
+.rubric-progress [aria-current=step] {
+  font-weight: 700;
+  color: var(--forest);
+  background: #fcecc8;
+  border-color: #945609;
+}
+.rubric-workshop :is(legend, h4, h5) { font-weight: 700; font-size: 1.05em; color: var(--forest); }
+.rubric-workshop label { display: block; }
+.rubric-workshop .rubric-checks label { display: flex; align-items: center; gap: .9rem; min-height: 46px; }
+.rubric-workshop .rubric-checks input { flex: none; width: 1.35rem; margin: 0; padding: 0; }
+.rubric-workshop ol:not(.rubric-progress) { padding-inline-start: 1.5rem; }
+.rubric-workshop .rubric-version { border-inline-start: .3rem solid #b57523; }
+.rubric-workshop .rubric-version strong[lang=en] { color: var(--forest); }
+.rubric-workshop :is(p, h3, h4, h5, strong, span, li) { min-width: 0; overflow-wrap: anywhere; }
+.rubric-workshop .rubric-inputs textarea { line-height: 1.7; }
+.rubric-workshop [role=status]:empty { display: none; }
