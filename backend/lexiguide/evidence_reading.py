@@ -22,7 +22,7 @@ STEP_INSTRUCTIONS = {
     "reason": words("Explain in your own words how your sentence answers the question. Then submit your explanation.",
                     "用自己的話說明所選句子怎樣回答問題，再按「提交解釋」。"),
 }
-VALUE_ACTIONS = {"pick", "reason", "gloss", "clarify"}
+VALUE_ACTIONS = {"pick", "reason", "gloss", "clarify", "pause-choice"}
 ACTIONS = DECISIONS | VALUE_ACTIONS | {"hint", "next", "skip", "start-check", "skip-check", "translate", "frame", "listen"}
 
 
@@ -114,6 +114,9 @@ def assess(action, value, events, lesson=CITY):
         return "word-opened"
     if action == "clarify" and clarification_available(value, stage, checking, level):
         return stage
+    if action == "pause-choice" and not checking and level > 1 and value in ("thinking", "help"):
+        if stage == "reason" or (stage == "evidence" and hints < help["hintLimit"]):
+            return stage
     if action == "listen" and help["listen"]:
         return "listened"
     if action == "translate" and help["chinese"]:

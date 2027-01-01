@@ -1,0 +1,21 @@
+.pip-prompt {
+  position: fixed;
+  z-index: 5;
+  inset-inline-end: .75rem;
+  inset-block-end: max(.75rem, env(safe-area-inset-bottom));
+  max-width: min(25rem, 100vw - 1.5rem);
+  max-height: 45dvh;
+  overflow: auto;
+  padding: .75rem;
+  border: 1px solid var(--forest);
+  border-radius: 1rem;
+  background: #fffdf7;
+  box-shadow: 0 .35rem 1rem #1f302e24;
+}
+
+.pip-prompt p, .pip-prompt div { display: flex; align-items: center; gap: .5rem; }
+.pip-prompt p { color: var(--forest); }
+.pip-prompt svg { flex-shrink: 0; }
+.pip-prompt div { margin-top: .55rem; flex-wrap: wrap; }
+.lesson-wrap .pip-prompt button { flex: 1 1 auto; padding-inline: .6rem; }
+.lesson-wrap .pip-prompt button:first-child { background: var(--forest); color: white; }

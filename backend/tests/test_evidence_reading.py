@@ -388,3 +388,44 @@ def test_all_six_questions_offer_scoped_help_without_marking_notes(tmp_path, pac
             act("clarify", "question")
         act("next")
     assert len(rewrites) == 3
+
+
+def test_pause_choice_is_scoped_to_supported_step_and_never_grants_content(tmp_path):
+    store = ReadingStore(tmp_path, 30)
+    store.initialize()
+    attempt = str(uuid4())
+    first = store.open(attempt)
+    for value in ("", "hint", "frame", "step"):
+        with pytest.raises(ApiError):
+            store.submit(attempt, command(0, "pause-choice", value))
+    thinking = command(0, "pause-choice", "thinking")
+    view = store.submit(attempt, thinking)
+    assert view == store.submit(attempt, thinking) == {**first, "version": 1}
+    choice = command(1, "pause-choice", "help")
+    assert store.submit(attempt, choice) == {**first, "version": 2}
+    hint = command(2, "hint")
+    view = store.submit(attempt, hint)
+    assert view == store.submit(attempt, hint) and len(view["hints"]) == 1
+    assert store.submit(attempt, choice) == view
+    store.submit(attempt, command(3, "pick", "p3s2"))
+    assert not store.submit(attempt, command(4, "pause-choice", "help"))["frame"]
+    assert store.submit(attempt, command(5, "frame"))["frame"]
+    report = store.report(first["report"])
+    assert [(e["value"], e["outcome"]) for e in report["events"] if e["action"] == "pause-choice"] == [
+        ("thinking", "evidence"), ("help", "evidence"), ("help", "reason")]
+    assert report["version"] == 6 and sum(e["action"] == "hint" for e in report["events"]) == 1
+
+
+@pytest.mark.parametrize("sequence", [
+    ["less", "less"], ["start-check"], ["start-check", "use-help"], ["hint"] * 4,
+    ["less", "hint", "hint"], ["pick", "reason"],
+])
+def test_pause_choice_rejected_without_eligible_action(lesson, sequence):
+    act, resume, _ = lesson
+    for action in sequence:
+        act(action, {"pick": "p3s2", "reason": "He finds it hard to make friends."}.get(action, ""))
+    locked = resume()
+    for choice in ("help", "thinking"):
+        with pytest.raises(ApiError):
+            act("pause-choice", choice)
+    assert resume() == locked

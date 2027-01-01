@@ -8,7 +8,7 @@ export type Copy = Record<Lang, string>
 export type Sentence = { id: string; paragraph: number; text: string }
 export type Level = 1 | 2 | 3 | 4
 export type Action = 'pick' | 'hint' | 'reason' | 'skip' | 'next' | 'more' | 'less' | 'accept' | 'keep' | 'undo'
-  | 'use-help' | 'start-check' | 'skip-check' | 'translate' | 'frame' | 'listen' | 'gloss' | 'clarify'
+  | 'use-help' | 'start-check' | 'skip-check' | 'translate' | 'frame' | 'listen' | 'gloss' | 'clarify' | 'pause-choice'
 export type ClarifyKind = 'question' | 'word' | 'step'
 type Clarification = { seq: number } & (
   { kind: 'word'; words: string[] } | { kind: 'question' | 'step'; text: Copy }

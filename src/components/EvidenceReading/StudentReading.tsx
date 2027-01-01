@@ -4,6 +4,10 @@ import { backTo, navigate } from '../../lib/student-navigation'
 import { StoryWord } from './StoryWord'
 import type { ReadingLesson } from '../../lib/reading-lessons'
 import { PageLink } from '../Student/StudentNav'
+import { useReadingPause } from '../../hooks/useReadingPause'
+import { workOwner } from '../../lib/learner-work'
+import { pipAction } from '../../lib/pip-policy'
+import { PipPrompt } from './PipPrompt'
 import { QuestionHelp } from './QuestionHelp'
 import { ReadingHelp } from './ReadingHelp'
 import { useTTS } from '../../hooks/useTTS'
@@ -14,7 +18,7 @@ function choiceKey(attempt: string, index: number) {
   return 'lexiguide.city.choice.' + attempt + '.' + index
 }
 
-export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string } }) {
+export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string } }) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const [attempt, setAttempt] = useState(() => assignment?.attempt ?? currentAttempt(lesson))
   const [reading, setReading] = useState<Reading | null>(null)
@@ -76,18 +80,39 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
     if (reading?.stage === 'reason') sessionStorage.setItem(draftKey, draft)
   }, [draftKey, draft, reading?.stage])
 
+  const blocked = busy || Boolean(pending.current)
+  const pause = useReadingPause({
+    learner: assignment ? 'assigned.' + (assignment.learnerKey ?? attempt) : 'personal.' + workOwner(),
+    attempt, reading, blocked: blocked || helpOpen, playing: !!playback && playback.phase !== 'unavailable',
+    recording: stt.listening, transcribing: stt.processing,
+  })
+
   async function submit(action: Action, value = '') {
     if (!reading || locked.current) return false
     locked.current = true
     setBusy(true)
     stop()
     setError('')
-    const command = pending.current ?? { action, value, requestId: crypto.randomUUID(), version: reading.version }
+    let command = pending.current ?? { action, value, requestId: crypto.randomUUID(), version: reading.version }
     pending.current = command
     try {
-      const updated = await request<Reading>(encodeURIComponent(attempt) + '/actions', command)
+      const path = encodeURIComponent(attempt) + '/actions'
+      let updated = await request<Reading>(path, command)
+      // A retry may return a later snapshot if another window already moved on.
+      // Only chain a new request from the exact version of this choice.
+      if (mounted.current && command.action === 'pause-choice' && command.value === 'help'
+        && updated.version === command.version + 1) {
+        const next = pipAction(updated)
+        if (next) {
+          command = { action: next === 'step' ? 'clarify' : next, value: next === 'step' ? 'step' : '',
+            requestId: crypto.randomUUID(), version: updated.version }
+          pending.current = command
+          updated = await request<Reading>(path, command)
+        }
+      }
       pending.current = null
       if (!mounted.current) return false
+      pause.completed(command, updated)
       announceRetry.current = command.action === 'pick' && updated.outcome === 'retry'
       setReading(updated)
       const questionChanged = reading.index !== updated.index || reading.checking !== updated.checking
@@ -125,7 +150,6 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   }
 
   const retry = () => pending.current ? void submit(pending.current.action, pending.current.value) : setReload(n => n + 1)
-  const blocked = busy || Boolean(pending.current)
   const issue = error && <div role="alert" className="reading-issue">{error} <button onClick={retry} disabled={busy}>{t('Try again','重試')}</button></div>
   if (!reading) return <main className="lesson-wrap">{issue || <p role="status">{t('Opening the story…','正在開啟故事…')}</p>}</main>
   const startCheck = reading.checkAvailable && reading.check.status === 'not-started' && (reading.stage === 'evidence' || reading.stage === 'done') &&
@@ -157,6 +181,10 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   const selectingHelp = blocked || stt.listening || stt.processing
   const chosenText = reading.sentences.find(s => s.id === lastPick?.id)?.text
   return <main className="lesson-wrap">
+    <PipPrompt lang={lang} action={pause.action} onChoice={choice => {
+      pause.dismiss(choice)
+      void submit('pause-choice', choice)
+    }} />
     <div className="reading-navigation">
       <button className="lesson-link" onClick={() => assignment ? navigate(assignment.back) : backTo('#read')}>{t('← Back', '← 返回')}</button>
       {!assignment && <button ref={settingsButton} disabled={selectingHelp} onClick={() => {
@@ -203,7 +231,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
           {reading.frame && <p className="lesson-note">{reading.frame[lang]}</p>}
           <textarea spellCheck={reading.help.level !== 1} id="reading-reason" value={draft} onChange={e => setDraft(e.target.value)} maxLength={500} rows={3} disabled={blocked}/>
           <div className="lesson-actions"><button className="lesson-cta" disabled={blocked || !draft.trim() || stt.listening || stt.processing}>{t('Submit explanation','提交解釋')}</button>
-          {settings.voiceInputEnabled && stt.supported && <button type="button" disabled={blocked || stt.processing} onClick={() => stt.listening ? void stt.onFinish() : stt.toggle()}>
+          {reading.help.listen && settings.voiceInputEnabled && stt.supported && <button type="button" disabled={blocked || stt.processing} onClick={() => stt.listening ? void stt.onFinish() : stt.toggle()}>
             {stt.listening ? t('Finish recording','結束錄音') : stt.processing ? t('Transcribing…','正在轉寫…') : t('Dictate a draft','口述草稿')}</button>}</div>
         </form>}
         {reading.stage === 'resolved' && <><p role="status">{reading.outcome === 'accepted'

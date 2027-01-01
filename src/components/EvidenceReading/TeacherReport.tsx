@@ -81,6 +81,10 @@ export function TeacherReport({ token, lang }: { token: string; lang: Lang }) {
     if (e.action === 'start-check') return t('Started the independent check','開始獨立練習')
     if (e.action === 'skip-check') return t('Left the check','離開獨立練習')
     if (e.action === 'use-help') return t('Switched to guided practice','轉用引導練習')
+    if (e.action === 'pause-choice') {
+      const step = e.outcome === 'reason' ? t('Explaining', '寫解釋') : t('Choosing evidence', '選取證據')
+      return step + ' · ' + (e.value === 'thinking' ? t('Kept thinking', '繼續思考') : t('Asked Pip for help', '請 Pip 幫忙'))
+    }
     if (e.action === 'clarify') {
       if (e.value === 'question') return t('Asked to rephrase the question', '要求換句話說明題意')
       if (e.value === 'word') return t('Asked for word meanings', '要求查看詞義')
