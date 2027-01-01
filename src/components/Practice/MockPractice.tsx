@@ -118,7 +118,7 @@ function ScheduleForm({ t, teacher, data, busy, exam, save, cancel }: FormProps)
 
 type ScheduleProps = {
   t: Translate; teacher: boolean; data: Calendar; busy: boolean; run: Run; open: Open
-  reload: () => void; replace: (next: Calendar) => void
+  reload: () => void; replace: (next: Calendar | null) => void
 }
 function SchoolTests({ t, teacher, data, busy, run, open, reload, replace }: ScheduleProps) {
   const [form, setForm] = useState<Exam | 'new'>()
@@ -127,9 +127,11 @@ function SchoolTests({ t, teacher, data, busy, run, open, reload, replace }: Sch
   function save(path: string, body: object) {
     run(async call => {
       await call(path, body)
-      replace(await call<Calendar>(''))
       setForm(undefined)
       setWithdraw(undefined)
+      // The write is committed. A failed follow-up read must only offer a GET.
+      replace(null)
+      replace(await call<Calendar>(''))
     })
   }
   const manage = (item: Exam) => <div className="exam-actions">
@@ -272,7 +274,8 @@ export function MockPractice({ lang, role, userId }: Props) {
   const names = titles(t)
   const tabs = labels(t)
   const teacher = role === 'teacher'
-  const [data, setData] = useState<Calendar>()
+  // undefined = initial load or lost access, null = committed and awaiting refresh.
+  const [data, setData] = useState<Calendar | null>()
   const [attempt, setAttempt] = useState<Attempt>()
   const [reloadKey, replaceDraft] = useState(0)
   const [tab, setTab] = useState<Tab>('school')
@@ -334,13 +337,15 @@ export function MockPractice({ lang, role, userId }: Props) {
           '原創校測及 DSE 技巧練習。結果只反映本次練習表現。')}</p>
     </header>
     {!!error && <div className="exam-actions" role="alert">
-      <p>{error === 409 ? t('Time or progress changed. Load the latest saved version to continue.', '時間或進度有變，請載入最新儲存版本。')
+      <p>{data === null && !denied ? t('Changes saved. Refresh the schedule to see them.', '更改已儲存，請更新日程查看。')
+        : error === 409 ? t('Time or progress changed. Load the latest saved version to continue.', '時間或進度有變，請載入最新儲存版本。')
         : error === 400 ? t('Check the fields and try again.', '請核對填寫的資料後重試。')
           : t('Unable to update. Check your access and connection.', '未能更新，請核對權限和網絡連線。')}</p>
-      <button disabled={busy} onClick={retry}>{t('Load saved version', '載入已儲存版本')}</button>
+      <button disabled={busy} onClick={retry}>{data === null && !denied
+        ? t('Refresh schedule', '更新日程') : t('Load saved version', '載入已儲存版本')}</button>
     </div>}
     {!data && !error && <p role="status">{t('Checking your schedule…', '正在核對日程…')}</p>}
-    {data && !denied && (attempt ? <MockPaper key={attempt.id + reloadKey} lang={lang} attempt={attempt} busy={busy}
+    {data && !denied && (attempt ? <MockPaper key={attempt.id + reloadKey} lang={lang} attempt={attempt} busy={busy || error === 409}
       run={run} update={setAttempt} back={back} /> : <>
       {!teacher && <nav className="exam-tabs" aria-label={t('School tests and DSE skills', '校測及 DSE 技巧')}>
         {(Object.keys(tabs) as Tab[]).map(key => <button key={key} disabled={busy}

@@ -354,6 +354,10 @@ def _respond(db, actor, now, path, data, key):
         deny()
     replay, digest = _receipt(db, actor, path, data)
     if replay:
+        # The receipt acknowledges only its own answers. A later write may have
+        # changed them on another device while this response was in flight.
+        if row["version"] != replay["version"]:
+            _conflict()
         return _view(row, now)
     fields = {"requestId", "action", "expectedVersion"}
     if not is_integer(data.get("expectedVersion"), 0):

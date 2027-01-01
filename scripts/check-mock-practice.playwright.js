@@ -26,8 +26,25 @@ export default async function mockPractice({ signIn, button, assert, api }) {
   await teacher.getByRole('combobox', { name: 'Class', exact: true }).selectOption('class-a')
   await teacher.getByLabel('Story grammar', { exact: true }).check()
   await checkWidth(teacher)
+  // The publish succeeds, then the follow-up calendar read fails.
+  let publications = 0
+  let dropRefresh = true
+  const failAfterPublish = route => {
+    if (route.request().method() === 'POST') publications++
+    else if (publications && dropRefresh) {
+      dropRefresh = false
+      return route.fulfill({ status: 503, json: {} })
+    }
+    return route.continue()
+  }
+  await teacher.route('**' + root, failAfterPublish)
   await enter(teacher, 'Publish test')
+  await teacher.getByText('Changes saved. Refresh the schedule to see them.', { exact: true }).waitFor()
+  assert(!await button(teacher, 'Publish test').count(), 'A committed form could be submitted again')
+  await enter(teacher, 'Refresh schedule')
   await teacher.getByText(title, { exact: true }).waitFor()
+  await teacher.unroute('**' + root, failAfterPublish)
+  assert(publications === 1 && (await api(teacher, root)).body.managed.length === 1, 'Refreshing duplicated a test')
   assert(!JSON.stringify((await api(other, root)).body).includes(title), 'Another class saw the schedule')
   await enter(panel, 'Refresh schedule')
   await panel.getByText(title, { exact: true }).waitFor()
@@ -65,11 +82,31 @@ export default async function mockPractice({ signIn, button, assert, api }) {
     assert(result.status === 404, 'Restricted action was accepted')
   }
   const secondDevice = await signIn('student-a')
-  const next = resumed.answers.map(value => value === 'Please join the skill swap.' ? 'Second device saved this.' : value)
-  assert((await api(secondDevice, path, { requestId: randomUUID(), action: 'save', expectedVersion: resumed.version, answers: next })).status === 200,
-    'Could not make a second-device revision')
+  // The server commits this save but device one loses the reply and keeps its request ID.
+  let lost
+  await student.route('**' + path, async route => {
+    const reply = await route.fetch()
+    if (reply.ok()) lost = route.request().postDataJSON()
+    await route.abort('connectionreset')
+  }, { times: 1 })
   await panel.getByRole('textbox').fill('Conflicting local draft')
   await enter(panel, 'Save progress')
+  await panel.getByRole('alert').waitFor()
+  const committed = (await api(secondDevice, path)).body
+  assert(lost && committed.version === resumed.version + 1 && committed.answers[2] === 'Conflicting local draft',
+    'First save did not commit before disconnect')
+  const next = resumed.answers.map(value => value === 'Please join the skill swap.' ? 'Second device saved this.' : value)
+  assert((await api(secondDevice, path, { requestId: randomUUID(), action: 'save', expectedVersion: committed.version, answers: next })).status === 200,
+    'Could not make a second-device revision')
+  const retried = student.waitForResponse(r => r.url().endsWith(path) && r.request().method() === 'POST')
+  await enter(panel, 'Save progress')
+  const response = await retried
+  assert(response.status() === 409 && response.request().postDataJSON().requestId === lost.requestId,
+    'Old receipt silently advanced the local draft')
+  await panel.getByText('Time or progress changed. Load the latest saved version to continue.', { exact: true }).waitFor()
+  assert(await button(panel, 'Save progress').isDisabled() && await button(panel, 'Save and leave').isDisabled(),
+    'Outdated answers were still writable')
+  assert(await panel.getByRole('textbox').inputValue() === 'Conflicting local draft', 'Conflict discarded the local text')
   await enter(panel, 'Load saved version')
   await panel.getByRole('alert').waitFor({ state: 'detached' })
   await panel.getByRole('textbox').waitFor()

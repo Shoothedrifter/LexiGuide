@@ -271,3 +271,24 @@ async def test_short_paper_practice_does_not_reveal_the_mock(school):
     path = ATTEMPTS + "/" + mock["id"]
     assert (await student.get(path)).status_code == 404
     assert (await student.post(path, json=command(action="save", expectedVersion=0, answers=["a", "", ""]))).status_code == 404
+
+
+@pytest.mark.parametrize("next_action", ["save", "submit"])
+async def test_lost_save_receipt_never_advances_an_older_local_draft(school, next_action):
+    first, second = await school.client("student-a"), await school.client("student-a")
+    attempt = await post(first, ATTEMPTS, command(mode="paper", paper="writing"))
+    path = ATTEMPTS + "/" + attempt["id"]
+    saved = command(action="save", expectedVersion=0, answers=["First device draft."])
+    # The write commits but the first device loses its reply. Its retry must still
+    # refer to this save, even after a second device advances the same attempt.
+    assert (await first.post(path, json=saved)).status_code == 200
+    resumed = await read(second, path)
+    assert resumed["version"] == 1 and resumed["answers"] == saved["answers"]
+    changed = command(action=next_action, expectedVersion=1, answers=["Second device revision."])
+    updated = await post(second, path, changed)
+    assert updated["version"] == 2 and updated["answers"] == changed["answers"]
+    stale = await first.post(path, json=saved)
+    assert stale.status_code == 409 and stale.json()["error"]["code"] == "VERSION_CONFLICT"
+    assert "Second device revision." not in stale.text
+    assert await read(first, path) == updated
+    assert await post(second, path, changed) == updated

@@ -54,7 +54,9 @@ export function MockPaper({ lang, attempt, busy, run, update, back }: Props) {
   }
   function send(action: 'save' | 'submit', leave = false) {
     run(async call => {
+      setSaved(false)
       const current = await call<Attempt>(path, { action, expectedVersion: attempt.version, answers })
+      setAnswers(current.answers)
       update(current)
       setSaved(action === 'save')
       if (leave) back()
