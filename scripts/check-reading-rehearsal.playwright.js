@@ -129,6 +129,12 @@ async initial => {
       throw error
     } finally { await context.close() }
   }
+  // A single round can be replayed in a fresh, default-limited instance.
+  // Keep the same assertions and timing boundaries as the combined rehearsal.
+  const round = searchParams.get('round')
+  if (round === 'reconnect') return run(true)
+  if (round === 'normal') return run(false)
+  if (round !== null) throw Error('Unknown rehearsal round')
   const reconnect = await run(true)
   const normal = []
   for (let i = 0; i < 3; i++) normal.push(await run(false))

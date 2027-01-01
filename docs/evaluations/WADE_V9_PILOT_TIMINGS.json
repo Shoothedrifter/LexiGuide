@@ -1,0 +1,79 @@
+{
+  "synthetic": true,
+  "separateDefaultLimitedInstances": true,
+  "reconnect": {
+    "commit": "9933cee",
+    "pack": "reading-01.v1",
+    "policyVersion": "reading-v1",
+    "viewport": {
+      "width": 1280,
+      "height": 900
+    },
+    "firstQuestionMs": 316,
+    "hintMs": [],
+    "duplicateEvents": 0,
+    "errors": [],
+    "recovered": true,
+    "retriedSameRequest": true,
+    "events": 3
+  },
+  "normal": [
+    {
+      "commit": "9933cee",
+      "pack": "reading-01.v1",
+      "policyVersion": "reading-v1",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "firstQuestionMs": 300,
+      "hintMs": [
+        28,
+        27,
+        25,
+        27
+      ],
+      "duplicateEvents": 0,
+      "errors": [],
+      "returningQuestionMs": 104
+    },
+    {
+      "commit": "9933cee",
+      "pack": "reading-01.v1",
+      "policyVersion": "reading-v1",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "firstQuestionMs": 286,
+      "hintMs": [
+        28,
+        26,
+        27,
+        27
+      ],
+      "duplicateEvents": 0,
+      "errors": [],
+      "returningQuestionMs": 118
+    },
+    {
+      "commit": "9933cee",
+      "pack": "reading-01.v1",
+      "policyVersion": "reading-v1",
+      "viewport": {
+        "width": 1280,
+        "height": 900
+      },
+      "firstQuestionMs": 315,
+      "hintMs": [
+        28,
+        27,
+        27,
+        26
+      ],
+      "duplicateEvents": 0,
+      "errors": [],
+      "returningQuestionMs": 102
+    }
+  ]
+}

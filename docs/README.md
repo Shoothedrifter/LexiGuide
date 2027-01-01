@@ -23,7 +23,7 @@
 
 ## 产品迭代
 
-[Wade V9 总计划](superpowers/plans/2027-01-01-wade-v9.md) · [阶段 A 演示验收](evaluations/WADE_V9_DEMO.md) · [阶段 B 试点安全验收](evaluations/WADE_V9_SAFETY.md) · [阶段 C 学习验收](evaluations/WADE_V9_LEARNING.md) · [题库校审](evaluations/WADE_V9_CONTENT.md) · [试点数据操作与恢复](operations/PILOT_DATA.md)
+[Wade V9 总计划](superpowers/plans/2027-01-01-wade-v9.md) · [阶段 A 演示验收](evaluations/WADE_V9_DEMO.md) · [阶段 B 试点安全验收](evaluations/WADE_V9_SAFETY.md) · [阶段 C 学习验收](evaluations/WADE_V9_LEARNING.md) · [阶段 D 三端与六周演练](evaluations/WADE_V9_PILOT.md) · [题库校审](evaluations/WADE_V9_CONTENT.md) · [试点数据操作与恢复](operations/PILOT_DATA.md)
 
 [Wade V9 演示版工程验收](evaluations/WADE_V9_DEMO.md)记录 A01–A06 实现、九项检查、双窗口计时、回退构建和待签认事项。
 
