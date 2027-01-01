@@ -14,7 +14,7 @@ from .pack_catalog import practice_versions
 from .reading_lessons import CITY, LESSONS
 from .contracts import is_integer, is_uuid, iso_time, parse_time
 from .errors import ApiError
-from .learning_facts import discard_provisional_check, record_display, record_reading
+from .learning_facts import discard_provisional_check, record_display, record_reading, tracks_displays
 from .skill_progress import POLICY, apply_event, attempt_policy
 from .retention import DAY_MS, is_expired, now_ms
 from .reading_help import DECISIONS, LEVEL_CHANGES, POLICY_VERSION, check_result, help_state, transition
@@ -303,7 +303,7 @@ class ReadingStore:
             result.pop("report")
             result["attemptId"] = attempt
             result["help"]["listen"] = False
-            if policy and policy["policyVersion"] == POLICY:
+            if db is not None and tracks_displays(db) and (result["offeredHint"] or result["help"]["suggestion"]):
                 record_display(db, attempt, lesson, result, self.clock(), self.summary_days)
         return result
 
@@ -378,7 +378,7 @@ class ReadingStore:
                 apply_event(db, attempt, events, lesson, policy, occurred, self.retention_days)
             if record_facts:
                 offered = None
-                if not policy and (action == "next" or action in LEVEL_CHANGES):
+                if not tracks_displays(db) and (action == "next" or action in LEVEL_CHANGES):
                     offered = report_events(events, lesson)[-1].get("offeredOn")
                 record_reading(db, events, lesson, session["updated"], occurred, self.summary_days, offered, policy=policy)
             elif self.pilot and index == len(lesson.questions) and stage != "resolved":
@@ -410,18 +410,26 @@ class ReadingStore:
             policy = attempt_policy(db, attempt, events, lesson, index, "evidence", self.clock())
             if policy:
                 report["questions"][index] = question["ask"] if policy["chinese"] else {"en": question["ask"]["en"]}
-        if owner[0] != POLICY:
-            return report
-        report["events"] = [{k: row[k] for k in ("seq", "question", "action", "value", "outcome", "at")}
-                            for row in events]
-        report["previews"] = []
+        previews = {}
+        if owner[0] == POLICY:
+            report["events"] = [{k: row[k] for k in ("seq", "question", "action", "value", "outcome", "at")}
+                                for row in events]
+        else:
+            for event in report["events"]:
+                if "offeredOn" in event:
+                    previews[event["offeredOn"]] = event["seq"]
+                if "suggestion" in event and attempt_policy(db, attempt, events, lesson, event["question"],
+                                                           "evidence", self.clock()):
+                    event.pop("suggestion")
         for row in db.execute("""SELECT * FROM support_displays WHERE attempt_id=? AND after_seq<=?
                                   ORDER BY after_seq""", (attempt, len(events))):
             if row["kind"] == "preview":
-                report["previews"].append({"question": row["question"], "after": row["after_seq"]})
-            elif row["after_seq"] and not attempt_policy(db, attempt, events, lesson,
+                q = row["question"]
+                previews[q] = min(previews.get(q, row["after_seq"]), row["after_seq"])
+            elif owner[0] == POLICY and row["after_seq"] and not attempt_policy(db, attempt, events, lesson,
                     row["question"], "evidence", self.clock())["locked"]:
                 report["events"][row["after_seq"]-1]["suggestion"] = {"target":row["target"], "reason":row["kind"]}
+        report["previews"] = [{"question": q, "after": seq} for q, seq in sorted(previews.items())]
         return report
 
     @staticmethod

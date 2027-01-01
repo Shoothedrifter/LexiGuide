@@ -148,3 +148,43 @@ async def test_unlock_requires_new_evidence_but_does_not_suppress_future_support
     assert not state["help"]["suggestion"]
     state = await act(student, state, "pick", "p1s1")
     assert state["help"]["suggestion"] == {"target":4,"reason":"more-support"}
+
+
+async def test_legacy_live_lock_preview_uses_old_question_id_and_never_counts_twice(pilot_env):
+    env = pilot_env
+    student, teacher = await env.client("student-a"), await env.client("teacher-a")
+    state = (await student.post(URL, json={"pack":"seed-shelf.v1"})).json()
+    path = URL + "/" + state["attemptId"]
+    with env.pilot.transaction(write=True) as db:
+        db.execute("UPDATE attempt_context SET policy_version='reading-v1'")
+        db.execute("DELETE FROM attempt_support")
+    await teacher.put(SUPPORT,json={"level":4,"expectedVersion":0})
+    view = (await student.get(path)).json()
+    assert view["offeredHint"] and view["help"]["policyVersion"] == "reading-v1"
+    await teacher.put(SUPPORT,json={"level":None,"expectedVersion":1})
+    view = await act(student, view, "more")
+    await act(student, view, "pick", "seed1")
+    totals = (await student.get(path + "/summary")).json()["practice"]
+    assert (totals["offers"],totals["numerator"],totals["denominator"]) == (1,0,1)
+    assert env.rows("SELECT question_id FROM learning_facts WHERE kind='hint-offered'")[0][0] == "q1"
+    assert (await student.get(path + "/report")).json()["previews"] == [{"question":0,"after":0}]
+
+
+async def test_prior_display_without_evaluation_consent_cannot_be_claimed_as_independent(pilot_env):
+    from lexiguide.consents import record_consent
+    env = pilot_env
+    student, teacher = await env.client("student-a"), await env.client("teacher-a")
+    with env.pilot.transaction(write=True) as db:
+        db.execute("""UPDATE consents SET revoked_ms=? WHERE learner_id='student-a'
+                      AND authority='guardian' AND purpose='evaluation'""", (env.time,))
+    await teacher.put(SUPPORT, json={"level":4,"expectedVersion":0})
+    view = (await student.post(URL, json={"pack":"reading-01.v1"})).json()
+    assert view["offeredHint"] and not env.rows("SELECT * FROM learning_facts")
+    with env.pilot.transaction(write=True) as db:
+        record_consent(db, "student-a", "guardian-a", "guardian", "evaluation", "synthetic-v1",
+                       env.time, env.time+86400000)
+    path = URL + "/" + view["attemptId"]
+    await act(student, (await student.get(path)).json(), "pick", "p3s2")
+    totals = (await student.get(path + "/summary")).json()["practice"]
+    assert (totals["numerator"],totals["denominator"],totals["offers"]) == (0,1,0)
+    assert env.rows("SELECT unassisted_first FROM learning_facts WHERE kind='pick'")[0][0] is None

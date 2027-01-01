@@ -36,6 +36,10 @@ def question_id(lesson, index, version="reading-v2"):
     return lesson.questions[index].get("id", f"q{index + 1}")
 
 
+def tracks_displays(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE name='support_displays'").fetchone() is not None
+
+
 def _unassisted_first(db, events, item, total, occurred_ms):
     """Require evidence of complete coverage, then freeze the result at selection."""
     pick = events[-1]
@@ -46,6 +50,11 @@ def _unassisted_first(db, events, item, total, occurred_ms):
     prior = db.execute("""SELECT source, seq, question_id, kind FROM learning_facts
                           WHERE stream_id=? AND expires_ms>=?""", (pick["attempt"], occurred_ms)).fetchall()
     if not required.issubset(r["seq"] for r in prior if r["source"] == "reading"):
+        return None
+    if (tracks_displays(db) and not any(r["question_id"] == item and r["kind"] == "hint-offered" for r in prior)
+            and db.execute("""SELECT 1 FROM support_displays WHERE attempt_id=? AND question=?
+                            AND kind='preview' AND after_seq<?""", (pick["attempt"], index, pick["seq"])).fetchone()):
+        # Reading consent covered the display, but evaluation did not. Never backfill a fact.
         return None
     return int(not any(r["question_id"] == item and r["kind"] in ("hint", "hint-offered", "use-help")
                        for r in prior))
@@ -90,7 +99,7 @@ def record_reading(db, events, lesson, previous_at, occurred_ms, summary_days, o
         transfer = "after-pick" if picked else "before-pick"
     fact = dict(
         source=context["source"], stream_id=stream, seq=event["seq"], learner_id=context["learner_id"],
-        activity_id=context["assignment_id"] or lesson.pack, kind=kind, question_id=item, skill_id=skill_at(lesson, index) if policy else SKILL,
+        activity_id=context["assignment_id"] or lesson.pack, kind=kind, question_id=item, skill_id=SKILL if context["policy_version"] == "reading-v1" else skill_at(lesson, index),
         pack_version=context["pack_version"], policy_version=context["policy_version"],
         purpose=purpose, cohort=cohort, support_level=(policy["level"] if policy and kind != "start-check" else help_state(events, index, "evidence", total)["level"]),
         first_pick=first_pick, transfer=transfer,
@@ -122,10 +131,17 @@ def record_display(db, attempt, lesson, state, now, summary_days):
     context = db.execute("SELECT * FROM attempt_context WHERE attempt_id=?", (attempt,)).fetchone()
     if not has_consent(db, context["learner_id"], "evaluation", now):
         return
-    # The offer stream uses its own positive item ordinal and is independent of answer receipts.
-    append_fact(db, dict(source="reading-offer", stream_id=attempt, seq=index+1,
+    item = question_id(lesson, index, context["policy_version"])
+    # Pre-migration v1 offers used the triggering answer sequence. Preserve those receipts
+    # and append new ones to the separate offer stream, including a preview at open.
+    if db.execute("""SELECT 1 FROM learning_facts WHERE stream_id=? AND source='reading-offer'
+                     AND question_id=?""", (attempt, item)).fetchone():
+        return
+    ordinal = db.execute("""SELECT coalesce(max(seq),0)+1 FROM learning_facts
+                            WHERE stream_id=? AND source='reading-offer'""", (attempt,)).fetchone()[0]
+    append_fact(db, dict(source="reading-offer", stream_id=attempt, seq=ordinal,
         learner_id=context["learner_id"], activity_id=context["assignment_id"] or lesson.pack,
-        kind="hint-offered", question_id=question_id(lesson, index), skill_id=skill_at(lesson,index),
+        kind="hint-offered", question_id=item, skill_id=SKILL if context["policy_version"] == "reading-v1" else skill_at(lesson, index),
         pack_version=lesson.pack, policy_version=context["policy_version"],
         purpose="practice" if index < len(lesson.questions) else "self-check", cohort="self", support_level=4,
         first_pick=None, unassisted_first=None, transfer=None, elapsed_ms=None, occurred_ms=now,
