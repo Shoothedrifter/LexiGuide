@@ -60,7 +60,7 @@ async def test_redeem_requires_origin_and_expires_without_leaking_role(pilot_env
     assert "userId" not in health and health["profile"] == "pilot"
 
 
-@pytest.mark.parametrize("through", [1, 4])
+@pytest.mark.parametrize("through", [1, 4, 8])
 def test_repeated_migration_and_upgrade(tmp_path, through):
     from lexiguide.pilot_db import PilotDB
     db = PilotDB(get_settings({"APP_PROFILE": "pilot", "DATA_DIR": str(tmp_path),
@@ -75,7 +75,7 @@ def test_repeated_migration_and_upgrade(tmp_path, through):
         assert conn.execute("SELECT id FROM schools").fetchone()[0] == "first"
         assert conn.execute("PRAGMA foreign_keys").fetchone()[0] == 1
         assert not conn.execute("PRAGMA foreign_key_check").fetchall()
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 8
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 9
         with pytest.raises(sqlite3.IntegrityError):
             conn.execute("INSERT INTO users(id,school_id,role) VALUES ('x','absent','student')")
     with pytest.raises(ValueError):

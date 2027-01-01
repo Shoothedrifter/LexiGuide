@@ -270,6 +270,8 @@ class ReadingStore:
                     if db.execute("SELECT 1 FROM sqlite_master WHERE name='learner_profiles'").fetchone():
                         from .measurement import cleanup_probes
                         cleanup_probes(db, now, self.retention_days)
+                        from .activity_log import cleanup_activities
+                        cleanup_activities(db, now, self.retention_days)
                         from .assignments import cleanup_classwork
                         cleanup_classwork(db, now, self.retention_days)
                         from .learner_profile import cleanup_profile

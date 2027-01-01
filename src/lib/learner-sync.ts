@@ -11,6 +11,7 @@ export type Profile = {
 type Copy = { en: string; zh: string }
 export type Question = { question: Copy; text: string; options: (string | Copy)[] }
 export type Progress = {
+  activityId?: string
   source: 'starting-check'
   revision: 'start.v1'
   version: number

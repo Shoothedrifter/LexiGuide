@@ -130,6 +130,8 @@ def _replay_authority(db, now):
     db.execute("UPDATE main.data_requests SET status='done', updated_ms=? WHERE status!='done'", (now,))
     from .measurement import restore_probes
     restore_probes(db, now)
+    from .activity_log import restore_activities
+    restore_activities(db, now)
     from .assignments import restore_classwork
     restore_classwork(db, now)
     from .learner_profile import restore_profile

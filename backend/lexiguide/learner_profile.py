@@ -148,6 +148,13 @@ def profile_router():
     def state(pilot, db, learner, now):
         result = export_profile(db, learner, now, pilot.settings.retention_days)
         enabled = is_synthetic(pilot, db, learner)
+        from .consents import has_consent
+        if enabled and has_consent(db, learner, "evaluation", now):
+            for key, progress in result["progress"].items():
+                row = db.execute("""SELECT id FROM study_activities WHERE learner_id=? AND kind='starting'
+                    AND revision=? AND expires_ms>=?""", (learner, key+"."+REVISION, now)).fetchone()
+                if row:
+                    progress["activityId"] = row[0]
         if not enabled:
             result["progress"] = {}
         return {**result, "learnerId": learner, "checks": CHECKS if enabled else {}}
@@ -186,6 +193,8 @@ def profile_router():
             if not is_synthetic(pilot, db, learner):
                 deny()
             _save_progress(db, learner, activity, data, now, pilot.settings.retention_days)
+            from .activity_log import record_starting
+            record_starting(db, learner, activity, data, now, pilot.settings.pilot_summary_days)
             return state(pilot, db, learner, now)
 
     return router

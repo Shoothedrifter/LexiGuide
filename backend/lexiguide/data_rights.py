@@ -16,6 +16,8 @@ def erase_learner(db, learner):
     """Run in one transaction, both on the live store and on an isolated recovery copy."""
     if not db.execute("SELECT 1 FROM erasure_ledger WHERE learner_id=?", (learner,)).fetchone():
         raise ValueError("Erasure not accepted")
+    from .activity_log import erase_activities
+    erase_activities(db, learner)
     from .assignments import erase_classwork
     erase_classwork(db, learner)
     db.execute("DELETE FROM probe_exposure WHERE learner_id=?", (learner,))
@@ -123,6 +125,10 @@ def _export(db, actor, learner, now, retention_days):
         from .learner_profile import export_profile
         result.update(export_profile(db, learner, now, retention_days))
         if has_consent(db, learner, "evaluation", now):
+            from .learning_summary import hk_day, learner_summary
+            from .activity_log import export_activities
+            result["summary"] = learner_summary(db, learner, now, hk_day(now), hk_day(now))
+            result["activities"] = export_activities(db, learner, now, retention_days)
             result["checkResponses"] = [dict(r) for r in db.execute("""SELECT f.wave, f.cohort, e.seq,
                 e.item, e.action, e.value FROM probe_events e JOIN probe_forms f ON f.id=e.stream
                 WHERE f.learner_id=? AND f.expires_ms>=? AND f.updated_ms>=?

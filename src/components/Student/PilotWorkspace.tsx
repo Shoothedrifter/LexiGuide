@@ -1,3 +1,4 @@
+import { DailyProgress } from './DailyProgress'
 import { SchoolClassroom } from '../Classroom/SchoolClassroom'
 import { LearnerProfile } from './LearnerProfile'
 import { Assessments, ExplanationReviews } from '../EvidenceReading/Measurement'
@@ -38,6 +39,8 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   }, [])
   const [workspace, setWorkspace] = useState<Workspace>()
   const [view, setView] = useState<View>()
+  const [editing, setEditing] = useState(false)
+  const [activity, setActivity] = useState<string>()
   const [photo, setPhoto] = useState(location.hash === '#pilot-photo')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(false)
@@ -88,6 +91,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     history.replaceState(null, '', '/')
     setView(undefined)
     setPhoto(false)
+    setActivity(undefined)
     setProblem(false)
     void refresh()
   }
@@ -116,7 +120,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   if (view) {
     const lesson = lessonFor(view.item)
     if (view.kind === 'reading' && lesson) return <>{back}<StudentReading lang={lang} lesson={lesson}
-      assignment={{ attempt: view.item.attemptId, back: '#', pilot: true }} /></>
+      assignment={{ attempt: view.item.attemptId, back: '#', pilot: true, timeOwner: workspace.learners[0]?.canMeasure ? user.userId : undefined }} /></>
     if (view.kind === 'report') return <>{back}<TeacherReport lang={lang} pilot={role} token={view.item.attemptId} /></>
     if (view.kind === 'summary') return <>{back}<main className="pilot-desk"><h1>{lesson?.title}</h1>
       {(['practice', 'check'] as const).map(key => {
@@ -134,8 +138,9 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     <p className="lesson-kicker">{student ? t('Student','學生') : guardian ? t('Guardian','家長') : t('Teacher','教師')} · {user.userId}</p>
     <h1>{student ? t('My reading','我的閱讀') : guardian ? t('Shared with me','與我分享的報告') : t('Class reading','班級閱讀')}</h1>
     {issue}
+    {student && workspace.learners[0]?.canMeasure && <DailyProgress lang={lang} learner={user.userId} active={activity} choose={setActivity} onEditing={setEditing} />}
     <SchoolClassroom learners={workspace.learners} role={role} lang={lang} userId={user.userId}
-      onRead={item => setView({ kind: 'reading', item: { ...item, classwork: true } })} />
+      onRead={item => !editing && setView({ kind: 'reading', item: { ...item, classwork: true } })} />
     {!workspace.learners.length && <p>{t('No linked learners.','未有連結的學生。')}</p>}
     {workspace.learners.map(learner => <section className="pilot-learner" key={learner.id}>
       {!student && <h2>{learner.id}</h2>}
@@ -151,16 +156,16 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
           <details><summary>{t('Preview story','預覽故事')}</summary>
             {lesson.content.split('\n').map((line, index) => <p key={index} lang="en">{line}</p>)}
           </details>
-          <button className="pilot-primary" disabled={busy} onClick={() => perform(() => open(lesson.pack))}>
+          <button className="pilot-primary" disabled={busy || editing} onClick={() => perform(() => open(lesson.pack))}>
             {prior ? t('Continue reading','繼續閱讀') : t('Start reading','開始閱讀')}</button>
         </article>
       })}</div>}
       {student && learner.canRead && <LearnerProfile lang={lang} learnerId={learner.id} />}
-      {allowPhoto && <a className="pilot-photo" href="#pilot-photo">{t('Review a photo','核對相片')}</a>}
+      {allowPhoto && !editing && <a className="pilot-photo" href="#pilot-photo">{t('Review a photo','核對相片')}</a>}
       {!student && learner.canRead && !learner.attempts.length && <p>{guardian ? t('No reports shared yet.','尚未有分享的報告。') : t('No readings yet.','尚未開始閱讀。')}</p>}
       {learner.attempts.map(item => <div className="pilot-row" key={item.attemptId}>
         <strong lang="en">{lessonFor(item)?.title ?? item.pack}</strong>
-        <button onClick={() => setView({ kind: 'report', item })}>{guardian ? t('View shared report','查看分享報告') : t('View report','查看報告')}</button>
+        <button disabled={editing} onClick={() => setView({ kind: 'report', item })}>{guardian ? t('View shared report','查看分享報告') : t('View report','查看報告')}</button>
         {student && learner.availablePacks.includes(item.pack) && item.version > 0 && (item.version === item.sharedVersion
           ? <span role="status">{t('Shared version ','已分享版本 ')}{item.version}</span>
           : <button disabled={busy} onClick={() => perform(async () => {
@@ -170,7 +175,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
       </div>)}
       {learner.summaries.map(item => <div className="pilot-row" key={item.attemptId}>
         <strong lang="en">{lessonFor(item)?.title ?? item.pack}</strong>
-        <button disabled={busy} onClick={() => perform(async () => {
+        <button disabled={busy || editing} onClick={() => perform(async () => {
           const data = await apiRequest<Summary>(path(item) + '/summary')
           setView({ kind: 'summary', item, data })
         })}>{t('View summary','查看統計')}</button></div>)}

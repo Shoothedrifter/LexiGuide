@@ -20,6 +20,7 @@ export interface PlaybackRequest {
   voice?: VoiceName
   sampleUrl?: string
   localSpeechOnly?: boolean
+  onProgress?: (elapsedSeconds: number) => void
   lang?: string
   onFinish?: (outcome: PlaybackOutcome) => void
 }
@@ -231,6 +232,9 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
       started = true
       markPlaying(active, channel)
     }
+    utterance.onboundary = event => {
+      if (started && current === active) active.request.onProgress?.(event.elapsedTime)
+    }
     utterance.onend = () => {
       ended = true
       finish(active, 'ended')
@@ -241,6 +245,7 @@ export function createPlaybackController(onChange: (state: PlaybackState | null)
     }
     active.releaseMedia = () => {
       utterance.onstart = null
+      utterance.onboundary = null
       utterance.onend = null
       utterance.onerror = null
       if (!ended) synth.cancel()

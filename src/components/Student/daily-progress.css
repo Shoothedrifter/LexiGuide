@@ -1,0 +1,15 @@
+.daily-progress { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; line-height: 1.55; }
+.daily-progress :is(h2,h3,p,dl,dd) { margin: 0; }
+.daily-progress :is(header, form, nav, .daily-exercise > div) { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.daily-progress header { justify-content: space-between; }
+.daily-progress :is(h2,h3,dd) { color: var(--forest); }
+.daily-progress dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .7rem; }
+.daily-progress dl > div { padding: .8rem 1rem; background: #ebf3ed; border-radius: .7rem; }
+.daily-progress dt { color: #3b574b; font-size: .92em; }
+.daily-progress dd { font-weight: bold; font-size: 1.25em; }
+.daily-progress form { align-items: flex-end; }
+.daily-progress :is(label,input,button) { min-width: 0; max-width: 100%; white-space: normal; }
+.daily-progress .daily-exercise { display: grid; gap: .9rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.daily-exercise textarea { display:block; font: inherit; width: 100%; padding: .6rem; background: white; border: 1px solid var(--forest); border-radius: .45rem; }
+.daily-progress :is(button,textarea,input):focus-visible { outline: 3px solid #a34813; outline-offset: 3px; }
+.daily-progress button[aria-pressed=true] { background: #d8ebdf; }

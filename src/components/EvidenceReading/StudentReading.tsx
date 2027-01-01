@@ -1,3 +1,4 @@
+import { speechProgress, useActivityTime } from '../../lib/activity-events'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { apiRequest, currentAttempt, markPersonalReading, rememberCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
 import { backTo, navigate } from '../../lib/student-navigation'
@@ -22,7 +23,7 @@ function choiceKey(attempt: string, index: number) {
   return 'lexiguide.city.choice.' + attempt + '.' + index
 }
 
-export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string; pilot?: boolean } }) {
+export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string; pilot?: boolean; timeOwner?: string } }) {
   const pilot = assignment?.pilot === true
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const [attempt, setAttempt] = useState(() => assignment?.attempt ?? currentAttempt(lesson))
@@ -47,6 +48,8 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
     rate: settings.ttsSpeed, enabled: settings.ttsEnabled && !!reading?.help.listen,
     engine: settings.ttsEngine, voice: settings.ttsVoice,
   })
+  useActivityTime(assignment?.timeOwner, reading?.version && !reading.checking && reading.stage !== 'done' && !playback
+    ? attempt : undefined, '.lesson-wrap')
   const mounted = useRef(false)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const stt = useSTT(text => setDraft(previous => (previous + ' ' + text).trim().slice(0, 500)),
@@ -174,6 +177,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
       }
       if (command.action === 'listen' && updated.help.listen && updated.index === reading.index) {
         speak({ target: {kind: 'task', id: attempt + '.' + updated.index}, localSpeechOnly: true,
+          onProgress: pilot ? speechProgress(assignment?.timeOwner, attempt) : undefined,
           text: updated.sentences.map(s => s.text).join(' '), lang: 'en' })
       }
       return true

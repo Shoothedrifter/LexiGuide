@@ -1,3 +1,4 @@
+import { progressChanged, useActivityTime } from '../../lib/activity-events'
 import { useEffect, useRef, useState } from 'react'
 import {
   claimDraft, hasOldDraft, syncLearner, SyncError,
@@ -135,6 +136,7 @@ function ProfilePanel({ lang, learnerId }: Props) {
   const heading = useRef<HTMLHeadingElement>(null)
   const step = activity && !restart ? data?.progress[activity]?.step ?? 0 : 0
   const progress = activity && data?.progress[activity]
+  useActivityTime(learnerId, progress && progress.status === 'draft' ? progress.activityId : undefined, '.lp-editor')
   const items = activity && data?.checks[activity]
 
   function reset(next?: Activity) {
@@ -156,6 +158,10 @@ function ProfilePanel({ lang, learnerId }: Props) {
     try {
       const fresh = await syncLearner(learnerId, change && base ? { change, base } : undefined)
       setData(fresh)
+      if (change && 'profile' in change) progressChanged(true)
+      else if (change && (change.status === 'submitted' || (change.status === 'draft' && change.responses.length === 1))) {
+        progressChanged()
+      }
       if (change && 'activity' in change && change.status !== 'skipped') {
         const next = fresh.progress[change.activity]?.step ?? 0
         if (legacy && next >= legacy.values.length) {
