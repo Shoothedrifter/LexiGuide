@@ -1,0 +1,529 @@
+{
+  "date": "2027-01-01",
+  "baseline": "ef425b8",
+  "candidate": "ab4fa88",
+  "synthetic": true,
+  "schoolRelease": false,
+  "environment": {
+    "os": "macOS 26.6.2 arm64",
+    "chrome": "159.0.8154.113",
+    "python": "3.11.15",
+    "node": "25.9.0",
+    "transport": [
+      "loopback HTTP",
+      "loopback HTTPS"
+    ]
+  },
+  "tests": {
+    "pytestPassed": 1133,
+    "pytestSubtestsPassed": 19,
+    "nodePassed": 309,
+    "nodeSkipped": 0,
+    "failed": 0
+  },
+  "builds": {
+    "normal": {
+      "entry": "index-C4eDBFjy.js",
+      "entrySha256": "7395a82efbacb32b737b804b8bc06ef93974a2cd23506de5574724c7934affaf"
+    },
+    "wade": {
+      "entry": "index-B56msgbU.js",
+      "entrySha256": "fa5cbf59f3da56af6c47acdceace3c2e81d9732a1ba01f9f2945f14619f2898d"
+    },
+    "rollback": {
+      "entry": "index-BJgsrSZx.js",
+      "entrySha256": "f94123ce9a2b2a067c70dcacf66e1bb76907d3a9c84a528adee85604d7df593e"
+    },
+    "pilot": {
+      "entry": "index-Cm4Nu5kM.js",
+      "entrySha256": "291a577601be75019c8c723990d5124f761674fabdfa23224071a8c899271d89"
+    }
+  },
+  "wheel": {
+    "migrations": 22,
+    "fresh": true,
+    "upgradeFrom": 21,
+    "initialisedTwice": true,
+    "foreignKeyErrors": 0,
+    "containerTested": false
+  },
+  "catalogue": {
+    "questions": 58,
+    "bilingualHintSteps": 232,
+    "distinctFourthLevelPairs": 16,
+    "candidatePractice": 12,
+    "approvedPractice": 0,
+    "measurementReview": {
+      "baseline": "draft",
+      "weekly": "draft",
+      "weekly-2": "draft",
+      "weekly-3": "draft",
+      "weekly-4": "draft",
+      "weekly-5": "draft",
+      "endline": "draft"
+    },
+    "crossPoolDuplicates": 0,
+    "exposedFiles": [],
+    "releaseCheckExitCode": 1,
+    "releaseReady": false,
+    "syntheticReasonReview": {
+      "total": 54,
+      "falseAccepted": 0,
+      "falseRejected": 0,
+      "pending": 38,
+      "accepted": 12
+    }
+  },
+  "browsers": {
+    "commit": "ab4fa88",
+    "synthetic": true,
+    "timing": [
+      {
+        "commit": "ab4fa88",
+        "pack": "reading-01.v1",
+        "policyVersion": "reading-v1",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "firstQuestionMs": 331,
+        "hintMs": [],
+        "duplicateEvents": 0,
+        "errors": [],
+        "recovered": true,
+        "retriedSameRequest": true,
+        "events": 3
+      },
+      {
+        "commit": "ab4fa88",
+        "pack": "reading-01.v1",
+        "policyVersion": "reading-v1",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "firstQuestionMs": 356,
+        "hintMs": [
+          26,
+          27,
+          27,
+          27
+        ],
+        "duplicateEvents": 0,
+        "errors": [],
+        "returningQuestionMs": 118
+      },
+      {
+        "commit": "ab4fa88",
+        "pack": "reading-01.v1",
+        "policyVersion": "reading-v1",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "firstQuestionMs": 316,
+        "hintMs": [
+          27,
+          7,
+          25,
+          27
+        ],
+        "duplicateEvents": 0,
+        "errors": [],
+        "returningQuestionMs": 115
+      },
+      {
+        "commit": "ab4fa88",
+        "pack": "reading-01.v1",
+        "policyVersion": "reading-v1",
+        "viewport": {
+          "width": 1280,
+          "height": 900
+        },
+        "firstQuestionMs": 332,
+        "hintMs": [
+          27,
+          27,
+          27,
+          28
+        ],
+        "duplicateEvents": 0,
+        "errors": [],
+        "returningQuestionMs": 119
+      }
+    ],
+    "demo": {
+      "student-navigation": {
+        "tabs": 5,
+        "writingAndWordDrafts": true,
+        "guestReadingRestored": true,
+        "selectionAndReasonRestored": true,
+        "readingActions": 9,
+        "completionDestinations": 3,
+        "sessionsCreated": 1
+      },
+      "student-workflows": {
+        "previewWithoutAttempt": true,
+        "shelfFocus": true,
+        "preservedLearnerAndSelection": true,
+        "reviewIntervals": [
+          1,
+          3,
+          7,
+          21
+        ],
+        "missedCardDays": 1,
+        "writingRevision": true,
+        "originalExercises": 4,
+        "resumedStartingCheck": true
+      },
+      "me-practice": {
+        "meSections": 6,
+        "exerciseResults": 4,
+        "startingChecks": 4,
+        "guestTransfer": true,
+        "guestOptOut": true,
+        "crossTabRevision": true,
+        "retainedCompletionDuringRevision": true,
+        "directLinkReturns": 2
+      },
+      "short-email": {
+        "samePrompt": true,
+        "independentPlans": 2,
+        "independentFirstDrafts": 2,
+        "independentRevisions": 2,
+        "teacherVersions": 2
+      },
+      "wade-entry": {
+        "mixedStorageBlocked": true,
+        "blockedRoutes": 3,
+        "restoredLanguage": "zh-Hant",
+        "mobileLargeText": true
+      },
+      "reading-help": {
+        "fourLevels": true,
+        "clarifyAndHintSeparated": true,
+        "focusAndDraft": true,
+        "fadingAndUndo": true,
+        "twoHintLimit": true,
+        "retainedSelection": true,
+        "speechCancelled": true,
+        "bilingualIndependentCheck": true,
+        "independentScore": "1/1",
+        "transferredBeforeFirstPick": "0/1",
+        "practiceResumed": true
+      },
+      "reading-pip": {
+        "thresholdMs": 60001,
+        "snoozeMs": 90000,
+        "lostResponses": 2,
+        "committedHints": 1,
+        "keyboard": true,
+        "playbackAndFocus": true,
+        "visibilityAndDialog": true,
+        "independentAndTransferredChecks": true,
+        "frameAndStep": true,
+        "isolatedHistory": true
+      },
+      "city-reading": {
+        "viewport": {
+          "width": 375,
+          "height": 812
+        },
+        "fontPx": 24,
+        "keyboardOnly": true,
+        "mobileOverflow": false,
+        "firstPicksWithoutHints": "2/3",
+        "events": 16,
+        "teacherReview": true,
+        "independent": "1/1",
+        "languageRoundTripsPerStage": 2,
+        "retainedSelectionAndDraftAfterReload": true,
+        "errors": []
+      },
+      "demo-classroom": {
+        "independentPreview": true,
+        "assignedBilingualDraft": true,
+        "referenceSeparated": true,
+        "mobileLargeText": true,
+        "liveReadingEvidence": true,
+        "separateBrowserContexts": 5,
+        "assignedToRobinOnly": true,
+        "submittedVersion": 1,
+        "familyOptIn": true
+      },
+      "two-stories": {
+        "stories": [
+          "A New City",
+          "The Seed Shelf"
+        ],
+        "retainedChoices": 2,
+        "retainedDrafts": 2,
+        "separateReports": 2,
+        "shelfNextReview": "2027-02-02",
+        "benchNextReview": "2027-02-03",
+        "completedStory": "The Seed Shelf"
+      },
+      "site-accessibility": {
+        "width": 375,
+        "scale": "150%",
+        "keyboard": true,
+        "localOnly": true,
+        "noVoiceFallback": true
+      }
+    },
+    "rollback": {
+      "reading-rollback": {
+        "previousEvents": 2,
+        "newManualHints": 1,
+        "pipAndClarifyHidden": true
+      },
+      "wade-entry": {
+        "mixedStorageBlocked": true,
+        "blockedRoutes": 3,
+        "restoredLanguage": "zh-Hant",
+        "mobileLargeText": true
+      }
+    },
+    "pilot": [
+      "baseline",
+      "daily-progress",
+      "plan-reasons",
+      "teacher-intervention",
+      "family-release",
+      "learner-sync",
+      "measurement",
+      "cross-pack-support",
+      "school-classroom",
+      "site-accessibility-pilot",
+      "extension-navigation",
+      "school-inbox",
+      "mock-practice",
+      "games-privacy",
+      "rubric-writing",
+      "word-assignment",
+      "pdf-redaction",
+      "subject-isolation",
+      "p0-journey"
+    ],
+    "recordingCheck": true
+  },
+  "aggregate": {
+    "firstQuestionMaxMs": 356,
+    "hintMsMax": 28,
+    "overOneSecond": 0,
+    "automatedTeacherActionMs": 257,
+    "frozenFamilyVersion": 2,
+    "personalVersion": 3,
+    "classworkVersion": 2
+  },
+  "load": [
+    {
+      "synthetic": true,
+      "learners": 6,
+      "teachers": 1,
+      "workers": 1,
+      "transport": "loopback HTTPS",
+      "write": {
+        "n": 6,
+        "p95Ms": 50.79,
+        "maxMs": 50.79
+      },
+      "report": {
+        "n": 6,
+        "p95Ms": 60.12,
+        "maxMs": 60.12
+      },
+      "stale409": 6,
+      "replayed": 6,
+      "duplicateEvents": 0,
+      "lostEvents": 0,
+      "writeLockProbe": {
+        "n": 16,
+        "p95Ms": 0.41,
+        "maxMs": 0.41
+      },
+      "restartThroughLastReportMs": 327.12,
+      "ocr": {
+        "concurrent": 3,
+        "accepted": {
+          "n": 2,
+          "p95Ms": 366.1,
+          "maxMs": 366.1
+        },
+        "busy429": 1,
+        "retriedSuccessfully": 1,
+        "persistentQueue": false
+      },
+      "reportWithin1s": true
+    },
+    {
+      "synthetic": true,
+      "learners": 24,
+      "teachers": 1,
+      "workers": 1,
+      "transport": "loopback HTTPS",
+      "write": {
+        "n": 24,
+        "p95Ms": 211.24,
+        "maxMs": 217.54
+      },
+      "report": {
+        "n": 24,
+        "p95Ms": 223.48,
+        "maxMs": 224.41
+      },
+      "stale409": 24,
+      "replayed": 24,
+      "duplicateEvents": 0,
+      "lostEvents": 0,
+      "writeLockProbe": {
+        "n": 16,
+        "p95Ms": 27.11,
+        "maxMs": 27.11
+      },
+      "restartThroughLastReportMs": 430.26,
+      "ocr": {
+        "concurrent": 3,
+        "accepted": {
+          "n": 2,
+          "p95Ms": 525.55,
+          "maxMs": 525.55
+        },
+        "busy429": 1,
+        "retriedSuccessfully": 1,
+        "persistentQueue": false
+      },
+      "reportWithin1s": true
+    }
+  ],
+  "paired": {
+    "rule": "paired.v1",
+    "enrolled": 3,
+    "realParticipants": 0,
+    "main": [
+      {
+        "day": 0,
+        "pairs": 0,
+        "pending": 3,
+        "missing": 0,
+        "missingReasons": {},
+        "baseline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "endline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "meanDeltaPp": null,
+        "pooledDeltaPp": null
+      },
+      {
+        "day": 14,
+        "pairs": 0,
+        "pending": 3,
+        "missing": 0,
+        "missingReasons": {},
+        "baseline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "endline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "meanDeltaPp": null,
+        "pooledDeltaPp": null
+      },
+      {
+        "day": 30,
+        "pairs": 0,
+        "pending": 3,
+        "missing": 0,
+        "missingReasons": {},
+        "baseline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "endline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "meanDeltaPp": null,
+        "pooledDeltaPp": null
+      },
+      {
+        "day": 42,
+        "pairs": 2,
+        "pending": 0,
+        "missing": 1,
+        "missingReasons": {
+          "absent": 1
+        },
+        "baseline": {
+          "den": 4,
+          "num": 2,
+          "rate": 0.5
+        },
+        "endline": {
+          "den": 4,
+          "num": 3,
+          "rate": 0.75
+        },
+        "meanDeltaPp": 25.0,
+        "pooledDeltaPp": 25.0
+      },
+      {
+        "day": 50,
+        "pairs": 0,
+        "pending": 0,
+        "missing": 3,
+        "missingReasons": {
+          "expired": 3
+        },
+        "baseline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "endline": {
+          "den": 0,
+          "num": 0,
+          "rate": null
+        },
+        "meanDeltaPp": null,
+        "pooledDeltaPp": null
+      }
+    ],
+    "day42Practice": {
+      "clarifications": 1,
+      "completed": 2,
+      "completionRate": 0.6666666666666666,
+      "hintChange": null,
+      "hints": 3,
+      "hintsPerArticle": 1.5,
+      "offers": 1,
+      "pauses": 1,
+      "started": 3,
+      "unfinishedHints": 2
+    }
+  },
+  "recording": {
+    "file": "output/playwright/acceptance/wade-p0.mp4",
+    "codec_name": "h264",
+    "width": 1920,
+    "height": 1080,
+    "r_frame_rate": "25/1",
+    "duration": "103.480000",
+    "sha256": "9b9b96986f61b9edc24f2ed5f82c0cde0e72b383b0e97ba4ca27b7944944f79b",
+    "errors": 0,
+    "events": 14
+  }
+}
