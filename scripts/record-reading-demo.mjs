@@ -138,8 +138,17 @@ async function record(origin, directory) {
     await tap(button(student, 'Finish reading'))
     await student.getByText('Reading complete', { exact: true }).waitFor()
     await observe('Finished the reading')
-    const stats = teacher.locator('.report-stats strong')
-    assert.deepEqual(await stats.allTextContents(), ['2 / 3', '1', '1'])
+    // Keep requested hints separate from automatic previews, even when cards move.
+    const stats = teacher.locator('.report-stats > div')
+    for (const [label, value] of [
+      ['Practice first picks correct without a hint', '2 / 3'],
+      ['Practice hints requested', '1'],
+      ['Automatic previews', '0'],
+      ['Practice evidence retries', '1'],
+    ]) {
+      const card = stats.filter({ has: teacher.getByText(label, { exact: true }) })
+      assert.equal(await card.locator('strong').textContent(), value, label)
+    }
     assert.equal(await teacher.locator('.report-log li').count(), seq)
     await reveal(teacher.locator('.teach-next'), 'start')
     await wait(1800)
@@ -154,7 +163,7 @@ async function record(origin, directory) {
     if (!checkOnly) await Promise.all(pages.map(page => page.screencast.stop()))
     assert.deepEqual(errors, [])
     return { pack, policyVersion: help.policyVersion, events: seq, firstPicksWithoutHints: '2/3',
-      acceptedReasons: 3, hints: 1, restoredLevel: 'Guided', teacherObservation: true, errors }
+      acceptedReasons: 3, hints: 1, automaticPreviews: 0, retries: 1, restoredLevel: 'Guided', teacherObservation: true, errors }
   } catch (error) {
     if (errors.includes('HTTP 429')) throw Error('HTTP 429: wait for the local API quota to reset before repeating the demo')
     if (errors.length) throw Error('Browser errors: ' + errors.join(', '))
