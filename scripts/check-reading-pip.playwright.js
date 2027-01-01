@@ -18,11 +18,6 @@ async currentPage => {
     await page.clock.pauseAt(time + 10_000)
     // Only this disposable context has synthetic history. A different guest has no samples.
     await page.addInitScript(() => {
-      if (!sessionStorage.getItem('lexiguide.work.guest')) {
-        sessionStorage.setItem('lexiguide.work.guest', 'guest-pip')
-        sessionStorage.setItem('lexiguide.pip.v1.personal.guest-pip.evidence', '[27000,34000,30000]')
-        sessionStorage.setItem('lexiguide.pip.v1.personal.guest-pip.reason', '[19000,20000,21000]')
-      }
       Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class {}, configurable: true })
       Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: {
         getVoices: () => [{ name: 'Samantha', lang: 'en-US', localService: true }],
@@ -40,6 +35,13 @@ async currentPage => {
       const response = await route.fetch()
       if (!response.ok()) throw Error('Expected a committed ' + command.action + ' before disconnect')
       await route.abort('failed')
+    })
+    await page.goto(origin)
+    await page.getByRole('button', { name: 'Start reading', exact: true }).waitFor()
+    await page.evaluate(() => {
+      sessionStorage.setItem('lexiguide.work.guest', 'guest-pip')
+      sessionStorage.setItem('lexiguide.pip.v1.personal.guest-pip.evidence', '[27000,34000,30000]')
+      sessionStorage.setItem('lexiguide.pip.v1.personal.guest-pip.reason', '[19000,20000,21000]')
     })
     await page.goto(origin + '/#read-city')
     const question = page.locator('#reading-question')

@@ -91,3 +91,23 @@ test('没有启动握手时到期退出，不永久等待文件变化', async ()
     assert.equal(f.spawned.length, 1)
   } finally { f.runner.stop() }
 })
+
+test('Wade 演示的开发后端与 Vite 共用本地模式开关', async t => {
+  const { mkdtemp, writeFile, rm } = await import('node:fs/promises')
+  const { tmpdir } = await import('node:os')
+  const { join } = await import('node:path')
+  const root = await mkdtemp(join(tmpdir(), 'wade-dev-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, '.env.development.local'), 'VITE_WADE_DEMO=1\n')
+  const spawned = []
+  const runner = await runDev({ root, env: {}, selectPort: async () => 3456, onExit: () => {},
+    spawn: (_exe, _args, options) => {
+      const child = new FakeChild()
+      spawned.push({ child, env: options.env })
+      return child
+    } })
+  t.after(() => runner.stop())
+  spawned[0].child.emit('message', { type: 'lexiguide:ready', port: 3456, host: '127.0.0.1' })
+  await runner.ready
+  assert.deepEqual(spawned.map(({ env }) => env.VITE_WADE_DEMO), ['1', '1'])
+})

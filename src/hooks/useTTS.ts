@@ -17,13 +17,14 @@ export function useTTS(options: TTSOptions) {
     }
   }, [controller, rate, enabled, engine, voice])
 
+  const localOnly = import.meta.env.VITE_WADE_DEMO === '1'
   const speak = useCallback((request: PlaybackRequest) => {
-    controller.play(request, optionsRef.current)
-  }, [controller])
+    controller.play(localOnly ? { ...request, localSpeechOnly: true } : request, optionsRef.current)
+  }, [controller, localOnly])
 
   const speakAuto = useCallback((request: PlaybackRequest) => {
-    controller.play(request, optionsRef.current, 500)
-  }, [controller])
+    controller.play(localOnly ? { ...request, localSpeechOnly: true } : request, optionsRef.current, 500)
+  }, [controller, localOnly])
 
   useEffect(() => {
     // Chrome can populate the list asynchronously after its first query.

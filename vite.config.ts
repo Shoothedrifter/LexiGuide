@@ -1,11 +1,17 @@
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 
-export default defineConfig(() => {
+export default defineConfig(({ mode }) => {
+  const demo = loadEnv(mode, process.cwd()).VITE_WADE_DEMO === '1'
   const backendHost = process.env.LEXIGUIDE_API_HOST ?? '127.0.0.1'
   const backendAuthority = backendHost.includes(':') ? `[${backendHost}]` : backendHost
   return {
-    plugins: [react()],
+    plugins: [react(), demo && {
+      name: 'wade-demo',
+      generateBundle() {
+        this.emitFile({ type: 'asset', fileName: 'wade-demo.json', source: '{"demo":true}' })
+      },
+    }],
     server: {
       port: 5273,
       strictPort: true,

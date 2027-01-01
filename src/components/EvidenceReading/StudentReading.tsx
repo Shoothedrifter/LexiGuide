@@ -14,6 +14,9 @@ import { useTTS } from '../../hooks/useTTS'
 import { useSTT } from '../../hooks/useSTT'
 import { loadSettings } from '../../lib/store'
 
+// A compatible fallback still reads the same event log and keeps manual hints.
+const manualOnly = import.meta.env.VITE_WADE_MANUAL_ONLY === '1'
+
 function choiceKey(attempt: string, index: number) {
   return 'lexiguide.city.choice.' + attempt + '.' + index
 }
@@ -83,7 +86,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   const blocked = busy || Boolean(pending.current)
   const pause = useReadingPause({
     learner: assignment ? 'assigned.' + (assignment.learnerKey ?? attempt) : 'personal.' + workOwner(),
-    attempt, reading, blocked: blocked || helpOpen, playing: !!playback && playback.phase !== 'unavailable',
+    attempt, reading: manualOnly ? null : reading, blocked: blocked || helpOpen, playing: !!playback && playback.phase !== 'unavailable',
     recording: stt.listening, transcribing: stt.processing,
   })
 
@@ -181,10 +184,10 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   const selectingHelp = blocked || stt.listening || stt.processing
   const chosenText = reading.sentences.find(s => s.id === lastPick?.id)?.text
   return <main className="lesson-wrap">
-    <PipPrompt lang={lang} action={pause.action} onChoice={choice => {
+    {!manualOnly && <PipPrompt lang={lang} action={pause.action} onChoice={choice => {
       pause.dismiss(choice)
       void submit('pause-choice', choice)
-    }} />
+    }} />}
     <div className="reading-navigation">
       <button className="lesson-link" onClick={() => assignment ? navigate(assignment.back) : backTo('#read')}>{t('← Back', '← 返回')}</button>
       {!assignment && <button ref={settingsButton} disabled={selectingHelp} onClick={() => {
@@ -205,8 +208,8 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
         {reading.question?.zh && <p lang="zh-Hant">{reading.question.zh}</p>}
         {reading.help.chinese && !reading.question?.zh && <button disabled={blocked} onClick={() => void submit('translate')}>{t('Show Chinese question','顯示中文題目')}</button>}
         <ReadingHelp reading={reading} lang={lang} disabled={selectingHelp} onAction={action => void submit(action)} />
-        <QuestionHelp reading={reading} lesson={lesson} lang={lang} disabled={selectingHelp}
-          open={helpOpen} onOpen={setHelpOpen} onAsk={kind => void submit('clarify', kind)} />
+        {!manualOnly && <QuestionHelp reading={reading} lesson={lesson} lang={lang} disabled={selectingHelp}
+          open={helpOpen} onOpen={setHelpOpen} onAsk={kind => void submit('clarify', kind)} />}
         {picking && <>
           <p>{t('Choose a sentence in the story, then check your evidence.','在故事中選一句，再核對證據。')}</p>
           <a className="passage-jump" href="#passage-choices" onClick={e => {e.preventDefault(); document.querySelector<HTMLInputElement>('.passage input')?.focus()}}>{t('Go to the sentences ↓','跳到可選句子 ↓')}</a>

@@ -11,7 +11,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { transcribe, VoiceRecorder } from '../lib/asr'
 
-export function useSTT(onFinal: (text: string) => void, enabled = true, language: 'auto' | 'en' = 'auto') {
+export function useSTT(onFinal: (text: string) => void, requested = true, language: 'auto' | 'en' = 'auto') {
+  // Browser SpeechRecognition may send speech off-device even without an API key.
+  const enabled = requested && import.meta.env.VITE_WADE_DEMO !== '1'
   const [listening, setListening] = useState(false)
   const [processing, setProcessing] = useState(false)
   const finalCb = useRef(onFinal)

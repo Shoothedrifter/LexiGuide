@@ -305,3 +305,34 @@ async def test_cancel_while_waiting_for_material_commit_does_not_write_receipt(t
         await task
     assert await store.get(state["sessionId"]) is None
     assert await store.find_by_creation_request_id(data["requestId"], state["materialOwnerId"]) is None
+
+
+async def test_wade_demo_blocks_materials_and_cloud_even_with_normal_credentials(tmp_path):
+    env = {"VITE_WADE_DEMO": "1", "MATERIAL_ORIGIN": "http://localhost:5273",
+           "MATERIAL_MODEL_ENABLED": "1", "MATERIAL_LAYOUT_MODEL_ENABLED": "1",
+           "SILICONFLOW_API_KEY": "synthetic", "SILICONFLOW_TTS_API_KEY": "synthetic"}
+    async with running(tmp_path, env=env) as (app, client, _):
+        assert (await client.get("/api/health")).json() == {"ok": True, "mode": "template"}
+        assert app.state.materials is None
+        assert app.state.reading.path.is_relative_to(tmp_path / "wade-demo")
+        for endpoint in ("/api/materials/access", "/api/materials"):
+            response = await client.post(endpoint, headers={"origin": env["MATERIAL_ORIGIN"]}, content=b"synthetic")
+            assert response.status_code == 404
+        for endpoint in ("/api/tts", "/api/asr"):
+            assert (await client.post(endpoint, json={})).status_code == 502
+        assert (await client.post("/api/evidence-reading/open", json={"attempt": str(uuid4())})).status_code == 200
+
+
+def test_wade_build_marker_is_enforced_even_without_runtime_flag(tmp_path):
+    settings = {"STATIC_DIR": str(tmp_path), "SILICONFLOW_API_KEY": "synthetic",
+                "MATERIAL_ORIGIN": "http://localhost:5273"}
+    assert get_settings(settings).material_origin
+    (tmp_path / "wade-demo.json").write_text('{"demo":true}')
+    demo = get_settings(settings)
+    assert demo.material_origin is None and demo.api_key is None
+
+
+def test_demo_flag_cannot_start_with_an_ordinary_bundle(tmp_path):
+    (tmp_path / "index.html").write_text("<main></main>")
+    with pytest.raises(ValueError, match="VITE_WADE_DEMO"):
+        get_settings({"VITE_WADE_DEMO": "1", "STATIC_DIR": str(tmp_path)})

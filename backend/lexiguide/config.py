@@ -110,19 +110,29 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
             raise ValueError(f"{name} 须为最多 3 个逗号分隔的模型 ID")
         return [model for model in dict.fromkeys(models) if model != primary]
 
-    for name in ("TRUST_PROXY", "MATERIAL_MODEL_ENABLED", "MATERIAL_LAYOUT_MODEL_ENABLED"):
+    for name in ("VITE_WADE_DEMO", "TRUST_PROXY", "MATERIAL_MODEL_ENABLED", "MATERIAL_LAYOUT_MODEL_ENABLED"):
         if source.get(name) is not None and source[name] not in ("0", "1"):
             raise ValueError(f"{name} 必须是 0 或 1")
     mode = "development" if source.get("NODE_ENV") == "development" else "production"
-    origin = "http://localhost:5273" if mode == "development" else None
-    if source.get("MATERIAL_ORIGIN") is not None:
+    static = None if mode == "development" else Path(value("STATIC_DIR", "dist")).resolve()
+    # Serving the demo bundle must remain safe after a separate process restart,
+    # even when the normal environment has upload origins and upstream keys.
+    demo_bundle = bool(static and (static / "wade-demo.json").is_file())
+    demo = source.get("VITE_WADE_DEMO") == "1" or demo_bundle
+    if static and demo and not demo_bundle:
+        raise ValueError("VITE_WADE_DEMO=1 需要匹配的演示构建，请先构建演示版")
+    data = Path(value("DATA_DIR", "data")).resolve()
+    if demo:
+        data = data / "wade-demo"
+    origin = "http://localhost:5273" if mode == "development" and not demo else None
+    if not demo and source.get("MATERIAL_ORIGIN") is not None:
         origin = normalize_material_origin(source["MATERIAL_ORIGIN"])
     return Settings(
         mode=mode, port=integer("PORT", 3001, 0, 65535), host=value("HOST", "0.0.0.0"),
-        upstream=upstream, api_key=value("SILICONFLOW_API_KEY", "").strip() or None,
-        tts_api_key=value("SILICONFLOW_TTS_API_KEY", "").strip() or None,
-        static_dir=None if mode == "development" else str(Path(value("STATIC_DIR", "dist")).resolve()),
-        data_dir=str(Path(value("DATA_DIR", "data")).resolve()),
+        upstream=upstream, api_key=None if demo else value("SILICONFLOW_API_KEY", "").strip() or None,
+        tts_api_key=None if demo else value("SILICONFLOW_TTS_API_KEY", "").strip() or None,
+        static_dir=str(static) if static else None,
+        data_dir=str(data),
         skills_dir=str(Path(value("SKILLS_DIR", "skills")).resolve()),
         tutor_model=tutor, judge_model=judge, material_tutor_model=material_tutor,
         tutor_fallback_models=fallback_models("TUTOR_FALLBACK_MODELS", tutor, [DEFAULT_JUDGE_MODEL, DEFAULT_TUTOR_MODEL]),
@@ -134,7 +144,7 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
         trust_proxy=source.get("TRUST_PROXY") == "1", turn_timeout_ms=integer("TURN_TIMEOUT_MS", 30000, 2001, 40000),
         material_origin=origin, material_max_bytes=integer("MATERIAL_MAX_BYTES", 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
         material_retention_days=integer("MATERIAL_RETENTION_DAYS", 7, 1, 30),
-        allow_material_model=source.get("MATERIAL_MODEL_ENABLED") == "1",
-        allow_material_layout_model=source.get("MATERIAL_LAYOUT_MODEL_ENABLED") == "1",
+        allow_material_model=not demo and source.get("MATERIAL_MODEL_ENABLED") == "1",
+        allow_material_layout_model=not demo and source.get("MATERIAL_LAYOUT_MODEL_ENABLED") == "1",
         tesseract_path=value("TESSERACT_PATH", "").strip() or "tesseract",
     )

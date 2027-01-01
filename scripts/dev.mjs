@@ -16,6 +16,19 @@ export function getDevSettings(env = process.env, root = process.cwd()) {
   return { port, explicitPort: env.PORT !== undefined || file.PORT !== undefined, host: env.HOST ?? file.HOST ?? '0.0.0.0' }
 }
 
+// Resolve the one public flag for both processes. Keep other Vite-local
+// variables (including credentials) out of the backend environment.
+function demoFlag(env, root) {
+  let flag = env.VITE_WADE_DEMO
+  for (const file of ['.env.development.local', '.env.development', '.env.local', '.env']) {
+    if (flag !== undefined) break
+    try { flag = parseEnv(readFileSync(join(root, file), 'utf8')).VITE_WADE_DEMO }
+    catch (error) { if (error.code !== 'ENOENT') throw error }
+  }
+  if (flag !== undefined && !['0', '1'].includes(flag)) throw Error('VITE_WADE_DEMO 必须为 0 或 1')
+  return flag ?? '0'
+}
+
 /** 用实际绑定地址探测；PORT=0先选定非零值，watch重启时端口才不会漂移。 */
 export async function chooseBackendPort(preferred = 3001, explicit = false, host = '0.0.0.0') {
   if (!Number.isInteger(preferred) || preferred < 0 || preferred > 65535) throw new Error('PORT 必须是 0–65535 之间的整数')
@@ -42,6 +55,7 @@ export async function chooseBackendPort(preferred = 3001, explicit = false, host
 /** watch不会因应用启动失败退出，必须等待应用的IPC握手，不能只监听watch进程exit。 */
 export async function runDev({ spawn = nodeSpawn, env = process.env, root = process.cwd(), selectPort = chooseBackendPort, startupTimeoutMs = 10000, log = console.log, onExit = code => { process.exitCode = code } } = {}) {
   const settings = getDevSettings(env, root)
+  env = { ...env, VITE_WADE_DEMO: demoFlag(env, root) }
   const backendPort = await selectPort(settings.port, settings.explicitPort, settings.host)
   if (backendPort !== settings.port && settings.port !== 0) log(`[LexiGuide] 默认后端端口 ${settings.port} 已被占用，改用 ${backendPort}`)
   const children = []
