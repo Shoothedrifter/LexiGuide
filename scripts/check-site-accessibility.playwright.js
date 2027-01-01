@@ -100,6 +100,20 @@ async initial => {
     await button('重試朗讀').waitFor()
     check(actions.filter(a => a.action === 'translate').length === 1 && await page.evaluate(() => window.spoken.length === 2),
       'Cantonese help fell back to a remote reader or changed support')
+    await page.evaluate(() => {
+      const voices = window.speechSynthesis.getVoices()
+      window.speechSynthesis.getVoices = () => [...voices, { name: 'Local HK', lang: 'yue-HK', localService: true }]
+      window.speechSynthesis.speak = u => {
+        window.cantonese = [u.voice?.lang, u.voice?.localService, u.text]
+        window.spoken.push(u.text)
+        u.onstart?.()
+        u.onend?.()
+      }
+    })
+    await activate(button('重試朗讀'))
+    check(await page.evaluate(() => window.cantonese?.[0] === 'yue-HK' && window.cantonese[1] &&
+      window.cantonese[2] === document.querySelector('.question-card p[lang="zh-Hant"]')?.textContent),
+    'The retry must use the local Cantonese voice and the visible question')
     await activate(button('試一道獨立題'))
     await page.getByRole('heading', { name: /Which sentence shows Mina/ }).waitFor()
     const aids = page.locator('.story-gloss, [data-annotation], .question-card [lang=zh-Hant], .passage .help-controls, .question-help')
@@ -114,7 +128,7 @@ async initial => {
     await activate(button('提交解釋'))
     await activate(button('完成獨立題'))
     await page.getByRole('heading', { name: /Which sentence gives Leo/ }).waitFor()
-    check(!actions.some(a => a.action === 'hint') && await page.evaluate(() => window.spoken.length === 2), 'Unexpected aid')
+    check(!actions.some(a => a.action === 'hint') && await page.evaluate(() => window.spoken.length === 3), 'Unexpected aid')
     await go('#write/task/story/understand')
     await activate(button('我明白了'))
     await activate(button('開始寫作'))
