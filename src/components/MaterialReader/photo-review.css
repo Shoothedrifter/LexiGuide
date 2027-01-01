@@ -1,0 +1,57 @@
+.photo-review {
+  display: grid;
+  width: 100%;
+  max-width: 44rem;
+  min-width: 0;
+  gap: 1rem;
+  margin-inline: auto;
+  color: #183e3b;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.photo-review :is(h2, p, fieldset) { margin: 0; min-width: 0; }
+.photo-review :is(canvas, img) { display: block; width: 100%; height: auto; outline: 1px solid #98b5b0; }
+.photo-review canvas { touch-action: none; cursor: crosshair; }
+.photo-review fieldset { padding: .75rem; border: 1px solid #98b5b0; border-radius: .75rem; }
+.photo-review legend { padding-inline: .4rem; }
+.photo-actions, .photo-check { display: flex; gap: .55rem; align-items: center; }
+.photo-actions { flex-wrap: wrap; }
+.photo-fields { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; margin-bottom: .6rem; }
+.photo-fields input {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  font: inherit;
+  min-height: 44px;
+  padding: .25rem;
+  border: 1px solid #6b8580;
+  border-radius: .4rem;
+  color: inherit;
+  background: white;
+}
+.photo-check { min-height: 44px; cursor: pointer; }
+.photo-check input { width: 1.3rem; height: 1.3rem; flex: none; accent-color: #10665d; }
+.photo-review button, .photo-file {
+  background: #fff;
+  color: #12584f;
+  font: inherit;
+  font-weight: 600;
+  padding: .55rem .85rem;
+  min-height: 44px;
+  border: 1px solid #6b968e;
+  border-radius: .7rem;
+  cursor: pointer;
+  text-align: center;
+  white-space: normal;
+}
+.photo-review .photo-primary, .photo-file { background: #10665d; color: #fff; border-color: #10665d; }
+.photo-review button:disabled { cursor: not-allowed; background: #edf1ef; border-color: #bacbc7; color: #586d69; }
+.photo-review :is(button, input, summary):focus-visible, .photo-file:focus-within {
+  outline: 3px solid #045eb7;
+  outline-offset: 3px;
+}
+.photo-file { position: relative; }
+.photo-file input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.photo-review [role="alert"] { color: #963b16; }
+.photo-result { padding: 1rem; border-radius: .7rem; background: #edf7f3; white-space: pre-wrap; }
