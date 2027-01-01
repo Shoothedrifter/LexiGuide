@@ -200,6 +200,16 @@ function StudentGames({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
   const card = version === '1' ? undefined : chosen ?? unfinished ?? suggested[0] ?? saved[0]
   const runFor = (id: string) => data.runs.find(run => run.activityId === id &&
     run.contentVersion === (id === 'missed' ? card?.contentVersion ?? '1' : '1'))
+  const start = async (game: Game) => {
+    if (game.id === 'missed') {
+      // Save the chosen edition before a review on another device can change the suggestions.
+      if (card && !runFor('missed') && !await load({
+        ...blank, action: 'pause', activityId: 'missed', contentVersion: card.contentVersion, expectedRevision: 0,
+      })) return
+      choose(card?.contentVersion ?? '1')
+    }
+    select(game)
+  }
   return <div className={'game-library game-flow game-theme-' + data.theme}>
     {failed && <p role="alert">{t('Could not save. Please try again.', '未能儲存，請再試。')}</p>}
     {wall && data.wallEnabled ? <div ref={heading} tabIndex={-1}>
@@ -225,7 +235,7 @@ function StudentGames({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
             return <article className="game-panel game-tile game-flow" key={game.id}>
               <h3>{name}</h3><p>{t(...game.purpose)}</p>
               {game.id === 'missed' && (saved.length || suggested.length ? <label>{t('Choose a word', '選擇單詞')}
-                <select value={card?.contentVersion ?? '1'} onChange={event => choose(event.target.value)}>
+                <select disabled={busy} value={card?.contentVersion ?? '1'} onChange={event => choose(event.target.value)}>
                   {saved.length > 0 && <optgroup label={t('Saved practice', '已儲存的練習')}>
                     {saved.map(word => <option key={word.contentVersion} value={word.contentVersion}>
                       {word.word} · {word.sentence}
@@ -238,7 +248,7 @@ function StudentGames({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
                 </select></label> : <p>{t('Try a sample word.', '先試試樣例詞。')}</p>)}
               <div className="game-row">
                 <button id={'game-link-' + game.id} disabled={busy} aria-label={label + name}
-                  onClick={() => { if (game.id === 'missed') choose(card?.contentVersion ?? '1'); select(game) }}>
+                  onClick={() => void start(game)}>
                   {label.trim()}</button>
                 {run && <span>{run.completed ? t('Finished', '已完成') : t('Step ', '步驟 ') + (run.progress + 1) + ' / 2'}</span>}
               </div>

@@ -12,7 +12,6 @@ from .contracts import is_integer, is_uuid
 from .evidence_reading import invalid
 from .extensions import require_extension, eligible
 from .family_reports import watch_releases
-from .retention import DAY_MS
 from .submissions import conflict
 
 ROOT = "/api/pilot/writing"
@@ -354,7 +353,7 @@ def cleanup(db, cutoff):
 
 
 def export(db, learner, now):
-    cutoff = now - 30 * DAY_MS
+    cutoff = db.preview_cutoff(now)
     return [_project(db, row, cutoff, "student") for row in _rows(db, cutoff, learner=learner)
             if not row["class_id"] or (
                 _member(db, row["school_id"], row["class_id"], learner, "student", now)
@@ -373,7 +372,7 @@ def router():
             p = require_extension(request, db, "writing")
             role = next(iter(p.roles))
             guardian = p.user_id if role == "guardian" else None
-            cutoff = now - days * DAY_MS
+            cutoff = db.preview_cutoff(now)
             works = []
             for row in _rows(db, cutoff, school=p.school_id, learner=p.user_id if role == "student" else None):
                 if _allowed(pilot, db, p, row, now):
@@ -392,7 +391,7 @@ def router():
         with pilot.transaction(write=True) as db:
             p = require_extension(request, db, "writing")
             now = pilot.now_ms()
-            cutoff = now - pilot.settings.retention_days * DAY_MS
+            cutoff = db.preview_cutoff(now)
             if ("student" if action in ("personal", "draft", "submit") else "teacher") not in p.roles:
                 deny()
             if work_id:

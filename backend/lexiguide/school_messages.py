@@ -9,7 +9,6 @@ from .access_policy import deny
 from .contracts import is_integer, is_uuid
 from .errors import ApiError
 from .extensions import eligible, require_extension
-from .retention import DAY_MS
 from .teacher_drafts import TEMPLATES, draft
 
 
@@ -74,14 +73,14 @@ def _view(db, p, contact, cutoff):
         for r in rows
     ]
     note = db.execute(
-        "SELECT body,version,updated_ms FROM em_notes WHERE thread=? AND author=?", (key, p.user_id)
+        "SELECT body,version FROM em_notes WHERE thread=? AND author=? AND updated_ms>=?", (key, p.user_id, cutoff)
     ).fetchone()
     return dict(
         **contact,
         messages=messages,
         unread=sum(not m["mine"] and not m["read"] for m in messages),
         needsReply=bool(messages and not messages[-1]["mine"]),
-        note={"text": note[0] if note and note[2] >= cutoff else "", "version": note[1] if note else 0},
+        note={"text": note[0] if note else "", "version": note[1] if note else 0},
     )
 
 
@@ -95,7 +94,7 @@ def router():
         pilot = request.app.state.pilot
         with pilot.transaction() as db:
             p = require_extension(request, db, "messages")
-            cutoff = pilot.now_ms() - pilot.settings.retention_days * DAY_MS
+            cutoff = db.preview_cutoff(pilot.now_ms())
             return {"threads": [_view(db, p, c, cutoff) for c in _contacts(db, pilot, p)]}
 
     @routes.post("/threads/{key}/messages")
@@ -104,6 +103,7 @@ def router():
         data = await read_json(request)
         with pilot.transaction(write=True) as db:
             p = require_extension(request, db, "messages")
+            cleanup(db, db.preview_cutoff(pilot.now_ms()))
             c = _contact(db, pilot, p, key)
             if (
                 set(data) != {"text", "requestId", "topic", "confirmed"}
@@ -136,6 +136,7 @@ def router():
         data = await read_json(request)
         with pilot.transaction(write=True) as db:
             p = require_extension(request, db, "messages")
+            cleanup(db, db.preview_cutoff(pilot.now_ms()))
             _contact(db, pilot, p, key)
             if (
                 set(data) != {"through"}
@@ -158,6 +159,7 @@ def router():
         data = await read_json(request)
         with pilot.transaction(write=True) as db:
             p = require_extension(request, db, "messages")
+            cleanup(db, db.preview_cutoff(pilot.now_ms()))
             c = _contact(db, pilot, p, key)
             if (
                 set(data) != {"text", "expectedVersion"}

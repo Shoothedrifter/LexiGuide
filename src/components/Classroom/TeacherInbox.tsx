@@ -79,6 +79,7 @@ function Conversation({ row, lang, role, refresh, close }: Props & { row: Thread
   return <>
     <article className="pilot-paper">
       <h2>{row.contact} · {row.learnerId}</h2>
+      <p>{row.unread} {t('unread', '未讀')}{row.needsReply && t(' · Reply due', ' · 待回覆')}</p>
       {!row.messages.length && <p>{t('No messages yet.', '未有訊息。')}</p>}
       {row.messages.map(m => <div key={m.id} className={m.mine ? 'inbox-out' : 'inbox-in'}>
         <small>{m.mine ? t('You', '你') : row.contact} · {topics[m.topic][index]} · {new Date(m.at).toLocaleString(lang === 'en' ? 'en-HK' : 'zh-HK', { timeZone: 'Asia/Hong_Kong' })}</small>

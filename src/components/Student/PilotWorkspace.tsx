@@ -7,7 +7,8 @@ import { SchoolClassroom } from '../Classroom/SchoolClassroom'
 import { LearnerProfile } from './LearnerProfile'
 import { Assessments, ExplanationReviews } from '../EvidenceReading/Measurement'
 import { SkillSupport } from '../EvidenceReading/SkillSupport'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { bindWorkspaceOwner } from '../../../shared/client-headers'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { fetchPracticePacks, readingLessons } from '../../lib/reading-lessons'
 import { apiRequest, ReadingError, type Lang } from '../EvidenceReading/reading-api'
 import { StudentReading } from '../EvidenceReading/StudentReading'
@@ -30,6 +31,7 @@ const path = (item: Item) => '/api/pilot/attempts/' + encodeURIComponent(item.at
 
 export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
+  useLayoutEffect(() => bindWorkspaceOwner(user.userId), [user.userId])
   const role = user.roles[0]
   const student = role === 'student'
   const guardian = role === 'guardian'

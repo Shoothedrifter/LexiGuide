@@ -48,7 +48,8 @@ def _apply_retention(pilot, stage):
     from .evidence_reading import ReadingStore
 
     ReadingStore(stage.parent, pilot.settings.retention_days, clock=pilot.now_ms,
-                 pilot_path=stage, summary_days=pilot.settings.pilot_summary_days).cleanup()
+                 pilot_path=stage, summary_days=pilot.settings.pilot_summary_days,
+                 material_days=pilot.settings.material_retention_days).cleanup()
 
 
 def snapshot(pilot, output):
@@ -96,7 +97,7 @@ def _exclude_expired_records(db):
             (SELECT current.expires_ms FROM live.{table} AS current WHERE {match}))""")
 
 
-def _replay_authority(db, now):
+def _replay_authority(db, now, pilot):
     from .data_rights import erase_learner
 
     # An absent, changed or revoked grant is never reactivated from an old copy.
@@ -126,7 +127,7 @@ def _replay_authority(db, now):
                        ON ledger.learner_id=r.learner_id WHERE ledger.learner_id IS NULL""").fetchone():
         raise ValueError("Missing erasure authority")
     from .extensions import restore_extensions
-    restore_extensions(db)
+    restore_extensions(db, pilot)
     for row in db.execute("SELECT learner_id FROM main.erasure_ledger").fetchall():
         erase_learner(db, row[0])
     db.execute("UPDATE main.data_requests SET status='done', updated_ms=? WHERE status!='done'", (now,))
@@ -178,7 +179,7 @@ def restore(pilot, source, output):
                     "SELECT version FROM live.schema_migrations ORDER BY version").fetchall():
                 raise ValueError("Migrations differ")
             with db:
-                _replay_authority(db, now)
+                _replay_authority(db, now, pilot)
                 _exclude_expired_records(db)
             db.execute("DETACH DATABASE live")
         _apply_retention(pilot, stage)

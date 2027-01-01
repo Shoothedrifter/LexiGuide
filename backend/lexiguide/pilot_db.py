@@ -3,7 +3,15 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 import sqlite3
 
-from .retention import now_ms
+from .retention import DAY_MS, now_ms
+
+
+class PilotConnection(sqlite3.Connection):
+    preview_days: int
+
+    def preview_cutoff(self, now):
+        """Online reads and exports must not wait for scheduled expiry cleanup."""
+        return now - self.preview_days * DAY_MS
 
 
 class PilotDB:
@@ -17,7 +25,8 @@ class PilotDB:
     def connect(self):
         if self.path.is_symlink():
             raise ValueError("Pilot database cannot be a symlink")
-        db = sqlite3.connect(self.path, timeout=5)
+        db = sqlite3.connect(self.path, timeout=5, factory=PilotConnection)
+        db.preview_days = min(self.settings.retention_days, 30)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA secure_delete=ON")
@@ -38,7 +47,7 @@ class PilotDB:
             self.path.touch(mode=0o600, exist_ok=False)
         scripts = sorted(Path(__file__).with_name("migrations").glob("[0-9][0-9][0-9]_*.sql"))
         versions = [int(p.name[:3]) for p in scripts]
-        if len(versions) < 13 or versions != list(range(1, len(scripts) + 1)):
+        if len(versions) < 21 or versions != list(range(1, len(scripts) + 1)):
             raise RuntimeError("Pilot migrations missing or out of sequence")
         with self.transaction(write=True) as db:
             if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='pilot_snapshot_seal'").fetchone():

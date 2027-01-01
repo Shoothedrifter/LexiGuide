@@ -11,10 +11,8 @@ from .contracts import is_integer, is_uuid
 from .errors import ApiError
 from .evidence_reading import invalid
 from .extensions import eligible, enabled, require_extension
-from .retention import DAY_MS
 from .word_reviews import missed_words, personal_sources
 
-AGE = 30 * DAY_MS
 GOALS = (
     "meaning",
     "missed",
@@ -82,7 +80,7 @@ def _private(db, learner, school, now):
     missed = list(_sources(db, learner, school, now).values())
     rows = db.execute(
         "SELECT * FROM eg_runs WHERE learner_id=? AND updated_ms>=? ORDER BY rowid",
-        (learner, now - AGE),
+        (learner, db.preview_cutoff(now)),
     ).fetchall()
     saved = {row["version"] for row in rows if row["activity"] == "missed" and row["version"] != "1"}
     sources = _sources(db, learner, school, now, saved=saved)
@@ -100,7 +98,7 @@ def _private(db, learner, school, now):
         s.version AS contentVersion,s.design,s.caption FROM eg_showcase s
         JOIN eg_runs r USING(learner_id,activity,version)
         WHERE learner_id=? AND updated_ms>=? ORDER BY s.rowid""",
-            (learner, now - AGE),
+            (learner, db.preview_cutoff(now)),
         )
     ]
     # A student can still remove or withdraw their independent artwork after deleting a word.
@@ -108,7 +106,7 @@ def _private(db, learner, school, now):
         if pin["contentVersion"] != "1" and pin["contentVersion"] not in sources:
             pin["contentVersion"] = ""
     theme = db.execute(
-        "SELECT theme FROM eg_dress WHERE learner_id=? AND updated_ms>=?", (learner, now - AGE)
+        "SELECT theme FROM eg_dress WHERE learner_id=? AND updated_ms>=?", (learner, db.preview_cutoff(now))
     ).fetchone()
     return dict(
         userId=learner,
@@ -155,7 +153,7 @@ def _play(db, key, row, data, now):
 
 def _change(db, p, data, now):
     learner, action = p.user_id, data.get("action")
-    db.execute("DELETE FROM eg_runs WHERE learner_id=? AND updated_ms<?", (learner, now - AGE))
+    db.execute("DELETE FROM eg_runs WHERE learner_id=? AND updated_ms<?", (learner, db.preview_cutoff(now)))
     if action == "dress":
         if set(data) != {"action", "theme"} or data["theme"] not in ("grove", "tide", "dusk"):
             invalid()
@@ -229,7 +227,7 @@ def _rooms(pilot, db, p, now):
             """SELECT w.id,w.showcase_id,s.design,s.caption,s.learner_id FROM eg_posts w
                 JOIN eg_showcase s ON s.id=w.showcase_id JOIN eg_runs r USING(learner_id,activity,version)
                 WHERE w.class_id=? AND r.updated_ms>=? ORDER BY w.rowid""",
-            (classroom, now - AGE),
+            (classroom, db.preview_cutoff(now)),
         ):
             if row["learner_id"] not in allowed:
                 continue
@@ -242,7 +240,7 @@ def _rooms(pilot, db, p, now):
                     for r in db.execute(
                         """SELECT learner_id,phrase FROM eg_reactions
                     WHERE post_id=? AND updated_ms>=?""",
-                        (row["id"], now - AGE),
+                        (row["id"], db.preview_cutoff(now)),
                     )
                     if r["learner_id"] in allowed
                 }
@@ -305,7 +303,7 @@ def _wall_change(db, p, view, data, now):
                 """SELECT 1 FROM eg_showcase s
                 JOIN eg_runs r USING(learner_id,activity,version)
                 WHERE id=? AND learner_id=? AND updated_ms>=?""",
-                (card, p.user_id, now - AGE),
+                (card, p.user_id, db.preview_cutoff(now)),
             ).fetchone()
         ):
             deny()
@@ -345,7 +343,7 @@ def export(db, learner, now):
             """SELECT p.class_id AS classId,p.showcase_id AS showcaseId
         FROM eg_posts p JOIN eg_showcase s ON p.showcase_id=s.id JOIN eg_runs USING(learner_id,activity,version)
         WHERE learner_id=? AND updated_ms>=?""",
-            (learner, now - AGE),
+            (learner, db.preview_cutoff(now)),
         )
     ]
     view["reactions"] = [
@@ -353,7 +351,7 @@ def export(db, learner, now):
         for r in db.execute(
             """SELECT e.phrase,e.updated_ms AS sentMs FROM eg_reactions e
         WHERE e.learner_id=? AND e.updated_ms>=?""",
-            (learner, now - AGE),
+            (learner, db.preview_cutoff(now)),
         )
     ]
     return view if view["runs"] or view["showcase"] or view["theme"] != "grove" or view["reactions"] else {}

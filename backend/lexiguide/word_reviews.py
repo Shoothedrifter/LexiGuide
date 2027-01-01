@@ -14,10 +14,9 @@ from .errors import ApiError
 from .evidence_reading import invalid
 from .extensions import eligible, require_extension
 from .pack_catalog import CATALOG, pilot_versions, practice_versions
-from .retention import DAY_MS, now_ms
+from .retention import now_ms
 
 INTERVALS = (1, 3, 7, 21)
-AGE = 30 * DAY_MS
 MODES = ("learn", "flip", "match", "syllables", "listen", "spell")
 # Editorial splits for the practice glossary. Never infer syllables from spelling.
 SPLITS = {"city": "cit·y", "envelopes": "en·ve·lopes", "alike": "a·like", "label": "la·bel",
@@ -62,7 +61,7 @@ def _rosters(pilot, db, actor, now):
 def _teacher_view(db, actor, rosters, now):
     packs = []
     for row in db.execute("""SELECT * FROM ew_packs WHERE teacher_id=? AND published_ms>=?
-                             ORDER BY published_ms DESC, rowid DESC""", (actor.user_id, now - AGE)):
+                             ORDER BY published_ms DESC, rowid DESC""", (actor.user_id, db.preview_cutoff(now))):
         members = rosters.get(row["class_id"], [])
         results = [dict(r) for r in db.execute("""SELECT learner_id AS learnerId, count(result) AS completed,
             coalesce(sum(result='known'),0) AS recalled FROM ew_cards
@@ -102,7 +101,7 @@ def _publish(db, actor, rosters, data, now):
     receipt = db.execute("SELECT * FROM ew_packs WHERE teacher_id=? AND request_id=?",
                          (actor.user_id, data["requestId"])).fetchone()
     if receipt:
-        if receipt["command"] != encoded or receipt["published_ms"] < now - AGE:
+        if receipt["command"] != encoded or receipt["published_ms"] < db.preview_cutoff(now):
             _conflict()
         return dict(packId=receipt["id"], packVersion=receipt["version"])
     pack, version = str(uuid4()), 1
@@ -111,7 +110,7 @@ def _publish(db, actor, rosters, data, now):
         if not is_uuid(pack) or not is_integer(data["expectedVersion"], 1):
             invalid()
         latest = db.execute("""SELECT max(version) FROM ew_packs WHERE id=? AND teacher_id=?
-            AND class_id=? AND published_ms>=?""", (pack, actor.user_id, classroom, now - AGE)).fetchone()[0]
+            AND class_id=? AND published_ms>=?""", (pack, actor.user_id, classroom, db.preview_cutoff(now))).fetchone()[0]
         if not latest:
             deny()
         if data["expectedVersion"] != latest:
@@ -134,7 +133,7 @@ def _cards(db, learner, now, identifier=None):
         LEFT JOIN ew_packs p ON p.id=c.pack_id AND p.version=c.version
         WHERE c.learner_id=? AND c.updated_ms>=? AND (? IS NULL OR c.card_id=? OR c.assignment_card=?)
         ORDER BY c.story IS NOT NULL DESC, p.published_ms DESC, p.rowid DESC, c.position, c.rowid""",
-        (learner, now - AGE, identifier, identifier, identifier))
+        (learner, db.preview_cutoff(now), identifier, identifier, identifier))
     access = {}
     for row in rows:
         if row["story"]:
@@ -164,7 +163,7 @@ def _view(db, learner, now):
         if not row["hidden"] and row["term"] not in personal:
             personal[row["term"]] = dict(card, starred=bool(row["starred"]), due=row["due"], step=row["step"],
                                          missed=bool(row["missed"]))
-        if row["assignment_card"] and row["published_ms"] >= now - AGE:
+        if row["assignment_card"] and row["published_ms"] >= db.preview_cutoff(now):
             assignment = assignments.setdefault((row["pack_id"], row["version"]), dict(
                 packId=row["pack_id"], packVersion=row["version"], activity=row["activity"], title=row["title"], cards=[]))
             assignment["cards"].append(dict(card, cardId=row["assignment_card"], result=row["result"]))
@@ -214,7 +213,7 @@ def _card(db, learner, data, now):
         invalid()
     row = next(_cards(db, learner, now, data["cardId"]), None)
     if not row or (row["card_id"] == data["cardId"] and row["hidden"]) or (
-            row["assignment_card"] == data["cardId"] and row["published_ms"] < now - AGE):
+            row["assignment_card"] == data["cardId"] and row["published_ms"] < db.preview_cutoff(now)):
         deny()
     return row
 
@@ -301,7 +300,7 @@ def export(db, learner, now):
     return {**view, "reviews": [
         {**json.loads(r["command"]), **json.loads(r["receipt"]), "reviewedMs": r["reviewed_ms"]}
         for r in db.execute("SELECT * FROM ew_reviews WHERE learner_id=? AND reviewed_ms>=? ORDER BY reviewed_ms",
-                            (learner, now - AGE)) if r["card_id"] in visible]}
+                            (learner, db.preview_cutoff(now))) if r["card_id"] in visible]}
 
 
 def router():
@@ -317,6 +316,7 @@ def router():
             actor, now = require_extension(request, db, "words"), pilot.now_ms()
             rosters = _rosters(pilot, db, actor, now)
             if data is not None:
+                cleanup(db, db.preview_cutoff(now))
                 return _publish(db, actor, rosters, data, now)
             return _teacher_view(db, actor, rosters, now)
 
@@ -336,6 +336,7 @@ def router():
             if "student" not in actor.roles:
                 deny()
             if operation == "collect":
+                cleanup(db, db.preview_cutoff(now))
                 return _collect(pilot, db, actor.user_id, data, now)
             return (_edit if operation == "edit" else _review)(db, actor.user_id, data, now)
 

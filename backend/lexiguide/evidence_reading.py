@@ -230,12 +230,13 @@ def report_events(events, lesson=CITY):
 
 
 class ReadingStore:
-    def __init__(self, directory, retention_days, *, clock=None, pilot_path=None, summary_days=None):
+    def __init__(self, directory, retention_days, *, clock=None, pilot_path=None, summary_days=None, material_days=7):
         self.pilot = pilot_path is not None
         self.path = Path(pilot_path) if self.pilot else Path(directory) / "sessions" / "evidence-reading.sqlite3"
         if self.pilot and (retention_days <= 0 or not summary_days or summary_days <= 0):
             raise ValueError("Pilot reading requires finite raw and summary retention.")
         self.summary_days = summary_days
+        self.material_days = material_days
         self.retention_days = retention_days
         self.clock = clock or now_ms
         self.changed = asyncio.Event()
@@ -272,9 +273,8 @@ class ReadingStore:
                         cleanup_probes(db, now, self.retention_days)
                         from .activity_log import cleanup_activities
                         cleanup_activities(db, now, self.retention_days)
-                        from .extensions import modules
-                        for module in modules():
-                            module.cleanup(db, now - self.retention_days * DAY_MS)
+                        from .extensions import cleanup_extensions
+                        cleanup_extensions(db, now, self.retention_days, self.material_days)
                         from .daily_plan import cleanup_plan
                         cleanup_plan(db, now, self.retention_days)
                         from .teacher_reports import cleanup_teacher_records

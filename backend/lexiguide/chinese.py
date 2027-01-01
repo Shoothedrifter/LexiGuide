@@ -8,11 +8,9 @@ from .access_policy import deny
 from .contracts import is_integer, is_uuid
 from .errors import ApiError
 from .evidence_reading import invalid
-from .retention import DAY_MS
 
 # Append new editions as separate files. Never rewrite a submitted edition in place.
 BOOK = json.loads((Path(__file__).with_name("content") / "zh-Hant" / "practice.v1.json").read_text("utf-8"))
-AGE = 30 * DAY_MS
 SUBJECT = "zh-Hant"
 SOURCE = "practice"
 REVISION = 1
@@ -44,7 +42,7 @@ def _conflict():
 
 def _history(db, learner, now):
     return db.execute("""SELECT * FROM ec_answers WHERE learner_id=? AND subject=? AND source=?
-        AND started_ms>=? ORDER BY task,revision,step""", (learner, SUBJECT, SOURCE, now - AGE))
+        AND started_ms>=? ORDER BY task,revision,step""", (learner, SUBJECT, SOURCE, db.preview_cutoff(now)))
 
 
 def export(db, learner, now):
@@ -92,7 +90,7 @@ def _view(db, learner, now):
         stats["graded"] += result["matched"] is not None
         stats["matched"] += result["matched"] is True
     return dict(userId=learner, subject=SUBJECT, source=SOURCE, reviewStatus=BOOK["reviewStatus"],
-                tasks=tasks, skills=list(skills.values()))
+                retentionDays=db.preview_days, tasks=tasks, skills=list(skills.values()))
 
 
 def _validate_answer(item, answer):
@@ -124,7 +122,7 @@ def _answer(db, learner, data, now):
     encoded = json.dumps(answer)
     key = learner, SUBJECT, SOURCE, name, REVISION
     request_id = data["requestId"]
-    cleanup(db, now - AGE)
+    cleanup(db, db.preview_cutoff(now))
     prior = db.execute("SELECT * FROM ec_answers WHERE learner_id=? AND request_id=?", (learner, request_id)).fetchone()
     receipt = dict(subject=SUBJECT, source=SOURCE, task=name, revision=REVISION, version=step + 1)
     if prior:
@@ -152,7 +150,7 @@ def router():
         with pilot.transaction(write=data is not None) as db:
             from .extensions import require_extension
             actor = require_extension(request, db, "chinese")
-            if request.headers.get("x-lexiguide-owner", actor.user_id) != actor.user_id or not _preview_ready():
+            if not _preview_ready():
                 deny()
             if request.query_params:
                 invalid()

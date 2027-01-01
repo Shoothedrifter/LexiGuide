@@ -141,15 +141,10 @@ def _export(db, actor, learner, now, pilot):
             result["summary"] = learner_summary(db, learner, now, hk_day(now), hk_day(now))
             result["plan"] = export_plan(db, learner, now, retention_days)
             result["activities"] = export_activities(db, learner, now, retention_days)
-            from .extensions import eligible, modules
-            if eligible(pilot, db, learner):
-                records = {}
-                for module in modules():
-                    data = module.export(db, learner, now)
-                    if data:
-                        records[module.__name__.split('.')[-1]] = data
-                if records:
-                    result["extensions"] = records
+            from .extensions import export_records
+            records = export_records(pilot, db, learner, now)
+            if records:
+                result["extensions"] = records
             from .measurement import visible_forms
             forms = [form for form in visible_forms(db, pilot, actor, now) if form["learnerId"] == learner]
             result["measurementSummaries"] = {f["wave"]: f["summary"] for f in forms if f["finished"]}

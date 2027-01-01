@@ -17,6 +17,7 @@ type Task = {
 }
 type Preview = {
   userId: string; subject: 'zh-Hant'; source: 'practice'; reviewStatus: 'pending'
+  retentionDays: number
   tasks: Record<Activity, Task>
   skills: { subject: 'zh-Hant'; skill: string; attempted: number; graded: number; matched: number }[]
 }
@@ -167,7 +168,7 @@ function StudentPreview({ lang, userId }: Pick<Props, 'lang' | 'userId'>) {
       <section className="pilot-paper">
         <h2 ref={heading} tabIndex={-1}>{task ? task.title : tab === 'home' ? '今天想練習甚麼？' : '我的中文科進度'}</h2>
         {tab === 'home' && <>
-          <p>四份自編練習，每一步儲存後都可以換裝置繼續。每份練習由首次作答起保留 30 天。</p>
+          <p>四份自編練習，每一步儲存後都可以換裝置繼續。每份練習由首次作答起保留 {preview.retentionDays} 天。</p>
           <div className="cn-menu">{(Object.keys(preview.tasks) as Activity[]).map(id => {
             const item = preview.tasks[id]
             return <button key={id} disabled={busy} onClick={() => setTab(id)}>

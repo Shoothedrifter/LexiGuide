@@ -108,7 +108,7 @@ function ScheduleForm({ t, teacher, data, busy, exam, save, cancel }: FormProps)
         </select>
       </label>
     </div>
-    <p>{t('Hong Kong dates. The 30-day preview ends on ', '按香港日期計算。30 天試用期至 ')}{exam?.latest ?? data.latest}</p>
+    <p>{t('Hong Kong dates. Choose a date on or before ', '按香港日期計算。最遲可選 ')}{exam?.latest ?? data.latest}</p>
     <div className="exam-actions">
       <button className="pilot-primary" disabled={busy}>{submit}</button>
       <button type="button" disabled={busy} onClick={cancel}>{t('Cancel', '取消')}</button>

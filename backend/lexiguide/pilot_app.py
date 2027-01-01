@@ -89,7 +89,8 @@ def create_pilot_app(settings, limiter, log):
             db.execute("DELETE FROM sessions WHERE expires_ms<=? OR revoked_ms IS NOT NULL", (now,))
 
     reading = ReadingStore(settings.data_dir, settings.retention_days, clock=lambda: pilot.now_ms(),
-                           pilot_path=pilot.path, summary_days=settings.pilot_summary_days)
+                           pilot_path=pilot.path, summary_days=settings.pilot_summary_days,
+                           material_days=settings.material_retention_days)
 
     @asynccontextmanager
     async def lifespan(app):

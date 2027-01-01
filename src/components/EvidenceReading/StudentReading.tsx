@@ -24,7 +24,7 @@ function choiceKey(attempt: string, index: number) {
   return 'lexiguide.city.choice.' + attempt + '.' + index
 }
 
-const ReadingWord = lazy(() => import('../Student/WordReviews').then(m => ({ default: m.ReadingWord })))
+const ReadingWord = import.meta.env.MODE === 'pilot' ? lazy(() => import('../Student/WordReviews').then(m => ({ default: m.ReadingWord }))) : null
 
 export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string; pilot?: boolean; timeOwner?: string; words?: boolean } }) {
   const pilot = assignment?.pilot === true
@@ -313,7 +313,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
                   setSelected(s.id)
                 }} />
                 <StoryText text={s.text} sentenceId={s.id} enabled={!reading.help.independent && reading.help.chinese && reading.help.level >= 3} /></label>
-              {pilot && assignment?.words && !reading.checking && !reading.help.independent &&
+              {ReadingWord && pilot && assignment?.words && !reading.checking && !reading.help.independent &&
                 reading.help.level >= 3 && lesson.glosses[s.id] && <Suspense fallback={null}>
                   <ReadingWord lang={lang} source={lesson.pack} sentenceId={s.id} term={lesson.glosses[s.id].term}
                     disabled={selectingHelp} chinese={reading.help.chinese} onLookup={() => submit('gloss', s.id)} />

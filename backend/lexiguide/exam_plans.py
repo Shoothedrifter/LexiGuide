@@ -12,9 +12,7 @@ from .access_policy import deny
 from .contracts import is_integer, is_uuid
 from .errors import ApiError
 from .extensions import eligible, require_extension
-from .retention import DAY_MS
 
-RETENTION = 30 * DAY_MS
 REVISION = "en.rehearsal.v1"
 DRILLS = {
     "grammar": {
@@ -123,7 +121,7 @@ def _active(db, actor, now):
     for row in db.execute("""SELECT e.* FROM ee_exams e JOIN ee_recipients r ON e.id=r.exam_id
             WHERE r.learner_id=? AND e.school_id=? AND e.withdrawn=0 AND e.created_ms BETWEEN ? AND ?
             AND e.exam_date>=? ORDER BY e.exam_date,e.created_ms,e.id""",
-            (actor.user_id, actor.school_id, now - RETENTION, now, today.isoformat())):
+            (actor.user_id, actor.school_id, db.preview_cutoff(now), now, today.isoformat())):
         classroom = row["class_id"]
         if classroom and not (assignments._member(db, actor.school_id, classroom, actor.user_id, "student", now)
                               and assignments._member(db, actor.school_id, classroom, row["owner_id"], "teacher", now)):
@@ -133,9 +131,9 @@ def _active(db, actor, now):
         yield row
 
 
-def _details(row):
+def _details(db, row):
     return dict(id=row["id"], title=row["title"], classId=row["class_id"], topics=json.loads(row["topics"]),
-                latest=(_day(row["created_ms"]) + timedelta(days=29)).isoformat(),
+                latest=(_day(row["created_ms"]) + timedelta(days=db.preview_days - 1)).isoformat(),
                 date=row["exam_date"], showBefore=row["show_before"], version=row["version"])
 
 
@@ -147,11 +145,11 @@ def _calendar(pilot, db, actor, now):
         classes = [r[0] for r in db.execute("""SELECT class_id FROM memberships WHERE user_id=?
                        AND granted_ms<=? AND revoked_ms IS NULL ORDER BY class_id""", (actor.user_id, now))
                    if _roster(pilot, db, actor, r[0], now)]
-    owned = [_details(row) for row in db.execute("""SELECT * FROM ee_exams WHERE owner_id=? AND school_id=?
+    owned = [_details(db, row) for row in db.execute("""SELECT * FROM ee_exams WHERE owner_id=? AND school_id=?
                 AND created_ms BETWEEN ? AND ? AND withdrawn=0 AND exam_date>=? ORDER BY exam_date,created_ms,id""",
-                (actor.user_id, actor.school_id, now - RETENTION, now, today.isoformat()))
+                (actor.user_id, actor.school_id, db.preview_cutoff(now), now, today.isoformat()))
              if not teacher or row["class_id"] in classes]
-    result = dict(today=today.isoformat(), latest=(today + timedelta(days=29)).isoformat(),
+    result = dict(today=today.isoformat(), latest=(today + timedelta(days=db.preview_days - 1)).isoformat(),
                   classes=classes, managed=owned, exams=[], attempts=[], nowMs=now)
     if teacher:
         return result
@@ -184,7 +182,7 @@ def _calendar(pilot, db, actor, now):
     exams = list(_active(db, actor, now))
     counts = Counter(e["exam_date"] for e in exams)
     for row in exams:
-        exam = _details(row)
+        exam = _details(db, row)
         exam.update(editable=row["owner_id"] == actor.user_id, conflict=counts[row["exam_date"]] > 1,
                     completed=[], steps=[], unscheduled=[])
         # Reserve the latest free day before each test. On the test day allow a last short review.
@@ -206,7 +204,7 @@ def _calendar(pilot, db, actor, now):
     return result
 
 
-def _dates(data, now, created):
+def _dates(db, data, now, created):
     show = data.get("showBefore")
     if not is_integer(show) or show not in (0, 7, 14):
         _invalid()
@@ -214,7 +212,7 @@ def _dates(data, now, created):
         day = date.fromisoformat(data.get("date"))
     except (TypeError, ValueError):
         _invalid()
-    if day.isoformat() != data["date"] or not _day(now) <= day <= _day(created) + timedelta(days=29):
+    if day.isoformat() != data["date"] or not _day(now) <= day <= _day(created) + timedelta(days=db.preview_days - 1):
         _invalid()
 
 
@@ -233,7 +231,7 @@ def _change(pilot, db, actor, now, path, data, exam_id=None):
                 or not isinstance(topics, list) or not topics or len(topics) > len(DRILLS)
                 or any(not isinstance(t, str) or t not in DRILLS for t in topics) or len(set(topics)) != len(topics)):
             _invalid()
-        _dates(data, now, now)
+        _dates(db, data, now, now)
         recipients = _roster(pilot, db, actor, classroom, now) if teacher else [actor.user_id]
         if not recipients:
             deny()
@@ -244,7 +242,7 @@ def _change(pilot, db, actor, now, path, data, exam_id=None):
         db.executemany("INSERT INTO ee_recipients VALUES (?,?)", [(exam_id, learner) for learner in recipients])
     else:
         row = db.execute("""SELECT * FROM ee_exams WHERE id=? AND owner_id=? AND school_id=?
-                         AND created_ms BETWEEN ? AND ?""", (exam_id, actor.user_id, actor.school_id, now - RETENTION, now)).fetchone()
+                         AND created_ms BETWEEN ? AND ?""", (exam_id, actor.user_id, actor.school_id, db.preview_cutoff(now), now)).fetchone()
         if not row or (row["class_id"] and not _roster(pilot, db, actor, row["class_id"], now)):
             deny()
         if not is_integer(data.get("expectedVersion"), 1):
@@ -256,7 +254,7 @@ def _change(pilot, db, actor, now, path, data, exam_id=None):
         if data.get("action") == "withdraw" and set(data) == keys:
             db.execute("UPDATE ee_exams SET withdrawn=1,version=? WHERE id=?", (version, exam_id))
         elif data.get("action") == "reschedule" and set(data) == keys | {"date", "showBefore"}:
-            _dates(data, now, row["created_ms"])
+            _dates(db, data, now, row["created_ms"])
             db.execute("UPDATE ee_exams SET exam_date=?,show_before=?,version=? WHERE id=?",
                        (data["date"], data["showBefore"], version, exam_id))
         else:
@@ -266,12 +264,12 @@ def _change(pilot, db, actor, now, path, data, exam_id=None):
 
 def _history(db, learner, now):
     return db.execute("""SELECT * FROM ee_attempts WHERE learner_id=? AND started_ms BETWEEN ? AND ?
-                         ORDER BY started_ms DESC,rowid DESC""", (learner, now - RETENTION, now))
+                         ORDER BY started_ms DESC,rowid DESC""", (learner, db.preview_cutoff(now), now))
 
 
 def _attempt(db, learner, key, now):
     row = db.execute("""SELECT * FROM ee_attempts WHERE learner_id=? AND id=? AND started_ms BETWEEN ? AND ?""",
-                     (learner, key, now - RETENTION, now)).fetchone()
+                     (learner, key, db.preview_cutoff(now), now)).fetchone()
     if not row:
         deny()
     return row
@@ -332,7 +330,7 @@ def _begin(db, actor, now, path, data):
     # Concurrent starts and a second device resume the same open route without extending time.
     for row in db.execute("""SELECT * FROM ee_attempts WHERE learner_id=? AND mode=? AND paper=?
                   AND exam_id IS ? AND submitted_ms IS NULL AND started_ms BETWEEN ? AND ?""",
-                  (actor.user_id, mode, paper, exam_id, now - RETENTION, now)):
+                  (actor.user_id, mode, paper, exam_id, db.preview_cutoff(now), now)):
         if _summary(row, now)["status"] == "active":
             if minutes != row["minutes"]:
                 _conflict()
@@ -404,12 +402,17 @@ def cleanup(db, cutoff):
     db.execute("DELETE FROM ee_requests WHERE created_ms<?", (cutoff,))
     db.execute("DELETE FROM ee_attempts WHERE started_ms<?", (cutoff,))
     db.execute("DELETE FROM ee_exams WHERE created_ms<?", (cutoff,))
+    # A later practice attempt can outlive its calendar entry.
+    db.execute("""UPDATE ee_attempts SET exam_id=NULL, exam_version=NULL WHERE exam_id IS NOT NULL
+                  AND (exam_id,learner_id) NOT IN (SELECT exam_id,learner_id FROM ee_recipients)""")
+    db.execute("""DELETE FROM ee_requests WHERE resource_id NOT IN (
+                  SELECT id FROM ee_exams UNION ALL SELECT id FROM ee_attempts)""")
 
 
 def export(db, learner, now):
-    data = {"plans": [dict(_details(row), withdrawn=bool(row["withdrawn"])) for row in db.execute(
+    data = {"plans": [dict(_details(db, row), withdrawn=bool(row["withdrawn"])) for row in db.execute(
         "SELECT * FROM ee_exams WHERE owner_id=? AND class_id IS NULL AND created_ms BETWEEN ? AND ?",
-        (learner, now - RETENTION, now))],
+        (learner, db.preview_cutoff(now), now))],
             "attempts": [_view(row, now) for row in _history(db, learner, now)]}
     return data if any(data.values()) else {}
 
@@ -423,8 +426,6 @@ def router():
         pilot = request.app.state.pilot
         with pilot.transaction(write=data is not None) as db:
             actor = require_extension(request, db, "exams")
-            if request.headers.get("x-lexiguide-owner", actor.user_id) != actor.user_id:
-                deny()
             if request.query_params:
                 _invalid()
             now = pilot.now_ms()
