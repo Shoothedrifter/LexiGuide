@@ -23,6 +23,8 @@
 
 ## 产品迭代
 
+[Wade V9 总计划](superpowers/plans/2027-01-01-wade-v9.md) · [阶段 A 演示验收](evaluations/WADE_V9_DEMO.md) · [阶段 B 试点安全验收](evaluations/WADE_V9_SAFETY.md) · [试点数据操作与恢复](operations/PILOT_DATA.md)
+
 [Wade V9 演示版工程验收](evaluations/WADE_V9_DEMO.md)记录 A01–A06 实现、九项检查、双窗口计时、回退构建和待签认事项。
 
 [Wade V9 分阶段开发计划](superpowers/plans/2027-01-01-wade-v9.md)按 P0–P2 拆分比赛演示、试点安全、跨篇学习、三端评估与后续扩展，包含 33 项任务和 13 条验收标准。
