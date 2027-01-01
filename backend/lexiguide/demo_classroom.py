@@ -12,6 +12,7 @@ from fastapi import APIRouter, Request
 
 from .city_lesson import CHECK_SENTENCES, CHECK_TITLE
 from .errors import ApiError
+from .retention import DAY_MS, is_expired, now_ms
 from .reading_lessons import CITY, LESSONS
 
 PUPILS = {"robin": "Robin", "kit": "Kit"}
@@ -35,11 +36,25 @@ def field(data, name, limit=500):
 
 
 class DemoClassrooms:
-    def __init__(self, directory, retention_days):
+    def __init__(self, directory, retention_days, *, clock=None):
         self.path = Path(directory) / "sessions" / "demo-classrooms.sqlite3"
-        self.retention = retention_days * 86400
+        self.clock = clock or now_ms
+        self.retention_days = retention_days
+        if type(retention_days) is not int or retention_days < 0:
+            raise ValueError("retention_days")
+
+    def _expire(self, db):
+        # Existing rooms store fractional Unix seconds.
+        if self.retention_days:
+            cutoff = (self.clock() - self.retention_days * DAY_MS) / 1000
+            db.execute("DELETE FROM rooms WHERE touched < ?", (cutoff,))
+
+    def cleanup(self):
+        with closing(self.connect()) as db, db:
+            self._expire(db)
 
     def initialize(self):
+        self.path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         with closing(self.connect()) as db, db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS rooms(id TEXT PRIMARY KEY, state TEXT NOT NULL, touched REAL NOT NULL);
@@ -48,7 +63,7 @@ class DemoClassrooms:
                 CREATE TABLE IF NOT EXISTS receipts(token TEXT REFERENCES roles(token) ON DELETE CASCADE,
                     request TEXT, payload TEXT NOT NULL, PRIMARY KEY(token, request));
             """)
-            db.execute("DELETE FROM rooms WHERE touched < ?", (time.time() - self.retention,))
+            self._expire(db)
 
     def connect(self):
         db = sqlite3.connect(self.path)
@@ -60,8 +75,8 @@ class DemoClassrooms:
         room = str(uuid4())
         links = []
         with closing(self.connect()) as db, db:
-            db.execute("DELETE FROM rooms WHERE touched < ?", (time.time() - self.retention,))
-            db.execute("INSERT INTO rooms VALUES (?,?,?)", (room, json.dumps({"work": [], "notes": {}, "materials": [], "rubrics": []}), time.time()))
+            self._expire(db)
+            db.execute("INSERT INTO rooms VALUES (?,?,?)", (room, json.dumps({"work": [], "notes": {}, "materials": [], "rubrics": []}), self.clock() / 1000))
             for role, pupil in [("teacher", None), *((role, p) for p in PUPILS for role in ("student", "parent"))]:
                 token = str(uuid4())
                 db.execute("INSERT INTO roles VALUES (?,?,?,?)", (token, room, role, pupil))
@@ -72,9 +87,9 @@ class DemoClassrooms:
         with closing(self.connect()) as db, db:
             if command is not None:
                 db.execute("BEGIN IMMEDIATE")
-            who = db.execute("SELECT * FROM roles JOIN rooms ON roles.room=rooms.id WHERE token=? AND touched>=?",
-                             (token, time.time() - self.retention)).fetchone()
-            if who is None:
+            who = db.execute("SELECT * FROM roles JOIN rooms ON roles.room=rooms.id WHERE token=?",
+                             (token,)).fetchone()
+            if who is None or is_expired(round(who["touched"] * 1000), self.clock(), self.retention_days):
                 raise ApiError(404, "NOT_FOUND", "Demo classroom unavailable.")
             state = json.loads(who["state"])
             if command is not None:
@@ -90,7 +105,7 @@ class DemoClassrooms:
                 if not prior:
                     self.change(state, who, command, reading)
                     db.execute("INSERT INTO receipts VALUES (?,?,?)", (token, request, payload))
-                    db.execute("UPDATE rooms SET state=?,touched=? WHERE id=?", (json.dumps(state), time.time(), who["room"]))
+                    db.execute("UPDATE rooms SET state=?,touched=? WHERE id=?", (json.dumps(state), self.clock() / 1000, who["room"]))
             return self.project(state, who)
 
     def change(self, state, who, data, reading):
@@ -178,7 +193,7 @@ class DemoClassrooms:
                     raise ApiError(409, "VERSION_CONFLICT", "Refresh the classroom to see the latest submission before submitting again.")
                 if len(row["versions"]) >= 25:
                     invalid("Version limit reached.")
-                row["versions"].append({**submission, "at": int(time.time() * 1000)})
+                row["versions"].append({**submission, "at": self.clock()})
                 row.update(feedback="", shared=False)
         elif action == "return":
             if not row["versions"] or data.get("version") != len(row["versions"]):

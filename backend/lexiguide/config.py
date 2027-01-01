@@ -22,6 +22,10 @@ MAX_SAFE_INTEGER = 9007199254740991
 @dataclass(frozen=True, slots=True)
 class Settings:
     mode: str = "production"
+    profile: str = "demo"
+    pilot_summary_days: int = 49
+    pilot_review_days: int = 7
+    pilot_backup_days: int = 7
     port: int = 3001
     host: str = "0.0.0.0"
     upstream: str = "https://api.siliconflow.cn"
@@ -113,6 +117,14 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     for name in ("VITE_WADE_DEMO", "TRUST_PROXY", "MATERIAL_MODEL_ENABLED", "MATERIAL_LAYOUT_MODEL_ENABLED"):
         if source.get(name) is not None and source[name] not in ("0", "1"):
             raise ValueError(f"{name} 必须是 0 或 1")
+    profile = value("APP_PROFILE", "demo")
+    if profile not in ("demo", "pilot"):
+        raise ValueError("APP_PROFILE 必须是 demo 或 pilot")
+    pilot = profile == "pilot"
+    review_days = integer("PILOT_REVIEW_DAYS", 7, 0, 365)
+    summary_days = integer("PILOT_SUMMARY_DAYS", 49, 1, 3650)
+    if pilot and (not source.get("PILOT_SUMMARY_DAYS") or summary_days < 42 + review_days):
+        raise ValueError("PILOT_SUMMARY_DAYS 须显式批准并覆盖 42 天及复核期")
     mode = "development" if source.get("NODE_ENV") == "development" else "production"
     static = None if mode == "development" else Path(value("STATIC_DIR", "dist")).resolve()
     # Serving the demo bundle must remain safe after a separate process restart,
@@ -128,6 +140,8 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     if not demo and source.get("MATERIAL_ORIGIN") is not None:
         origin = normalize_material_origin(source["MATERIAL_ORIGIN"])
     return Settings(
+        profile=profile, pilot_summary_days=summary_days, pilot_review_days=review_days,
+        pilot_backup_days=integer("PILOT_BACKUP_DAYS", 7, 1, 365),
         mode=mode, port=integer("PORT", 3001, 0, 65535), host=value("HOST", "0.0.0.0"),
         upstream=upstream, api_key=None if demo else value("SILICONFLOW_API_KEY", "").strip() or None,
         tts_api_key=None if demo else value("SILICONFLOW_TTS_API_KEY", "").strip() or None,
@@ -140,7 +154,7 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
         material_tutor_fallback_models=fallback_models("MATERIAL_TUTOR_FALLBACK_MODELS", material_tutor, [DEFAULT_TUTOR_MODEL]),
         model_attempt_timeout_ms=integer("MODEL_ATTEMPT_TIMEOUT_MS", DEFAULT_MODEL_ATTEMPT_TIMEOUT_MS, 250, 20000),
         session_cap_minutes=integer("SESSION_CAP_MINUTES", 20, 1),
-        retention_days=integer("SESSION_RETENTION_DAYS", 30, 0), max_turns=integer("MAX_TURNS", 60, 1),
+        retention_days=integer("SESSION_RETENTION_DAYS", 30, 1 if pilot else 0, 3650 if pilot else MAX_SAFE_INTEGER), max_turns=integer("MAX_TURNS", 60, 1),
         trust_proxy=source.get("TRUST_PROXY") == "1", turn_timeout_ms=integer("TURN_TIMEOUT_MS", 30000, 2001, 40000),
         material_origin=origin, material_max_bytes=integer("MATERIAL_MAX_BYTES", 15 * 1024 * 1024, 1, 15 * 1024 * 1024),
         material_retention_days=integer("MATERIAL_RETENTION_DAYS", 7, 1, 30),

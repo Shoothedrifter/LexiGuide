@@ -1,7 +1,6 @@
 """Isolated reading demonstrations with an append-only record and read-only report links."""
 import asyncio
 from contextlib import closing
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import re
 import sqlite3
@@ -12,8 +11,9 @@ from fastapi import APIRouter, Request
 
 from .city_lesson import CHECK_QUESTION, CHECK_SENTENCES, CHECK_TITLE, words
 from .reading_lessons import CITY, LESSONS
-from .contracts import is_integer, is_uuid, iso_time
+from .contracts import is_integer, is_uuid, iso_time, parse_time
 from .errors import ApiError
+from .retention import DAY_MS, is_expired, now_ms
 from .reading_help import DECISIONS, LEVEL_CHANGES, POLICY_VERSION, check_result, help_state, transition
 
 STEP_INSTRUCTIONS = {
@@ -223,9 +223,10 @@ def report_events(events, lesson=CITY):
 
 
 class ReadingStore:
-    def __init__(self, directory, retention_days):
+    def __init__(self, directory, retention_days, *, clock=None):
         self.path = Path(directory) / "sessions" / "evidence-reading.sqlite3"
         self.retention_days = retention_days
+        self.clock = clock or now_ms
         self.changed = asyncio.Event()
 
     def initialize(self):
@@ -244,9 +245,12 @@ class ReadingStore:
 
     def cleanup(self):
         if self.retention_days:
-            cutoff = iso_time(datetime.now(timezone.utc) - timedelta(days=self.retention_days))
+            cutoff = iso_time(self.clock() - self.retention_days * DAY_MS)
             with closing(self.connect()) as db, db:
                 db.execute("DELETE FROM attempts WHERE updated < ?", (cutoff,))
+
+    def expired(self, updated):
+        return is_expired(round(parse_time(updated).timestamp() * 1000), self.clock(), self.retention_days)
 
     def connect(self):
         db = sqlite3.connect(self.path)
@@ -262,8 +266,12 @@ class ReadingStore:
         if pack is not None and (not isinstance(pack, str) or pack not in LESSONS):
             invalid("Unknown reading pack.")
         with closing(self.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            prior = db.execute("SELECT updated FROM attempts WHERE id=?", (attempt,)).fetchone()
+            if prior and self.expired(prior["updated"]):
+                db.execute("DELETE FROM attempts WHERE id=?", (attempt,))
             db.execute("INSERT INTO attempts VALUES (?,?,?,?) ON CONFLICT(id) DO NOTHING",
-                       (attempt, str(uuid4()), pack or CITY.pack, iso_time(datetime.now(timezone.utc))))
+                       (attempt, str(uuid4()), pack or CITY.pack, iso_time(self.clock())))
             row = db.execute("SELECT report, pack FROM attempts WHERE id=?", (attempt,)).fetchone()
             if pack is not None and pack != row["pack"]:
                 raise ApiError(409, "PACK_CONFLICT", "This attempt belongs to a different story.")
@@ -277,8 +285,8 @@ class ReadingStore:
             invalid("Invalid reading submission.")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            session = db.execute("SELECT report, pack FROM attempts WHERE id=?", (attempt,)).fetchone()
-            if not session:
+            session = db.execute("SELECT report, pack, updated FROM attempts WHERE id=?", (attempt,)).fetchone()
+            if not session or self.expired(session["updated"]):
                 raise ApiError(404, "NOT_FOUND", "Reading session has expired.")
             lesson = LESSONS[session["pack"]]
             events = self.events(db, attempt)
@@ -291,7 +299,7 @@ class ReadingStore:
                 raise ApiError(409, "VERSION_CONFLICT", "Reading changed in another window.", len(events))
             outcome = assess(action, value, events, lesson)
             index = len(lesson.questions) if action == "start-check" else question_state(events, lesson)[0]
-            now = iso_time(datetime.now(timezone.utc))
+            now = iso_time(self.clock())
             db.execute("INSERT INTO events VALUES (?,?,?,?,?,?,?,?)",
                        (attempt, version + 1, request, index, action, value, outcome, now))
             db.execute("UPDATE attempts SET updated=? WHERE id=?", (now, attempt))
@@ -302,8 +310,8 @@ class ReadingStore:
 
     def report(self, token):
         with closing(self.connect()) as db:
-            session = db.execute("SELECT id, pack FROM attempts WHERE report=?", (token,)).fetchone()
-            if not session:
+            session = db.execute("SELECT id, pack, updated FROM attempts WHERE report=?", (token,)).fetchone()
+            if not session or self.expired(session["updated"]):
                 raise ApiError(404, "NOT_FOUND", "Report link unavailable.")
             events = self.events(db, session["id"])
         lesson = LESSONS[session["pack"]]

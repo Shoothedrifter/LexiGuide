@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from .contracts import is_uuid, iso_time, parse_time, validate_session_state
 from .errors import ApiError
+from .retention import is_expired
 
 
 T = TypeVar("T")
@@ -219,7 +220,7 @@ class FileSessionStore:
         self._check_ready()
         if not self.retention_days:
             return 0
-        cutoff = parse_time(iso_time(self.now())).timestamp() - self.retention_days * 86400
+        now = round(parse_time(iso_time(self.now())).timestamp() * 1000)
         count = 0
         for session_id in set(self._creation_index.values()):
             if session_id in self._locks:
@@ -227,7 +228,7 @@ class FileSessionStore:
 
             async def clean(identifier: str = session_id) -> bool:
                 state = await self.get(identifier)
-                if state is not None and parse_time(state["lastUpdatedAt"]).timestamp() < cutoff:
+                if state is not None and is_expired(round(parse_time(state["lastUpdatedAt"]).timestamp() * 1000), now, self.retention_days):
                     await self._remove(identifier)
                     return True
                 return False

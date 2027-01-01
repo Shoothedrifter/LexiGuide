@@ -202,6 +202,7 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
                         await runtime_store.cleanup_unavailable_materials(runtime_materials.session_available)
                     ticks += 1
                     if ticks % (24 * 60) == 0:
+                        app.state.demo.cleanup()
                         app.state.reading.cleanup()
                         await runtime_store.cleanup()
                 except Exception:
