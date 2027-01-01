@@ -1,0 +1,7 @@
+.school-inbox { max-width: 46rem; margin: auto; }
+.school-inbox label, .school-inbox select, .school-inbox small { display: block; margin-block: .55rem; }
+.school-inbox p { white-space: pre-line; }
+.school-inbox .pilot-paper { margin-top: 1rem; }
+.school-inbox .inbox-in, .school-inbox .inbox-out { margin-block: .65rem; padding: .55rem 1rem; background: #eef4f2; border-radius: .8rem; }
+.school-inbox .inbox-out { margin-left: 1.25rem; background: #fff4d8; }
+.school-inbox button { margin: .5rem .4rem .25rem 0; }

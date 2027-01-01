@@ -7,6 +7,7 @@ const previews: Record<string, { title: [string, string]; Page: ComponentType<Pr
   exams: { title: ['Exam practice', '校測與模擬練習'], Page: lazy(() => import('../Practice/MockPractice').then(m => ({ default: m.MockPractice }))) },
   words: { title: ['Word packs', '詞彙包'], Page: lazy(() => import('./WordReviews').then(m => ({ default: m.WordReviews }))) },
   writing: { title: ['Writing workshop', '寫作工房'], Page: lazy(() => import('../Classroom/RubricEditor').then(m => ({ default: m.RubricEditor }))) },
+  messages: { title: ['School inbox', '校內信箱'], Page: lazy(() => import('../Classroom/TeacherInbox').then(m => ({ default: m.TeacherInbox }))) },
 }
 
 export const currentPreview = () => location.hash.startsWith('#preview-') ? location.hash.slice(9) : ''
