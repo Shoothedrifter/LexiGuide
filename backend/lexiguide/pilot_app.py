@@ -136,6 +136,10 @@ def create_pilot_app(settings, limiter, log):
                 "materialModes": {"photo": settings.pilot_material_mode, "pdf": False,
                                   "text": False, "remoteLayout": False}}
 
+    from .extensions import modules
+    for extension in modules():
+        app.include_router(extension.router())
+
     for factory in (
         activity_router, summary_router, measurement_router, review_router,
         daily_plan_router,

@@ -67,6 +67,11 @@ def provision_synthetic(pilot):
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
+    from .extensions import FEATURES, set_extension
+    preview = commands.add_parser("preview", help="Configure an isolated synthetic school")
+    preview.add_argument("school")
+    preview.add_argument("feature", choices=sorted(FEATURES))
+    preview.add_argument("state", choices=("on", "off"))
     commands.add_parser("migrate")
     commands.add_parser("synthetic")
     commands.add_parser("import-roster").add_argument("path", type=Path)
@@ -80,7 +85,9 @@ def main():
     options = parser.parse_args()
     pilot = PilotDB(get_settings())
     pilot.initialize()
-    if options.command == "synthetic":
+    if options.command == "preview":
+        set_extension(pilot, options.school, options.feature, options.state == "on")
+    elif options.command == "synthetic":
         if pilot.settings.pilot_origin.split(":")[1] not in ("//127.0.0.1", "//localhost", "//pilot.test"):
             raise ValueError("Synthetic fixtures require an isolated loopback or test site")
         with pilot.transaction() as db:

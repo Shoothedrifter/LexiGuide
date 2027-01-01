@@ -1,0 +1,35 @@
+import { lazy, Suspense, type ComponentType } from 'react'
+import type { Lang } from '../EvidenceReading/reading-api'
+import './preview-page.css'
+
+type Props = { lang: Lang; role: 'student' | 'teacher' | 'guardian'; userId: string }
+const previews: Record<string, { title: [string, string]; Page: ComponentType<Props> }> = {
+  words: { title: ['Word packs', '詞彙包'], Page: lazy(() => import('./WordReviews').then(m => ({ default: m.WordReviews }))) },
+}
+
+export const currentPreview = () => location.hash.startsWith('#preview-') ? location.hash.slice(9) : ''
+
+export function PreviewLinks({ allowed, disabled, lang }: { allowed: string[]; disabled: boolean; lang: Lang }) {
+  const options = Object.entries(previews).filter(([key]) => allowed.includes(key))
+  if (!options.length) return null
+  return <nav className="preview-links" aria-label={lang === 'en' ? 'School previews' : '校內試用'}>
+    <h2>{lang === 'en' ? 'School previews' : '校內試用'}</h2>
+    <div>{options.map(([key, item]) => <button key={key} disabled={disabled} onClick={() => {
+      location.hash = 'preview-' + key
+    }}>
+      {item.title[lang === 'en' ? 0 : 1]}
+      <svg viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M3 10h14m-6-6 6 6-6 6" />
+      </svg>
+    </button>)}</div>
+  </nav>
+}
+
+export function PreviewPage({ feature, ...props }: Props & { feature: string }) {
+  const Page = previews[feature]?.Page
+  return <main className="pilot-desk pilot-preview">
+    <Suspense fallback={<p role="status">{props.lang === 'en' ? 'Opening…' : '正在開啟…'}</p>}>
+      {Page && <Page {...props} />}
+    </Suspense>
+  </main>
+}

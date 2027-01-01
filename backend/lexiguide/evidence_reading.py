@@ -272,6 +272,9 @@ class ReadingStore:
                         cleanup_probes(db, now, self.retention_days)
                         from .activity_log import cleanup_activities
                         cleanup_activities(db, now, self.retention_days)
+                        from .extensions import modules
+                        for module in modules():
+                            module.cleanup(db, now - self.retention_days * DAY_MS)
                         from .daily_plan import cleanup_plan
                         cleanup_plan(db, now, self.retention_days)
                         from .teacher_reports import cleanup_teacher_records

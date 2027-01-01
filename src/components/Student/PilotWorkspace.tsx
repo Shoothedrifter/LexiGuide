@@ -1,3 +1,4 @@
+import { PreviewLinks, PreviewPage, currentPreview } from './PreviewPage'
 import { TeacherToday, TeacherReminders } from '../Classroom/TeacherToday'
 import { DailyProgress } from './DailyProgress'
 import { TodayPlan } from './TodayPlan'
@@ -19,7 +20,7 @@ type Item = { attemptId: string; pack: string; classwork?: boolean }
 type Attempt = Item & { version: number; sharedVersion: number | null }
 type Approval = { id: string; version: string; purpose: 'reading' | 'evaluation' | 'photos' }
 type Learner = { id: string; availablePacks: string[]; canMeasure: boolean; canRead: boolean; canPhoto: boolean; attempts: Attempt[]; summaries: Item[]; approvals: Approval[] }
-type Workspace = { userId: string; learners: Learner[]; photoMode: 'off' | 'synthetic' | 'approved-photo' }
+type Workspace = { extensions?: string[]; userId: string; learners: Learner[]; photoMode: 'off' | 'synthetic' | 'approved-photo' }
 type Score = { numerator: number; denominator: number; offers: number; hints: number; clarifications: number }
 type Summary = { practice: Score; check: Score }
 type View = { kind: 'reading' | 'report'; item: Item } | { kind: 'summary'; item: Item; data: Summary }
@@ -44,6 +45,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   const [view, setView] = useState<View>()
   const [editing, setEditing] = useState(false)
   const [activity, setActivity] = useState<string>()
+  const [preview, setPreview] = useState(currentPreview)
   const [photo, setPhoto] = useState(location.hash === '#pilot-photo')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState(false)
@@ -76,7 +78,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   }, [user.userId, onExpired])
 
   useEffect(() => {
-    const change = () => { setPhoto(location.hash === '#pilot-photo'); setView(undefined); void refresh() }
+    const change = () => { setPreview(currentPreview()); setPhoto(location.hash === '#pilot-photo'); setView(undefined); void refresh() }
     const verify = () => { if (!document.hidden) void refresh() }
     void refresh()
     const timer = window.setInterval(verify, 15000)
@@ -94,6 +96,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     history.replaceState(null, '', '/')
     setView(undefined)
     setPhoto(false)
+    setPreview('')
     setActivity(undefined)
     setProblem(false)
     void refresh()
@@ -119,11 +122,14 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
   if (!workspace) return issue || <p className="lesson-wrap" role="status">{t('Opening workspace…','正在開啟…')}</p>
   const back = <div className="pilot-return"><button onClick={home}>{t('Back to workspace','返回工作區')}</button></div>
   const allowPhoto = student && workspace.photoMode !== 'off' && workspace.learners.some(l => l.canPhoto)
+  const extensions = workspace.extensions?.filter(feature => feature !== 'wall' || !student)
+  if (preview && extensions?.includes(preview) && !editing)
+    return <>{back}<PreviewPage key={preview} feature={preview} role={role} lang={lang} userId={user.userId} /></>
   if (photo && allowPhoto) return <>{back}<PhotoReview mode={workspace.photoMode} lang={lang} /></>
   if (view) {
     const lesson = lessonFor(view.item)
     if (view.kind === 'reading' && lesson) return <>{back}<StudentReading lang={lang} lesson={lesson}
-      assignment={{ attempt: view.item.attemptId, back: '#', pilot: true, timeOwner: workspace.learners[0]?.canMeasure ? user.userId : undefined }} /></>
+      assignment={{ attempt: view.item.attemptId, back: '#', pilot: true, words: !view.item.classwork && workspace.extensions?.includes('words'), timeOwner: workspace.learners[0]?.canMeasure ? user.userId : undefined }} /></>
     if (view.kind === 'report' && role !== 'teacher') return <>{back}<TeacherReport lang={lang} pilot={role} token={view.item.attemptId} /></>
     if (view.kind === 'summary') return <>{back}<main className="pilot-desk"><h1>{lesson?.title}</h1>
       {(['practice', 'check'] as const).map(key => {
@@ -145,6 +151,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     <p className="lesson-kicker">{student ? t('Student','學生') : guardian ? t('Guardian','家長') : t('Teacher','教師')} · {user.userId}</p>
     <h1>{student ? t('My reading','我的閱讀') : guardian ? t('Shared with me','與我分享的報告') : t('Class reading','班級閱讀')}</h1>
     {issue}
+    {extensions && <PreviewLinks allowed={extensions} disabled={editing || busy} lang={lang} />}
     {student && workspace.learners[0]?.canRead && <TodayPlan lang={lang} learner={user.userId} onOpen={item => {
       if (editing) {
         document.querySelector<HTMLTextAreaElement>('.daily-exercise textarea')?.focus()

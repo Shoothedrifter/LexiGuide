@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { speechProgress, useActivityTime } from '../../lib/activity-events'
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { apiRequest, currentAttempt, markPersonalReading, rememberCompletion, rememberReadingPosition, ReadingError, request, type Action, type Command, type Lang, type Reading } from './reading-api'
@@ -23,7 +24,9 @@ function choiceKey(attempt: string, index: number) {
   return 'lexiguide.city.choice.' + attempt + '.' + index
 }
 
-export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string; pilot?: boolean; timeOwner?: string } }) {
+const ReadingWord = lazy(() => import('../Student/WordReviews').then(m => ({ default: m.ReadingWord })))
+
+export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesson: ReadingLesson; assignment?: { attempt: string; back: string; learnerKey?: string; pilot?: boolean; timeOwner?: string; words?: boolean } }) {
   const pilot = assignment?.pilot === true
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   const [attempt, setAttempt] = useState(() => assignment?.attempt ?? currentAttempt(lesson))
@@ -310,6 +313,11 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
                   setSelected(s.id)
                 }} />
                 <StoryText text={s.text} sentenceId={s.id} enabled={!reading.help.independent && reading.help.chinese && reading.help.level >= 3} /></label>
+              {pilot && assignment?.words && !reading.checking && !reading.help.independent &&
+                reading.help.level >= 3 && lesson.glosses[s.id] && <Suspense fallback={null}>
+                  <ReadingWord lang={lang} source={lesson.pack} sentenceId={s.id} term={lesson.glosses[s.id].term}
+                    disabled={selectingHelp} chinese={reading.help.chinese} onLookup={() => submit('gloss', s.id)} />
+                </Suspense>}
               {!assignment && !reading.checking && reading.help.level >= 3 && lesson.glosses[s.id] &&
                 <StoryWord sentenceId={s.id} lang={lang} lesson={lesson} disabled={selectingHelp} onLookup={() => submit('gloss', s.id)} word={lesson.glosses[s.id]} sentence={s.text} chinese={reading.help.chinese} />}
               </Fragment>)}</div>)}

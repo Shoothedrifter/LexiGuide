@@ -88,6 +88,9 @@ def workspace_router():
                                  and has_consent(db, learner, "evaluation", now), "canRead": can_read, "attempts": attempts, "approvals": approvals, "summaries": summaries,
                                  "canPhoto": "student" in p.roles and pilot.settings.pilot_material_mode != "off"
                                  and has_consent(db, learner, "photos", now)})
-        return {"userId": p.user_id, "learners": learners, "photoMode": pilot.settings.pilot_material_mode}
+            from .extensions import available
+            features = available(pilot, db, p)
+        return {"userId": p.user_id, "learners": learners, "photoMode": pilot.settings.pilot_material_mode,
+                **({"extensions": features} if features else {})}
 
     return router

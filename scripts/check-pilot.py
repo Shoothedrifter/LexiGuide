@@ -20,6 +20,14 @@ from lexiguide.pilot_backup import restore, snapshot
 from lexiguide.pilot_db import PilotDB
 
 
+PREVIEWS = {
+    "word-assignment": ("words",), "rubric-writing": ("writing",), "mock-practice": ("exams",),
+    "school-inbox": ("messages",), "games-privacy": ("words", "games", "wall"),
+    "pdf-redaction": ("pdf",), "subject-isolation": ("chinese",),
+    "extension-navigation": ("words", "writing", "exams", "messages", "games", "pdf", "chinese"),
+}
+
+
 @contextmanager
 def candidate(root, restored):
     with socket.socket() as sock:
@@ -67,7 +75,11 @@ def exercise(root, restored=False, check=None):
             "student-a": 2, "student-b": 3, "student-c": 1, "student-d": 1, "teacher-a": 1,
             "teacher-b": 1, "guardian-a": 1, "guardian-none": 1,
         }
-        if check == "teacher-intervention":
+        if check in PREVIEWS:
+            from lexiguide.extensions import set_extension
+            for key in PREVIEWS[check]:
+                set_extension(pilot, "school-one", key)
+        if check in ("teacher-intervention", "games-privacy"):
             with pilot.transaction(write=True) as db:
                 db.execute("INSERT INTO memberships VALUES ('class-a', 'student-b', ?, NULL)", (pilot.now_ms(),))
         if check:
@@ -105,7 +117,7 @@ if __name__ == "__main__":
                         "-subj", "/CN=localhost", "-keyout", "key.pem", "-out", "cert.pem"],
                        cwd=root, stderr=subprocess.DEVNULL, check=True)
         check = os.environ.get("PILOT_CHECK")
-        if check and check not in ("cross-pack-support", "school-classroom", "learner-sync", "measurement", "site-accessibility-pilot",
+        if check and check not in PREVIEWS and check not in ("cross-pack-support", "school-classroom", "learner-sync", "measurement", "site-accessibility-pilot",
                                    "daily-progress", "plan-reasons", "teacher-intervention", "family-release"):
             raise ValueError("Unknown rehearsal")
         exercise(root, check=check)

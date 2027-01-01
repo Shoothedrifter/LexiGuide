@@ -125,6 +125,8 @@ def _replay_authority(db, now):
     if db.execute("""SELECT 1 FROM main.data_requests AS r LEFT JOIN main.erasure_ledger AS ledger
                        ON ledger.learner_id=r.learner_id WHERE ledger.learner_id IS NULL""").fetchone():
         raise ValueError("Missing erasure authority")
+    from .extensions import restore_extensions
+    restore_extensions(db)
     for row in db.execute("SELECT learner_id FROM main.erasure_ledger").fetchall():
         erase_learner(db, row[0])
     db.execute("UPDATE main.data_requests SET status='done', updated_ms=? WHERE status!='done'", (now,))
