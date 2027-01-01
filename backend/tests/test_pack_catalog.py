@@ -112,3 +112,78 @@ def test_legacy_withdrawal_does_not_require_invented_signatures_or_orphan_the_ch
     retired = catalog.Catalog(rows)
     assert retired.practice_versions() == ("seed-shelf.v1",)
     assert retired.resolve_pack("reading-01.v1").title == "A New City"
+
+
+def _live_consent(env, learner="student-a"):
+    with env.pilot.transaction(write=True) as db:
+        assert db.execute("""UPDATE consents SET version='school-live-v1'
+            WHERE purpose='reading' AND learner_id=? AND revoked_ms IS NULL""", (learner,)).rowcount == 2
+
+
+WORK = {"classId": "class-a", "target": "class", "pack": "reading-01.v1", "title": "City",
+        "rubric": "Explain your evidence.", "due": "2027-02-01", "supportLimit": 3}
+ATTEMPTS = "/api/pilot/attempts"
+CLASSWORK = "/api/pilot/assignments"
+
+
+@pytest.mark.parametrize("origin,live", [("https://pilot.test", True), ("https://school.example", False)])
+async def test_non_fixture_rosters_do_not_inherit_legacy_practice_or_publication(pilot_factory, origin, live):
+    async with pilot_factory(PILOT_ORIGIN=origin) as env:
+        if live:
+            _live_consent(env)
+        teacher = await env.client("teacher-a")
+        student = await env.client("student-a")
+        for actor in (student, teacher):
+            assert (await actor.get("/api/packs?synthetic=true")).json() == []
+            assert (await actor.get("/api/packs/seed-shelf/seed-shelf.v1")).status_code == 404
+            workspace = (await actor.get("/api/pilot/workspace")).json()["learners"][0]
+            assert workspace["canRead"] and workspace["availablePacks"] == []
+        for pack in ("reading-01.v1", "seed-shelf.v1"):
+            assert (await student.post(ATTEMPTS, json={"pack": pack})).status_code == 404
+            assert (await teacher.post(CLASSWORK, json={**WORK, "pack": pack})).status_code == 404
+        assert not env.rows("SELECT * FROM assignments")
+        assert not env.rows("SELECT * FROM attempts")
+
+
+async def test_school_approval_allows_only_the_reviewed_pack_not_its_unreviewed_check(pilot_env, monkeypatch):
+    _live_consent(pilot_env)
+    rows = catalog.read_entries()
+    rows[0] = signed(rows[0])
+    approved = catalog.Catalog(rows)
+    monkeypatch.setattr(catalog, "CATALOG", approved)
+    teacher = await pilot_env.client("teacher-a")
+    student = await pilot_env.client("student-a")
+    assert [p["version"] for p in (await teacher.get("/api/packs")).json()] == ["reading-01.v1"]
+    open_view = (await student.post(ATTEMPTS, json={"pack": WORK["pack"]})).json()
+    assert open_view["checkAvailable"] is False
+    assert (await teacher.post(CLASSWORK, json=WORK)).status_code == 200
+    assert (await student.post(ATTEMPTS + "/" + open_view["attemptId"] + "/actions",
+        json={"requestId": str(uuid4()), "version": 0, "action": "start-check", "value": ""})).status_code == 404
+
+
+async def test_practice_and_assignment_recheck_scope_on_transition_to_a_live_roster(pilot_env):
+    student = await pilot_env.client("student-a")
+    teacher = await pilot_env.client("teacher-a")
+    personal = (await student.post(ATTEMPTS, json={"pack": WORK["pack"]})).json()["attemptId"]
+    path = ATTEMPTS + "/" + personal
+    hint = {"requestId": str(uuid4()), "version": 0, "action": "hint", "value": ""}
+    assert (await student.post(path + "/actions", json=hint)).status_code == 200
+    work = (await teacher.post(CLASSWORK, json=WORK)).json()["id"]
+    _live_consent(pilot_env)
+    assert (await student.get(path)).status_code == 200
+    assert (await teacher.get(path + "/report")).status_code == 200
+    assert (await student.post(path + "/actions", json={**hint, "requestId": str(uuid4()), "version": 1})).status_code == 404
+    assert (await student.post(path + "/share", json={"version": 1})).status_code == 404
+    assert (await student.post(CLASSWORK + "/" + work + "/start", json={})).status_code == 404
+    assert len(pilot_env.rows("SELECT * FROM attempts")) == 1
+    assert len(pilot_env.rows("SELECT * FROM events")) == 1
+
+
+async def test_mixed_class_cannot_publish_legacy_content_to_a_live_recipient(pilot_env):
+    teacher = await pilot_env.client("teacher-a")
+    with pilot_env.pilot.transaction(write=True) as db:
+        db.execute("INSERT INTO memberships VALUES ('class-a','student-b',?,NULL)", (pilot_env.time,))
+    _live_consent(pilot_env, "student-b")
+    assert (await teacher.post(CLASSWORK, json=WORK)).status_code == 404
+    assert not pilot_env.rows("SELECT * FROM assignments")
+    assert (await teacher.post(CLASSWORK, json={**WORK, "target": "student", "targetId": "student-a"})).status_code == 200

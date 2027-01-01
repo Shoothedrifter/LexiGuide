@@ -1,3 +1,4 @@
+import { SchoolClassroom } from '../Classroom/SchoolClassroom'
 import { SkillSupport } from '../EvidenceReading/SkillSupport'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchPracticePacks, readingLessons } from '../../lib/reading-lessons'
@@ -131,6 +132,8 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
     <p className="lesson-kicker">{student ? t('Student','學生') : guardian ? t('Guardian','家長') : t('Teacher','教師')} · {user.userId}</p>
     <h1>{student ? t('My reading','我的閱讀') : guardian ? t('Shared with me','與我分享的報告') : t('Class reading','班級閱讀')}</h1>
     {issue}
+    <SchoolClassroom learners={workspace.learners} role={role} lang={lang} userId={user.userId}
+      onRead={item => setView({ kind: 'reading', item: { ...item, classwork: true } })} />
     {!workspace.learners.length && <p>{t('No linked learners.','未有連結的學生。')}</p>}
     {workspace.learners.map(learner => <section className="pilot-learner" key={learner.id}>
       {!student && <h2>{learner.id}</h2>}

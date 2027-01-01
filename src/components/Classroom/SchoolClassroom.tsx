@@ -1,0 +1,314 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { apiRequest, ReadingError, levelName, type Lang, type Level } from '../EvidenceReading/reading-api'
+import { fetchPracticePacks, type ReadingLesson } from '../../lib/reading-lessons'
+import './school-classroom.css'
+
+const root = '/api/pilot/assignments'
+type Group = { id: string; name: string; members: string[] }
+type Class = { id: string; members: string[]; groups: Group[] }
+type Revision = {
+  version: number; reflection: string; shared: boolean; feedback: string | null
+  evidence: { number: number; question: string; sentence: string; reason: string; hints: number }[]
+}
+type Recipient = {
+  learnerId: string; version: number; versions: Revision[]; status?: 'pending' | 'in-progress' | 'submitted' | 'returned'
+  attemptId?: string; complete?: boolean; readingVersion?: number
+}
+type Work = {
+  id: string; classId: string; title: string; pack: string; material?: string; rubric: string
+  due: string; overdue: boolean; supportLimit?: Level; recipients: Recipient[]
+}
+type Desk = { userId: string; classes: Class[]; assignments: Work[] }
+type Item = { attemptId: string; pack: string }
+type LearnerAccess = { id: string; availablePacks: string[] }
+type Props = { lang: Lang; userId?: string; learners: LearnerAccess[]; role: 'teacher' | 'student' | 'guardian'; onRead: (item: Item) => void }
+type Controls = {
+  t: (en: string, zh: string) => string; busy: boolean
+  save: (route: string, data: object, done?: () => void) => Promise<void>
+}
+
+function Groups({ room, t, busy, save }: Controls & { room: Class }) {
+  const [editing, edit] = useState('')
+  const group = room.groups.find(g => g.id === editing)
+  const [members, setMembers] = useState<string[]>([])
+  return <details>
+    <summary>{t('Manage groups', '管理小組')}</summary>
+    <label>{t('Choose a group', '選擇小組')}
+      <select value={editing} onChange={event => {
+        edit(event.target.value)
+        setMembers(room.groups.find(g => g.id === event.target.value)?.members ?? [])
+      }}>
+        <option value="">{t('New group', '新增小組')}</option>
+        {room.groups.map(g => <option key={g.id} value={g.id}>{g.name}</option>)}
+      </select>
+    </label>
+    <form key={editing} onSubmit={event => {
+      event.preventDefault()
+      const form = event.currentTarget
+      const name = new FormData(form).get('name')
+      void save('/groups', { classId: room.id, name, members, id: group?.id }, () => {
+        form.reset()
+        edit('')
+        setMembers([])
+      })
+    }}>
+      <label>{t('Group name', '小組名稱')}<input name="name" required maxLength={60} defaultValue={group?.name} /></label>
+      <fieldset>
+        <legend>{t('Group members', '組員')}</legend>
+        {room.members.map(id => <label key={id} className="school-member">
+          <input type="checkbox" checked={members.includes(id)} onChange={event =>
+            setMembers(event.target.checked ? [...members, id] : members.filter(m => m !== id))} />{id}
+        </label>)}
+      </fieldset>
+      <p>{t('Changes only affect future assignments.', '變更只適用於日後發佈的作業。')}</p>
+      <button disabled={busy || !members.length}>{t('Save group', '儲存小組')}</button>
+    </form>
+  </details>
+}
+
+function canUsePack(learners: LearnerAccess[], id: string, version: string) {
+  return learners.some(learner => learner.id === id && learner.availablePacks.includes(version))
+}
+
+function Publish({ classes, learners, lang, ...controls }: Controls & {
+  classes: Class[]; learners: LearnerAccess[]; lang: Lang
+}) {
+  const { t, busy, save } = controls
+  const [classId, choose] = useState('')
+  const [version, select] = useState('')
+  const [audience, assign] = useState('class')
+  const [books, setBooks] = useState<ReadingLesson[]>()
+  const [reload, retry] = useState(0)
+  const room = classes.find(c => c.id === classId) ?? classes[0]
+  const [target, targetId] = audience.split(':')
+  const recipients = target === 'class' ? room.members
+    : target === 'group' ? room.groups.find(group => group.id === targetId)?.members ?? []
+    : room.members.filter(id => id === targetId)
+  const eligible = books?.filter(book => recipients.length > 0 &&
+    recipients.every(id => canUsePack(learners, id, book.pack)))
+  const book = version ? eligible?.find(b => b.pack === version) : eligible?.[0]
+  const panel = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchPracticePacks(controller.signal).then(list => { if (!controller.signal.aborted) setBooks(list) })
+      .catch(() => { if (!controller.signal.aborted) setBooks([]) })
+    return () => controller.abort()
+  }, [reload])
+  return <details className="school-publish" ref={panel}>
+    <summary>{t('Set reading work', '布置閱讀作業')}</summary>
+    <label>{t('Class', '班別')}
+      <select value={room.id} onChange={event => { choose(event.target.value); assign('class'); select('') }}>
+        {classes.map(c => <option key={c.id}>{c.id}</option>)}
+      </select>
+    </label>
+    {!room.members.length ? <p>{t('No learners with reading approval in this class.', '此班暫無已獲閱讀授權的學生。')}</p> : <>
+      <Groups {...controls} key={room.id} room={room} />
+      <form key={room.id} onSubmit={event => {
+        event.preventDefault()
+        const form = event.currentTarget
+        const data = new FormData(form)
+        if (!book || data.get('target') !== audience || data.get('pack') !== book.pack) return
+        void save('', { classId: room.id, target, targetId, pack: book.pack, title: data.get('title'),
+          due: data.get('due'), rubric: data.get('rubric'), material: data.get('material'),
+          supportLimit: Number(data.get('limit')) }, () => {
+            form.reset()
+            assign('class')
+            select('')
+            if (panel.current) panel.current.open = false
+          })
+      }}>
+        <label>{t('Assign to', '指派給')}
+          <select name="target" value={audience} onChange={event => { assign(event.target.value); select('') }}>
+            {!recipients.length && <option disabled value={audience}>{t('Choose recipients', '選擇接收人')}</option>}
+            <option value="class">{t('Whole class', '全班')} · {room.members.length}</option>
+            {room.groups.filter(g => g.members.length).map(g =>
+              <option value={'group:' + g.id} key={g.id}>{t('Group', '小組')} · {g.name}</option>)}
+            {room.members.map(id => <option key={id} value={'student:' + id}>{t('Student', '學生')} · {id}</option>)}
+          </select>
+        </label>
+        <label>{t('Assignment title', '作業名稱')}<input name="title" required maxLength={100} /></label>
+        <label>{t('Reading pack', '閱讀題包')}
+          <select required name="pack" value={book?.pack ?? ''} onChange={event => select(event.target.value)}>
+            {!book && <option value="" disabled>{t('Choose a reading pack', '選擇閱讀題包')}</option>}
+            {eligible?.map(b => <option key={b.pack} value={b.pack}>{b.title} · {b.pack}</option>)}
+          </select>
+        </label>
+        {book && <details><summary>{t('Preview story', '預覽故事')}</summary><p lang="en">{book.content}</p></details>}
+        {books && !eligible?.length && <>
+          <p role="status">{t('No reading pack is available to everyone selected.', '暫無所有接收人均可使用的閱讀題包。')}</p>
+          <button type="button" onClick={() => retry(n => n + 1)}>
+            {t('Reload reading packs', '重新載入閱讀題包')}</button>
+        </>}
+        <div className="school-fields">
+          <label>{t('Due date (Hong Kong)', '截止日期（香港）')}<input name="due" type="date" required /></label>
+          <label>{t('Maximum help', '最高支援程度')}
+            <select name="limit" defaultValue={4}>
+              {([1, 2, 3, 4] as const).map(n => <option key={n} value={n}>{n} · {levelName[n][lang]}</option>)}
+            </select>
+          </label>
+        </div>
+        <label>{t('Success criteria', '完成準則')}<textarea name="rubric" maxLength={500} required /></label>
+        <label>{t('Reference text (optional)', '參考文字（選填）')}<textarea name="material" maxLength={4000} /></label>
+        <p>{t('Only the selected reading pack is scored. Leave personal details out of reference text.',
+          '只評核所選題包。參考文字請勿包含個人資料。')}</p>
+        <button className="pilot-primary" disabled={busy || !book}>{t('Publish assignment', '發佈作業')}</button>
+      </form>
+    </>}
+  </details>
+}
+
+function StudentWork({ row, work, onRead, t, busy, save }: Controls & { row: Recipient; work: Work; onRead: Props['onRead'] }) {
+  const [draft, setDraft] = useState<{ text: string; version: number }>()
+  const reflection = draft?.text ?? row.versions[0]?.reflection ?? ''
+  const conflict = draft && draft.version !== row.version
+  const base = '/' + work.id
+  const open = (revision: boolean) => save(base + '/start', revision ? { expectedVersion: row.version } : {})
+  return <div className="school-actions">
+    {!row.complete ? <button className="pilot-primary" disabled={busy} onClick={() => void open(false)}>
+      {row.attemptId ? t('Resume assigned reading', '繼續閱讀作業') : t('Open assigned reading', '開啟閱讀作業')}
+    </button> : <>
+      <label>{t('Reflection (optional)', '閱讀心得（選填）')}
+        <textarea maxLength={1000} value={reflection} onChange={e => setDraft({
+          text: e.target.value, version: draft?.version ?? row.version,
+        })} />
+      </label>
+      {conflict && <p role="alert">{t('Another device submitted work. Review the new version before keeping your draft.',
+        '另一部裝置已提交作業。請查看新版本，再決定是否保留草稿。')}</p>}
+      <div className="school-fields">
+        {conflict ? <button onClick={() => setDraft({ text: reflection, version: row.version })}>
+          {t('Keep my draft', '保留我的草稿')}</button> :
+        <button className="pilot-primary" disabled={busy} onClick={() => void save(base + '/submissions', {
+          expectedVersion: row.version, attemptId: row.attemptId, readingVersion: row.readingVersion, reflection,
+        }, () => setDraft(undefined))}>{row.version ? t('Submit revision', '提交修訂版') : t('Submit classwork', '提交作業')}</button>}
+        {row.version > 0 && !conflict && <button disabled={busy} onClick={() => void open(true)}>
+          {t('Redo reading in a new draft', '另開草稿再讀一次')}</button>}
+        {conflict && <button onClick={() => setDraft(undefined)}>{t('Use submitted version', '使用已提交版本')}</button>}
+      </div>
+      {row.attemptId && !row.version && <button disabled={busy} onClick={() => onRead({ attemptId: row.attemptId!, pack: work.pack })}>
+        {t('Review reading', '回看閱讀')}</button>}
+    </>}
+  </div>
+}
+
+function Version({ item, path, learnerId, canReview, t, busy, save }: Controls & {
+  item: Revision; path: string; learnerId: string; canReview: boolean
+}) {
+  const target = { learnerId, version: item.version }
+  return <details className="school-version">
+    <summary>{t('Version ', '版本 ')}{item.version}</summary>
+    {item.reflection && <p>{item.reflection}</p>}
+    {item.feedback && <blockquote><strong>{t('Teacher feedback', '教師評語')}</strong><p>{item.feedback}</p></blockquote>}
+    <ol>{item.evidence.map(line => <li key={line.number}>
+      <strong lang="en">{line.question}</strong>
+      <p lang="en">{line.sentence}</p>
+      <p>{line.reason || t('No explanation recorded.', '未有記錄解釋。')}</p>
+    </li>)}</ol>
+    {canReview && <>
+      {!item.feedback && <form onSubmit={event => {
+        event.preventDefault()
+        const feedback = new FormData(event.currentTarget).get('feedback')
+        void save(path + '/return', { ...target, feedback })
+      }}>
+        <label>{t('Teacher feedback', '教師評語')}<textarea name="feedback" required maxLength={1000} /></label>
+        <button disabled={busy}>{t('Return version ', '批回版本 ')}{item.version}</button>
+      </form>}
+      {item.shared ? <p>{t('Shared with family', '已與家長分享')}</p> : <>
+        <p>{t('The family will see this version, including its evidence and any feedback already returned.',
+          '家長將看到此版本的閱讀證據及已批回的評語。')}</p>
+        <button disabled={busy} onClick={() => void save(path + '/share', target)}>
+          {t('Share version ' + item.version + ' with family', '與家長分享版本 ' + item.version)}</button>
+      </>}
+    </>}
+  </details>
+}
+
+export function SchoolClassroom({ lang, role, userId, learners, onRead }: Props) {
+  const t = (en: string, zh: string) => lang === 'en' ? en : zh
+  const [desk, setDesk] = useState<Desk>()
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(0)
+  const pending = useRef<{ payload: string; requestId: string }>()
+  const generation = useRef(0)
+  const refresh = useCallback(async () => {
+    const order = ++generation.current
+    try {
+      const result = await apiRequest<Desk>(root)
+      if (order !== generation.current) return
+      if (userId && result.userId !== userId) { setDesk(undefined); return }
+      setDesk(result)
+    } catch (cause) {
+      if (order !== generation.current) return
+      if (cause instanceof ReadingError && [401, 403, 404].includes(cause.status)) setDesk(undefined)
+      setError(1)
+    }
+  }, [userId])
+  useEffect(() => {
+    const verify = () => { if (!document.hidden) void refresh() }
+    void refresh()
+    const timer = setInterval(verify, 15000)
+    document.addEventListener('visibilitychange', verify)
+    return () => {
+      generation.current++
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', verify)
+    }
+  }, [refresh])
+  async function save(route: string, data: object, done?: () => void) {
+    if (busy) return
+    setBusy(true)
+    setError(0)
+    try {
+      if (route.endsWith('/submissions')) {
+        const payload = route + JSON.stringify(data)
+        if (pending.current?.payload !== payload) pending.current = { payload, requestId: crypto.randomUUID() }
+        data = { ...data, requestId: pending.current.requestId }
+      }
+      const item = await apiRequest<Item>(root + route, data)
+      pending.current = undefined
+      if (route.endsWith('/start')) { onRead(item); return }
+      done?.()
+      await refresh()
+    } catch (cause) {
+      setError(cause instanceof ReadingError ? cause.status : 1)
+      await refresh()
+    } finally { setBusy(false) }
+  }
+  const controls = { t, busy, save }
+  const statuses = { pending: t('Due', '待交'), 'in-progress': t('In progress', '作答中'),
+    submitted: t('Submitted', '已提交'), returned: t('Returned', '已批回') }
+  return <section className="school-classroom" aria-busy={busy}>
+    <div className="pilot-row">
+      <h2>{role === 'guardian' ? t('Shared classwork', '已分享的作業') : t('Classwork', '班級作業')}</h2>
+      <button disabled={busy} onClick={() => { setError(0); void refresh() }}>{t('Refresh classwork', '重新整理作業')}</button>
+    </div>
+    {error !== 0 && <p role="alert">{error === 409 ? t('This work changed. Check the latest version before retrying.',
+      '作業已更新，請查看最新版本再試。') : t('Could not update classwork. Check access and try again.', '未能更新作業，請檢查權限再試。')}</p>}
+    {desk && role === 'teacher' && desk.classes.length > 0 && <Publish classes={desk.classes} learners={learners} lang={lang} {...controls} />}
+    {desk && !desk.assignments.length && <p>{role === 'guardian' ?
+      t('No classwork shared yet.', '暫時未有分享的作業。') : t('No assignments yet.', '暫時未有作業。')}</p>}
+    {desk?.assignments.map(work => <article key={work.id} className="pilot-paper school-work">
+      <header>
+        <p className="lesson-kicker">{work.classId} · {work.pack}</p>
+        <h3>{work.title}</h3>
+        <p>{t('Due (Hong Kong)', '截止日期（香港）')} · <time dateTime={work.due}>{work.due}</time>
+          {work.overdue && <> · {t('Past due date', '已過截止日期')}</>}</p>
+      </header>
+      <div><strong>{t('Success criteria', '完成準則')}</strong><p>{work.rubric}</p></div>
+      {work.material && <div><strong>{t('Reference only', '只供參考')}</strong><p>{work.material}</p></div>}
+      {work.supportLimit && <p>{t('Maximum help', '最高支援程度')} · {levelName[work.supportLimit][lang]}</p>}
+      {work.recipients.map(row => {
+        const available = canUsePack(learners, row.learnerId, work.pack)
+        return <section key={row.learnerId} className="school-recipient">
+        <div className="pilot-row">
+          {role !== 'student' && <strong>{row.learnerId}</strong>}
+          {row.status && <strong className="school-status">{available ? statuses[row.status] : t('Read only', '只供回看')}</strong>}
+        </div>
+        {role === 'student' && row.versions[0]?.feedback && <p>{row.versions[0].feedback}</p>}
+        {role === 'student' && available && <StudentWork {...controls} row={row} work={work} onRead={onRead} />}
+        {row.versions.map(item => <Version {...controls} key={item.version} item={item}
+          canReview={role === 'teacher' && available} learnerId={row.learnerId} path={'/' + work.id} />)}
+      </section>
+      })}
+    </article>)}
+  </section>
+}

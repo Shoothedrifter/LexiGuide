@@ -128,6 +128,8 @@ def _replay_authority(db, now):
     for row in db.execute("SELECT learner_id FROM main.erasure_ledger").fetchall():
         erase_learner(db, row[0])
     db.execute("UPDATE main.data_requests SET status='done', updated_ms=? WHERE status!='done'", (now,))
+    from .assignments import restore_classwork
+    restore_classwork(db, now)
     # Never reinstate a superseded preference or a weaker, historical teacher restriction.
     db.execute("""DELETE FROM main.skill_progress WHERE (learner_id,skill,policy) IN
                (SELECT learner_id,skill,policy FROM (SELECT * FROM main.skill_progress EXCEPT SELECT * FROM live.skill_progress))""")

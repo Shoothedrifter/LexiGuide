@@ -267,6 +267,8 @@ class ReadingStore:
                     db.execute("DELETE FROM learning_facts WHERE expires_ms < ?", (now,))
                     db.execute("DELETE FROM measurement_allocations WHERE expires_ms < ?", (now,))
                     if db.execute("SELECT 1 FROM sqlite_master WHERE name='skill_progress'").fetchone():
+                        from .assignments import cleanup_classwork
+                        cleanup_classwork(db, now, self.retention_days)
                         db.execute("DELETE FROM skill_progress WHERE updated_ms<?", (now - self.retention_days * DAY_MS,))
 
     def expired(self, updated):

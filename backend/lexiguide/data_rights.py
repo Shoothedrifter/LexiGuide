@@ -16,6 +16,8 @@ def erase_learner(db, learner):
     """Run in one transaction, both on the live store and on an isolated recovery copy."""
     if not db.execute("SELECT 1 FROM erasure_ledger WHERE learner_id=?", (learner,)).fetchone():
         raise ValueError("Erasure not accepted")
+    from .assignments import erase_classwork
+    erase_classwork(db, learner)
     db.execute("DELETE FROM skill_progress WHERE learner_id=?", (learner,))
     db.execute("DELETE FROM skill_locks WHERE learner_id=?", (learner,))
     db.execute("DELETE FROM learning_facts WHERE learner_id=?", (learner,))
@@ -111,7 +113,8 @@ def _export(db, actor, learner, now, retention_days):
         allocations = [dict(row) for row in db.execute("""SELECT wave, item_version AS itemVersion, purpose, status
             FROM measurement_allocations WHERE learner_id=? AND expires_ms>=? ORDER BY wave, item_version""",
                                                        (learner, now))]
-    result = {"exportedAt": iso_time(now), "attempts": attempts, "facts": facts, "allocations": allocations}
+    from .assignments import export_classwork
+    result = {"classwork": export_classwork(db, actor, learner, now, retention_days), "exportedAt": iso_time(now), "attempts": attempts, "facts": facts, "allocations": allocations}
     if personal:
         result["support"] = [dict(r) for r in db.execute("""SELECT skill,level,streak,decision,updated_ms
             FROM skill_progress WHERE learner_id=? AND updated_ms>=?""", (learner, now-retention_days*DAY_MS))]
