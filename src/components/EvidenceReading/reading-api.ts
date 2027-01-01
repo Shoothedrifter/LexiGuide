@@ -8,7 +8,11 @@ export type Copy = Record<Lang, string>
 export type Sentence = { id: string; paragraph: number; text: string }
 export type Level = 1 | 2 | 3 | 4
 export type Action = 'pick' | 'hint' | 'reason' | 'skip' | 'next' | 'more' | 'less' | 'accept' | 'keep' | 'undo'
-  | 'use-help' | 'start-check' | 'skip-check' | 'translate' | 'frame' | 'listen' | 'gloss'
+  | 'use-help' | 'start-check' | 'skip-check' | 'translate' | 'frame' | 'listen' | 'gloss' | 'clarify'
+export type ClarifyKind = 'question' | 'word' | 'step'
+type Clarification = { seq: number } & (
+  { kind: 'word'; words: string[] } | { kind: 'question' | 'step'; text: Copy }
+)
 export const levelName: Record<Level, Copy> = {
   1: { en: 'Exam-ready', zh: '獨立' }, 2: { en: 'Light', zh: '輕量' },
   3: { en: 'Guided', zh: '引導' }, 4: { en: 'Full', zh: '完整' },
@@ -46,6 +50,7 @@ export interface Reading {
   help: Help
   checking: boolean
   check: CheckResult
+  clarification?: Clarification | null
   frame: Copy | null
   offeredHint: Copy | null
   question: { en: string; zh?: string } | null

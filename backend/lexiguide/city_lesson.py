@@ -26,6 +26,7 @@ QUESTIONS = [
     {
         "id": "friends", "ask": words("Which sentence gives Leo’s own words about a difficulty he faces?",
                                        "哪一句是 Leo 親口說出自己遇到的困難？"),
+        "rephrase": words("What problem does Leo describe himself?", "Leo 自己說遇到甚麼難題？"),
         "evidence": {"p3s2"}, "reasons": [
             "he finds it hard to make friends", "leo has trouble making friends",
             "he wants friends but does not know how to make them",
@@ -40,6 +41,7 @@ QUESTIONS = [
     {
         "id": "routine", "ask": words("Which sentence shows something Leo now does regularly?",
                                        "哪一句顯示 Leo 現在經常做的事？"),
+        "rephrase": words("What does Leo do again and again now?", "Leo 現在重複做哪一件事？"),
         "evidence": {"p4s1"}, "reasons": [
             "he goes to the park every day", "leo visits the park every day",
             "every day shows it is a routine", "he keeps going back to the park",
@@ -54,6 +56,7 @@ QUESTIONS = [
     {
         "id": "feeling", "ask": words("Which sentence tells us how Leo feels at the end?",
                                        "哪一句直接說明 Leo 最後的心情？"),
+        "rephrase": words("How does Leo feel when the story ends?", "故事結束時，Leo 的心情如何？"),
         "evidence": {"p4s2"}, "reasons": [
             "the word anymore shows his fear has changed", "leo is no longer afraid", "he feels less afraid now",
             "he was afraid before but now he feels safe", "他現在不再害怕", "他已經沒有那麼害怕了"],

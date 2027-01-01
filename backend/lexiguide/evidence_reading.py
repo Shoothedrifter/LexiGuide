@@ -16,6 +16,42 @@ from .contracts import is_integer, is_uuid, iso_time
 from .errors import ApiError
 from .reading_help import DECISIONS, LEVEL_CHANGES, POLICY_VERSION, check_result, help_state, transition
 
+STEP_INSTRUCTIONS = {
+    "evidence": words("Select one sentence in the story. Then press “Check my evidence”.",
+                      "在故事中選一句，再按「核對證據」。"),
+    "reason": words("Explain in your own words how your sentence answers the question. Then submit your explanation.",
+                    "用自己的話說明所選句子怎樣回答問題，再按「提交解釋」。"),
+}
+VALUE_ACTIONS = {"pick", "reason", "gloss", "clarify"}
+ACTIONS = DECISIONS | VALUE_ACTIONS | {"hint", "next", "skip", "start-check", "skip-check", "translate", "frame", "listen"}
+
+
+def clarification_available(kind, stage, checking, level):
+    if checking or stage not in STEP_INSTRUCTIONS or level == 1:
+        return False
+    return kind in ("question", "step") or (kind == "word" and level >= 3)
+
+
+def current_clarification(rows, lesson, question, stage, checking, level):
+    # A change of step or support level closes the previous explanation, even
+    # when a learner later restores that level.
+    for event in reversed(rows):
+        if event["action"] in LEVEL_CHANGES or event["action"] in ("pick", "reason"):
+            break
+        if event["action"] != "clarify":
+            continue
+        kind = event["value"]
+        if not clarification_available(kind, stage, checking, level):
+            break
+        result = {"kind": kind, "seq": event["seq"]}
+        if kind == "word":
+            # Share the same short list on every question, never a target sentence.
+            result["words"] = sorted(lesson.glosses)
+        else:
+            result["text"] = question["rephrase"] if kind == "question" else STEP_INSTRUCTIONS[stage]
+        return result
+    return None
+
 
 def invalid(message="This action is not available here."):
     raise ApiError(400, "BAD_REQUEST", message)
@@ -76,6 +112,8 @@ def assess(action, value, events, lesson=CITY):
         invalid()
     if action == "gloss" and not checking and level >= 3 and value in lesson.glosses:
         return "word-opened"
+    if action == "clarify" and clarification_available(value, stage, checking, level):
+        return stage
     if action == "listen" and help["listen"]:
         return "listened"
     if action == "translate" and help["chinese"]:
@@ -132,6 +170,7 @@ def snapshot(events, report, lesson=CITY):
     feedback = next((e["outcome"] for e in reversed(rows) if e["action"] in ("reason", "pick", "skip")), None)
     completed_at = next((e["at"] for e in events if e["question"] == total - 1 and e["action"] == "next"), None)
     return {"pack": lesson.pack, "title": CHECK_TITLE if checking else lesson.title,
+            "clarification": current_clarification(rows, lesson, question, stage, checking, policy["level"]),
             "sentences": CHECK_SENTENCES if checking else lesson.sentences, "help": policy,
             "checkAvailable": lesson.has_check, "check": probe, "checking": checking, "frame": frame,
             "version": len(events), "report": report, "stage": stage, "index": index, "total": total,
@@ -232,8 +271,8 @@ class ReadingStore:
     def submit(self, attempt, command):
         request, version, action, value = (command.get(k) for k in ("requestId", "version", "action", "value"))
         if (not is_uuid(request) or not is_integer(version, 0) or not isinstance(action, str)
-            or action not in (DECISIONS | {"hint", "pick", "reason", "next", "skip", "start-check", "skip-check", "translate", "frame", "listen", "gloss"})
-            or not isinstance(value, str) or len(value) > 500 or (action not in ("pick", "reason", "gloss") and value)):
+            or action not in ACTIONS or not isinstance(value, str) or len(value) > 500
+            or (action not in VALUE_ACTIONS and value)):
             invalid("Invalid reading submission.")
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")

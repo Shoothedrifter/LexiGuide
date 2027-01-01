@@ -309,3 +309,82 @@ def test_unversioned_events_replay_as_v1(tmp_path):
     assert snapshot(legacy, token, CITY) == reopened
     assert reopened["help"]["policyVersion"] == "reading-v1"
     assert reopened["help"]["level"] == reopened["hintLimit"] == 2
+
+
+def test_clarify_retry_resumes_same_question_without_using_a_hint(tmp_path):
+    store = ReadingStore(tmp_path, 30)
+    store.initialize()
+    attempt = str(uuid4())
+    first = store.open(attempt)
+    request = command(0, "clarify", "question")
+    view = store.submit(attempt, request)
+    assert view == store.open(attempt) == store.submit(attempt, request)
+    assert view["index"] == first["index"] and view["hints"] == []
+    assert view["clarification"]["kind"] == "question"
+    assert view["clarification"]["text"].keys() == {"en", "zh"}
+    with pytest.raises(ApiError, match="already used"):
+        store.submit(attempt, {**request, "value": "step"})
+    with pytest.raises(ApiError, match="another window"):
+        store.submit(attempt, command(0, "clarify", "step"))
+    assert len(store.submit(attempt, command(1, "hint"))["hints"]) == 1
+    events = store.report(first["report"])["events"]
+    assert [(e["action"], e["value"]) for e in events] == [("clarify", "question"), ("hint", "")]
+
+
+def test_clarify_permissions_across_four_levels_and_check(lesson):
+    act, resume, _ = lesson
+    assert not resume().get("clarification")
+    assert act("more")["help"]["level"] == 4
+    assert set(act("clarify", "word")["clarification"]["words"]) == {"p1s1", "p2s2", "p4s1"}
+    assert not act("less").get("clarification")
+    act("clarify", "word")
+    assert not act("less").get("clarification")
+    for invalid in ["word", "", "guess", "p3s2"]:
+        with pytest.raises(ApiError):
+            act("clarify", invalid)
+    assert act("clarify", "step")["help"]["level"] == 2
+    assert act("clarify", "question")["hints"] == []
+    locked = act("less")
+    for expected in [locked, None]:
+        if expected is None:
+            expected = act("start-check")
+        assert expected["help"]["level"] == 1 and not expected.get("clarification")
+        for kind in ("word", "step", "question"):
+            with pytest.raises(ApiError) as error:
+                act("clarify", kind)
+            assert error.value.status == 400
+        assert resume() == expected
+
+
+@pytest.mark.parametrize("pack", ["reading-01.v1", "seed-shelf.v1"])
+def test_all_six_questions_offer_scoped_help_without_marking_notes(tmp_path, pack):
+    from lexiguide.reading_lessons import LESSONS
+    lesson = LESSONS[pack]
+    store = ReadingStore(tmp_path, 30)
+    store.initialize()
+    attempt = str(uuid4())
+    view = store.open(attempt, pack)
+
+    def act(action, value=""):
+        nonlocal view
+        view = store.submit(attempt, command(view["version"], action, value))
+        return view
+
+    rewrites = set()
+    for question in lesson.questions:
+        assert not view.get("clarification") and not view["hints"]
+        rewrite = act("clarify", "question")["clarification"]["text"]
+        rewrites.add(rewrite["en"])
+        assert rewrite["zh"] and rewrite != question["ask"]
+        assert set(act("clarify", "word")["clarification"]["words"]) == lesson.glosses
+        step = act("clarify", "step")["clarification"]["text"]
+        assert not view["hints"] and step["zh"]
+        assert not any(reason in str(view).lower() for reason in question["reasons"])
+        assert not any(h["en"] in str(view) for h in question["hints"])
+        assert not act("pick", next(iter(question["evidence"]))).get("clarification")
+        assert act("clarify", "step")["clarification"]["text"] != step
+        assert not act("reason", question["reasons"][0]).get("clarification")
+        with pytest.raises(ApiError):
+            act("clarify", "question")
+        act("next")
+    assert len(rewrites) == 3

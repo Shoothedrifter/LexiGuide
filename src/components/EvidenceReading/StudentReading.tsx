@@ -4,6 +4,7 @@ import { backTo, navigate } from '../../lib/student-navigation'
 import { StoryWord } from './StoryWord'
 import type { ReadingLesson } from '../../lib/reading-lessons'
 import { PageLink } from '../Student/StudentNav'
+import { QuestionHelp } from './QuestionHelp'
 import { ReadingHelp } from './ReadingHelp'
 import { useTTS } from '../../hooks/useTTS'
 import { useSTT } from '../../hooks/useSTT'
@@ -19,6 +20,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
   const [reading, setReading] = useState<Reading | null>(null)
   const [focusParagraph, setFocusParagraph] = useState(0)
   const [selected, setSelected] = useState('')
+  const [helpOpen, setHelpOpen] = useState(false)
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(true)
   const [error, setError] = useState('')
@@ -47,6 +49,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
       if (controller.signal.aborted) return
       if (!assignment) markPersonalReading(lesson, attempt)
       setReading(snapshot)
+      setHelpOpen(!!snapshot.clarification)
       setDraft(sessionStorage.getItem('lexiguide.city.draft.' + attempt + '.' + snapshot.index) ?? snapshot.reason)
       setSelected(snapshot.stage === 'evidence' ? sessionStorage.getItem(choiceKey(attempt, snapshot.index)) ?? '' : '')
       setError('')
@@ -88,6 +91,8 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
       announceRetry.current = command.action === 'pick' && updated.outcome === 'retry'
       setReading(updated)
       const questionChanged = reading.index !== updated.index || reading.checking !== updated.checking
+      if (questionChanged || reading.stage !== updated.stage || reading.help.level !== updated.help.level) setHelpOpen(false)
+      if (command.action === 'clarify' && updated.clarification?.seq === command.version + 1) setHelpOpen(true)
       if (command.action === 'pick' || command.action === 'skip' || command.action === 'skip-check') {
         sessionStorage.removeItem(choiceKey(attempt, reading.index))
         setSelected('')
@@ -127,17 +132,17 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
     <button type="button" disabled={blocked} onClick={() => void submit('start-check')}>{t('Try an independent question','試一道獨立題')}</button>
   const teacherLink = '#city-report/' + reading.report
   const review = !!reading.reviewed?.length && <details className="reading-review"><summary>{t('Review previous answers', '回看已完成的題目')}</summary>
-    {reading.reviewed.map(q => <section key={q.number}><h3>{q.number}. {q.question}</h3>
-      {q.sentence && <blockquote>{q.sentence}</blockquote>}{q.reason && <p>{q.reason}</p>}<p>{t('Hints used', '使用提示')} · {q.hints}</p></section>)}
+    {reading.reviewed.map(q => <section key={q.number}><h3 lang="en">{q.number}. {q.question}</h3>
+      {q.sentence && <blockquote lang="en">{q.sentence}</blockquote>}{q.reason && <p dir="auto" lang="">{q.reason}</p>}<p>{t('Hints used', '使用提示')} · {q.hints}</p></section>)}
   </details>
   if (reading.stage === 'done') return <main className="lesson-wrap">
     {issue}
     <section className="lesson-finish">
       <p>{t('Reading complete','閱讀完成')}</p>
-      <h1 tabIndex={-1} ref={heading}>{reading.title}</h1>
+      <h1 tabIndex={-1} ref={heading} lang="en">{reading.title}</h1>
       <p>{t('Your evidence, hints and explanations are in the report.','你所選的證據、提示和解釋已記錄在報告內。')}</p>
       {review}
-      <div className="lesson-actions">{assignment ? <PageLink href={assignment.back}>Back to classwork</PageLink> : <><PageLink className="lesson-cta" href="#read">{t('Back to Read','返回閱讀書架')}</PageLink>
+      <div className="lesson-actions">{assignment ? <PageLink href={assignment.back}>{t('Back to classwork','返回課業')}</PageLink> : <><PageLink className="lesson-cta" href="#read">{t('Back to Read','返回閱讀書架')}</PageLink>
         <PageLink href={'#words/' + lesson.wordPack}>{t('Story words','故事詞包')}</PageLink>
         <PageLink href="#me/progress">{t('My Progress','我的學習進度')}</PageLink>
         <PageLink href="#student-home">{t('Done for today','結束今天的練習')}</PageLink>
@@ -160,7 +165,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
       }}>{t('Settings','設定')}</button>}
     </div>
     <div className="lesson-heading">
-      <div><p className="lesson-kicker">{t('English reading','英語閱讀')}</p><h1>{reading.title}</h1></div>
+      <div><p className="lesson-kicker">{t('English reading','英語閱讀')}</p><h1 lang="en">{reading.title}</h1></div>
       <a href={teacherLink} target="_blank" rel="noreferrer">{t('Open live teacher report ↗','另開即時教師報告 ↗')}</a>
     </div>
     {issue}
@@ -172,6 +177,8 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
         {reading.question?.zh && <p lang="zh-Hant">{reading.question.zh}</p>}
         {reading.help.chinese && !reading.question?.zh && <button disabled={blocked} onClick={() => void submit('translate')}>{t('Show Chinese question','顯示中文題目')}</button>}
         <ReadingHelp reading={reading} lang={lang} disabled={selectingHelp} onAction={action => void submit(action)} />
+        <QuestionHelp reading={reading} lesson={lesson} lang={lang} disabled={selectingHelp}
+          open={helpOpen} onOpen={setHelpOpen} onAsk={kind => void submit('clarify', kind)} />
         {picking && <>
           <p>{t('Choose a sentence in the story, then check your evidence.','在故事中選一句，再核對證據。')}</p>
           <a className="passage-jump" href="#passage-choices" onClick={e => {e.preventDefault(); document.querySelector<HTMLInputElement>('.passage input')?.focus()}}>{t('Go to the sentences ↓','跳到可選句子 ↓')}</a>
@@ -186,7 +193,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
             <button disabled={blocked} onClick={() => void submit('more')}>{t('Switch to Guided for more hints','轉用引導級別取得更多提示')}</button>}
           {!reading.help.independent && reading.picks.length >= 2 && <button className="lesson-link" disabled={blocked} onClick={() => void submit('skip')}>{t('Ask my teacher and move on','請老師跟進並繼續')}</button>}
         </>}
-        {!picking && lastPick?.matched && chosenText && <blockquote>{chosenText}</blockquote>}
+        {!picking && lastPick?.matched && chosenText && <blockquote lang="en">{chosenText}</blockquote>}
         {reading.stage === 'reason' && <form onSubmit={e => {e.preventDefault(); if (draft.trim()) void submit('reason', draft.trim())}}>
           <label htmlFor="reading-reason">{t('Why does this sentence support your answer?','為甚麼這句話能支持你的答案？')}</label>
           {reading.outcome === 'revise' && <p role="status" className="lesson-note">{reading.help.level === 1
@@ -223,7 +230,7 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
                 }} />
                 <span lang="en">{s.text}</span></label>
               {!assignment && !reading.checking && reading.help.level >= 3 && lesson.glosses[s.id] &&
-                <StoryWord lesson={lesson} disabled={selectingHelp} onLookup={() => submit('gloss', s.id)} word={lesson.glosses[s.id]} sentence={s.text} chinese={reading.help.chinese} />}
+                <StoryWord lang={lang} lesson={lesson} disabled={selectingHelp} onLookup={() => submit('gloss', s.id)} word={lesson.glosses[s.id]} sentence={s.text} chinese={reading.help.chinese} />}
               </Fragment>)}</div>)}
         </fieldset>
         {picking && <button className="lesson-cta" disabled={blocked || !selected} onClick={() => void submit('pick', selected)}>{t('Submit selected sentence','提交所選句子')}</button>}

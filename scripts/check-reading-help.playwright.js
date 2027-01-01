@@ -23,6 +23,72 @@ async currentPage => {
         cancel: () => { window.testSpeech.cancelled = true; window.testSpeech.playing = false },
       } })
     })
+    const extra = await browser.newContext({ viewport: { width: 375, height: 812 } })
+    try {
+      const help = await extra.newPage()
+      const snapshots = []
+      help.on('response', async response => {
+        if (/\/api\/evidence-reading\/(open|[^/]+\/actions)$/.test(response.url()) && response.ok()) {
+          const view = await response.json().catch(() => null)
+          if (view) snapshots.push(view)
+        }
+      })
+      await help.goto(origin + '/#read-city')
+      const ask = button(help, 'I don’t understand')
+      const card = help.locator('.question-card')
+      const chosen = help.locator('input[value="p3s2"]')
+      await chosen.check()
+      await ask.press('Enter')
+      await button(help, 'Rephrase the question').press('Enter')
+      await card.getByText('What problem does Leo describe himself?').waitFor()
+      await help.reload()
+      await card.getByText('What problem does Leo describe himself?').waitFor()
+      await button(help, 'Word meanings').click()
+      await card.getByText('A long seat for several people.').waitFor()
+      await button(help, 'What do I do next?').click()
+      await card.getByText(/Select one sentence in the story/).waitFor()
+      await button(help, 'Back to the question').press('Enter')
+      if (!await ask.evaluate(el => el === document.activeElement) || !await chosen.isChecked()) throw Error('Lost focus or choice')
+      await button(help, 'Get a hint').click()
+      await help.locator('.lesson-hints li').waitFor()
+      await help.getByText('Adjust support', { exact: true }).click()
+      await button(help, 'One level more').click()
+      await card.getByText(/Reading support · Full/).waitFor()
+      await ask.click()
+      await button(help, 'Word meanings').click()
+      await card.getByText('A long seat for several people.').waitFor()
+      for (const level of ['Guided', 'Light', 'Exam-ready']) {
+        await button(help, 'One level less').click()
+        await card.getByText('Reading support · ' + level, { exact: true }).waitFor()
+        if (level === 'Light') {
+          await ask.click()
+          if (await button(help, 'Word meanings').count()) throw Error('Gloss in Light')
+        }
+      }
+      const tree = await help.locator('main').ariaSnapshot()
+      if (/I don’t understand|word meaning|Show Chinese question|Get a hint|Next hint|Look for a difficulty|Listen to the story|長椅/.test(tree)) throw Error('Hidden aid in accessibility tree')
+      for (const view of snapshots) {
+        if (view.help.policyVersion !== 'reading-v1' || /"evidence":|"reasons":|Leo has trouble making friends|Read paragraph 3/i.test(JSON.stringify(view))) throw Error('Private rubric or future hint')
+        if (view.help.level < 3 && view.clarification?.kind === 'word') throw Error('Unauthorized words')
+        if (view.help.level === 1 && (view.clarification || view.offeredHint || view.hints.length || view.question.zh || view.frame)) throw Error('Independent aid')
+      }
+      if (new Set(snapshots.map(v => v.help.level)).size !== 4) throw Error('Missing support level')
+      await button(help, 'One level more').click()
+      await ask.waitFor()
+      await button(help, 'Submit selected sentence').click()
+      await help.getByRole('textbox').fill('My own draft')
+      await ask.click()
+      await button(help, 'What do I do next?').click()
+      await card.getByText(/Explain in your own words/).waitFor()
+      if (await help.getByRole('textbox').inputValue() !== 'My own draft') throw Error('Lost draft')
+      const log = await extra.newPage()
+      await log.goto(origin + '/' + await help.getByRole('link', { name: /Open live teacher report/ }).getAttribute('href'))
+      await log.getByText('Asked to rephrase the question').waitFor()
+      if (await log.getByText('Asked for word meanings').count() !== 2 || await log.getByText('Asked about the next step').count() !== 2 ||
+        await log.getByText('Requested hint 1', { exact: true }).count() !== 1) throw Error('Help totals')
+      await log.close()
+      await help.close()
+    } finally { await extra.close() }
     const student = await context.newPage()
     await student.goto(origin)
     await button(student, 'Start reading').click()
@@ -88,7 +154,7 @@ async currentPage => {
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) throw Error('Mobile overflow')
     }
     if (exceptions.length) throw Error(exceptions.join(' | '))
-    return { fadingAndUndo: true, twoHintLimit: true, retainedSelection: true, speechCancelled: true,
+    return { fourLevels: true, clarifyAndHintSeparated: true, focusAndDraft: true, fadingAndUndo: true, twoHintLimit: true, retainedSelection: true, speechCancelled: true,
       bilingualIndependentCheck: true, independentScore: '1/1', transferredBeforeFirstPick: '0/1', practiceResumed: true }
   } catch (error) {
     const screens = await Promise.all(context.pages().map(page => page.locator('main').innerText({ timeout: 2000 }).catch(() => 'No reading page')))

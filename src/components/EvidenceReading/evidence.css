@@ -77,3 +77,14 @@
 .story-paragraph[data-focused='true'] { outline: 2px solid var(--forest); border-radius: .45rem; padding: .45rem; }
 body[data-reading-layout='spaced'] :is(.story-sentence, .preview-story p, .reading-sample) { line-height: 2.1; letter-spacing: .09em; word-spacing: .16em; }
 body[data-reading-layout='short-lines'] :is(.story-sentence, .preview-story p, .reading-sample) { max-width: 34ch; line-height: 1.8; }
+
+.question-help { margin-block: .65rem; }
+.question-help [aria-expanded=true], .question-help [aria-pressed=true] {
+  background: var(--forest); color: white; border-color: var(--forest);
+}
+#question-help-options { background: #edf3e9; margin-top: .5rem; padding: .65rem; border-radius: .6rem; }
+.question-help dl, .question-help dd { margin: 0; }
+.question-help dl > div { border-top: 1px solid var(--line); padding-block: .4rem; }
+.question-help dt { font-weight: bold; }
+.question-help [aria-disabled=true] { cursor: progress; }
+.report-question li > div { min-width: 0; overflow-wrap: anywhere; }

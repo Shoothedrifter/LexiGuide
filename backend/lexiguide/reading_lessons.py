@@ -14,6 +14,7 @@ seed = json.loads(seed_file.read_text(encoding="utf-8"))
 seed_questions = [
     {
         "ask": words("Which sentence tells you where to find the seed shelf?", "哪一句告訴你在哪裏找到種子架？"),
+        "rephrase": words("Where can a visitor find the shelf?", "訪客可以在哪裏找到架子？"),
         "evidence": {"seed1"},
         "reasons": ["the shelf is outside their classroom", "outside their classroom tells us where it is",
                     "it is outside their classroom", "種子架在課室外面"],
@@ -24,6 +25,7 @@ seed_questions = [
                         "在另一篇故事中，「在門旁」告訴訪客去哪裏。找找這裏的地點線索。")],
     }, {
         "ask": words("How could visitors tell the two kinds of seeds apart?", "訪客怎樣分辨兩種種子？"),
+        "rephrase": words("How can someone see which kind of seed is which?", "怎樣看出哪一種是哪一種種子？"),
         "evidence": {"seed4"},
         "reasons": ["the labels show different plants", "tom drew different plants on the labels",
                     "the pictures show which seeds are inside", "標籤上畫了不同的植物"],
@@ -34,6 +36,7 @@ seed_questions = [
                         "盒上的蘋果圖案能告訴你盒內有甚麼。Tom 做了甚麼？")],
     }, {
         "ask": words("Which sentence tells visitors how to ask for beans after the shelf runs out?", "哪一句告訴訪客豆種派完後要怎樣登記？"),
+        "rephrase": words("What can visitors do to request beans when none are left?", "豆種派完了，訪客怎樣提出申請？"),
         "evidence": {"seed6"},
         "reasons": ["they can write their names in the notebook", "the notebook lets people ask for beans",
                     "people write their names to get beans", "他們可以在筆記簿上寫下名字"],
