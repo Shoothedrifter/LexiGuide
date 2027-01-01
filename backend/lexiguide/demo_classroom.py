@@ -13,6 +13,7 @@ from fastapi import APIRouter, Request
 from .city_lesson import CHECK_SENTENCES, CHECK_TITLE
 from .errors import ApiError
 from .retention import DAY_MS, is_expired, now_ms
+from .pack_catalog import practice_versions
 from .reading_lessons import CITY, LESSONS
 
 PUPILS = {"robin": "Robin", "kit": "Kit"}
@@ -138,7 +139,7 @@ class DemoClassrooms:
                 work["writingTask"] = EMAIL_TASK
             if kind in ("reading", "check"):
                 pack = data.get("pack", CITY.pack)
-                if not isinstance(pack, str) or pack not in LESSONS or (kind == "check" and not LESSONS[pack].has_check):
+                if not isinstance(pack, str) or pack not in practice_versions() or (kind == "check" and not LESSONS[pack].has_check):
                     invalid("Choose an available reading for this activity.")
                 work["pack"] = pack
             for library, source, dest in [("materials", "materialId", "material"), ("rubrics", "rubricId", "rubricSource")]:
@@ -211,11 +212,12 @@ class DemoClassrooms:
             result["classroomId"] = who["room"]
         if role == "teacher":
             # The independent passage stays out of the shared student bundle.
-            result["checkPreview"] = {
-                "pack": CITY.pack, "title": CHECK_TITLE,
-                "content": "\n".join(" ".join(s["text"] for s in sentences)
+            if CITY.has_check:
+                result["checkPreview"] = {
+                    "pack": CITY.pack, "title": CHECK_TITLE,
+                    "content": "\n".join(" ".join(s["text"] for s in sentences)
                                      for _, sentences in groupby(CHECK_SENTENCES, key=lambda s: s["paragraph"])),
-            }
+                }
             result.update(roster=PUPILS, notes=state["notes"], materials=state.get("materials", []), rubrics=state.get("rubrics", []))
         for work in state["work"]:
             item = ({k: work[k] for k in ("id", "title", "kind", "due")} if role == "parent"

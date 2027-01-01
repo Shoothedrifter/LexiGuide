@@ -22,9 +22,10 @@ def words(en, zh):
     return {"en": en, "zh": zh}
 
 
+SKILL = "explicit-evidence"
 QUESTIONS = [
     {
-        "id": "friends", "ask": words("Which sentence gives Leo’s own words about a difficulty he faces?",
+        "id": "friends", "skillId": SKILL, "ask": words("Which sentence gives Leo’s own words about a difficulty he faces?",
                                        "哪一句是 Leo 親口說出自己遇到的困難？"),
         "rephrase": words("What problem does Leo describe himself?", "Leo 自己說遇到甚麼難題？"),
         "evidence": {"p3s2"}, "reasons": [
@@ -39,7 +40,7 @@ QUESTIONS = [
                   '另一個故事中，May 說：「我找不到課室。」她的說話解釋了困難。Leo 的說話解釋了甚麼？')],
     },
     {
-        "id": "routine", "ask": words("Which sentence shows something Leo now does regularly?",
+        "id": "routine", "skillId": SKILL, "ask": words("Which sentence shows something Leo now does regularly?",
                                        "哪一句顯示 Leo 現在經常做的事？"),
         "rephrase": words("What does Leo do again and again now?", "Leo 現在重複做哪一件事？"),
         "evidence": {"p4s1"}, "reasons": [
@@ -54,7 +55,7 @@ QUESTIONS = [
                   '另一個故事中，「Jo 每逢星期五步行到圖書館」顯示習慣。試找相似的時間線索。')],
     },
     {
-        "id": "feeling", "ask": words("Which sentence tells us how Leo feels at the end?",
+        "id": "feeling", "skillId": SKILL, "ask": words("Which sentence tells us how Leo feels at the end?",
                                        "哪一句直接說明 Leo 最後的心情？"),
         "rephrase": words("How does Leo feel when the story ends?", "故事結束時，Leo 的心情如何？"),
         "evidence": {"p4s2"}, "reasons": [
@@ -71,7 +72,6 @@ QUESTIONS = [
 
 # All four questions practise locating explicit evidence. The check has its own
 # passage and sentence IDs so a practice answer cannot be reused accidentally.
-SKILL = "explicit-evidence"
 CHECK_TITLE = "On the Ferry"
 CHECK_INDEX = len(QUESTIONS)
 CHECK_SENTENCES = [
@@ -81,8 +81,9 @@ CHECK_SENTENCES = [
     {"id": "f4", "paragraph": 2, "text": "Mina lifted her bag onto her knees so the woman could sit down."},
 ]
 CHECK_QUESTION = {
-    "id": "seat", "ask": words("Which sentence shows Mina making room for another passenger?",
+    "id": "seat", "skillId": SKILL, "ask": words("Which sentence shows Mina making room for another passenger?",
                                 "哪一句顯示 Mina 為另一位乘客騰出座位？"),
+    "rephrase": words("What does Mina do so a passenger has a place to sit?", "Mina 做了甚麼，讓乘客有位坐？"),
     "evidence": {"f4"},
     "reasons": ["she moves her bag to free the seat", "moving the bag leaves a seat for the woman",
                 "mina moves her bag so the woman can sit down", "她移開書包讓那位女士坐下"],

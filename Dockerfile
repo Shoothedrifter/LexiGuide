@@ -28,6 +28,7 @@ RUN pip install --no-cache-dir uv==0.11.12 \
     && uv sync --locked --no-dev --no-install-project
 COPY backend/lexiguide ./backend/lexiguide
 COPY shared/seed-shelf.json ./backend/lexiguide/content/seed-shelf.json
+RUN .venv/bin/python -c 'from zoneinfo import ZoneInfo; from lexiguide.pack_catalog import CATALOG; ZoneInfo("Asia/Hong_Kong"); assert CATALOG.packs'
 COPY skills ./skills
 COPY prompts ./prompts
 COPY --from=frontend /app/dist ./dist

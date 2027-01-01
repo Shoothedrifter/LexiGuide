@@ -66,3 +66,12 @@ def consent_router():
                     WHERE learner_id=? AND status='assigned'""", (row["learner_id"],))
         return {"revoked": True}
     return router
+
+
+def is_synthetic(pilot, db, learner, purpose="reading"):
+    """Fixture material is available only to the approved local rehearsal roster."""
+    from urllib.parse import urlsplit
+    return (urlsplit(pilot.settings.pilot_origin).hostname in {"127.0.0.1", "localhost", "pilot.test", "::1"}
+            and has_consent(db, learner, purpose, pilot.now_ms())
+            and db.execute("""SELECT count(*) FROM consents WHERE learner_id=? AND purpose=?
+                AND revoked_ms IS NULL AND version='synthetic-v1'""", (learner, purpose)).fetchone()[0] == 2)

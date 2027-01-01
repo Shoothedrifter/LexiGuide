@@ -1,0 +1,47 @@
+[
+  {
+    "packId": "reading-01",
+    "version": "reading-01.v1",
+    "grade": "F1",
+    "topic": "friendship",
+    "genre": "story",
+    "wordCount": 85,
+    "purpose": "practice",
+    "reviewStatus": "legacy",
+    "scope": "legacy-only",
+    "rightsSource": "LexiGuide existing reading-01.v1 demonstration material; school rights unconfirmed",
+    "blindReader": null,
+    "reviewer": null,
+    "reviewDate": null
+  },
+  {
+    "packId": "seed-shelf",
+    "version": "seed-shelf.v1",
+    "grade": "F2",
+    "topic": "gardening",
+    "genre": "story",
+    "wordCount": 83,
+    "purpose": "practice",
+    "reviewStatus": "legacy",
+    "scope": "legacy-only",
+    "rightsSource": "LexiGuide existing seed-shelf.v1 demonstration material; school rights unconfirmed",
+    "blindReader": null,
+    "reviewer": null,
+    "reviewDate": null
+  },
+  {
+    "packId": "ferry",
+    "version": "ferry.v1",
+    "grade": "F1",
+    "topic": "travel",
+    "genre": "story",
+    "wordCount": 37,
+    "purpose": "weekly",
+    "reviewStatus": "legacy",
+    "scope": "legacy-only",
+    "rightsSource": "LexiGuide existing ferry.v1 demonstration material; school rights unconfirmed",
+    "blindReader": null,
+    "reviewer": null,
+    "reviewDate": null
+  }
+]

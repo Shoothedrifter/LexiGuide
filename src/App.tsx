@@ -22,7 +22,7 @@ import { DemoClassroom } from './components/Classroom/DemoClassroom'
 import { WordPacks } from './components/Words/WordPacks'
 import { MePage, MeTabs } from './components/Student/MePages'
 import { ProfileForm } from './components/Student/ProfileForm'
-import { readingLessons } from './lib/reading-lessons'
+import { fetchPracticePacks, readingLessons } from './lib/reading-lessons'
 import { ReadingShelf, StudentPages } from './components/Student/StudentPages'
 import { ActivitySetup, goalDraftKey, type ActivityTab } from './components/Student/ActivitySetup'
 import { activityRoute, backTo, navigate, subscribeRoute } from './lib/student-navigation'
@@ -53,6 +53,14 @@ function isReaderLocation() {
 export default function App() {
   const hash = useSyncExternalStore(subscribeRoute, () => window.location.hash)
   const locale = useStoredLocale()
+  const [, setCatalogue] = useState(readingLessons)
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchPracticePacks(controller.signal).then(lessons => {
+      if (!controller.signal.aborted) setCatalogue(lessons)
+    }).catch(() => { /* Original public passages remain readable offline. */ })
+    return () => controller.abort()
+  }, [])
   const [settings, setSettings] = useState<Settings>(() => loadSettings())
   useEffect(() => {
     document.body.dataset.bg = settings.bgColor

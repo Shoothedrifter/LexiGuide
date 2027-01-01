@@ -369,6 +369,8 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
         return await cancellable(request, forward())
 
     # The router resolves service/key at request time, after lifespan initialization.
+    from .pack_catalog import pack_router
+    app.include_router(pack_router())
     app.include_router(reading_router(read_json, limiter))
     app.include_router(demo_router(read_json, limiter))
     from .materials import create_material_router

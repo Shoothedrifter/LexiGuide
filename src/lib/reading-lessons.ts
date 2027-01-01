@@ -1,3 +1,4 @@
+import { clientHeaders } from '../../shared/client-headers'
 import { TASKS } from '../../shared/tasks'
 import seed from '../../shared/seed-shelf.json'
 
@@ -47,3 +48,54 @@ export const seedWords = seed.sentences.flatMap(s => {
   const gloss = seedLesson.glosses[s.id]
   return gloss ? [{ ...gloss, id: gloss.term, source: { title: seed.title, sentence: s.text } }] : []
 })
+
+interface PackSummary {
+  packId: string
+  version: string
+  title: string
+  grade: string
+  wordCount: number
+}
+interface PublicPreview extends PackSummary {
+  sentences: { id: string; paragraph: number; text: string }[]
+  glosses: Record<string, Gloss>
+}
+
+async function getPackData<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const response = await fetch('/api/packs' + path, { headers: clientHeaders(), cache: 'no-store', signal })
+  if (!response.ok) throw new Error('Reading catalogue unavailable')
+  return response.json()
+}
+
+async function loadLesson(row: PackSummary, signal?: AbortSignal): Promise<ReadingLesson> {
+  // Keep the two original hashes and storage keys tied to their original versions.
+  const legacy = [cityLesson, seedLesson].find(item => item.pack === row.version)
+  if (legacy) return legacy
+  const data = await getPackData<PublicPreview>('/' + encodeURIComponent(row.packId) + '/' +
+    encodeURIComponent(row.version), signal)
+  if (data.packId !== row.packId || data.version !== row.version) throw new Error('Reading version changed')
+  const paragraphs = new Map<number, string[]>()
+  for (const sentence of data.sentences) {
+    const lines = paragraphs.get(sentence.paragraph) ?? []
+    lines.push(sentence.text)
+    paragraphs.set(sentence.paragraph, lines)
+  }
+  const reader = '#read/' + encodeURIComponent(row.version)
+  return {
+    id: row.version, pack: row.version, title: data.title, reader, preview: reader + '/preview',
+    description: row.grade + ' · ' + row.wordCount + ' words',
+    descriptionZh: row.grade + ' · ' + row.wordCount + ' 個英文詞',
+    content: [...paragraphs.values()].map(lines => lines.join(' ')).join('\n'),
+    prediction: { en: 'What do you expect to read about? (Optional)', zh: '你猜文章會說甚麼？（選填）' },
+    wordPack: row.version, wordPackTitle: data.title + ' words', glosses: data.glosses,
+  }
+}
+
+// Both the bookshelf and teacher picker consume the same snapshot. Never expose
+// half of a new release when one of its previews fails or the user switches.
+export async function fetchPracticePacks(signal?: AbortSignal): Promise<ReadingLesson[]> {
+  const rows = await getPackData<PackSummary[]>('', signal)
+  const lessons = await Promise.all(rows.map(row => loadLesson(row, signal)))
+  if (!signal?.aborted) readingLessons.splice(0, readingLessons.length, ...lessons)
+  return lessons
+}
