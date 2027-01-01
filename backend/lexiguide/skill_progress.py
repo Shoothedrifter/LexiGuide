@@ -53,6 +53,17 @@ def resolve_support(context, skill_id):
             "supportVersion": context.get("version", 0), "suggestion": None, "undo": None}
 
 
+def _check_policy(current, skill, check, ceiling):
+    # A teacher lock may limit a transfer, but cannot grant more support than
+    # the learner switched to. In particular, Guided must not auto-preview a hint.
+    lock = current["lockedLevel"]
+    if lock and not check["independent"] and check["level"] < ceiling:
+        lock = min(lock, check["level"])
+    return resolve_support({**current, "lockedLevel": lock, "confirmed": check["level"],
+                            "ceiling": min(ceiling, lock or 4),
+                            "independent": check["independent"]}, skill)
+
+
 def attempt_policy(db, attempt, events, lesson, index, stage, now):
     total = len(lesson.questions)
     owner = db.execute("SELECT learner_id,policy_version FROM attempt_context WHERE attempt_id=?", (attempt,)).fetchone()
@@ -66,8 +77,10 @@ def attempt_policy(db, attempt, events, lesson, index, stage, now):
         if not current["lockedLevel"]:
             return None
         old = help_state(events, index, stage, total)
-        filtered = resolve_support({**current, "independent": old["independent"],
-                                    "ceiling": current["lockedLevel"]}, SKILL)
+        if index == total and stage != "done":
+            filtered = _check_policy(current, SKILL, old, 4)
+        else:
+            filtered = resolve_support({**current, "ceiling": current["lockedLevel"]}, SKILL)
         return {**filtered, "policyVersion": old["policyVersion"]}
     skill = skill_at(lesson, index - 1 if stage == "done" else index)
     identity = owner["learner_id"]
@@ -77,9 +90,7 @@ def attempt_policy(db, attempt, events, lesson, index, stage, now):
         deny()
     if index == total and stage != "done":
         check = help_state(events, index, stage, total)
-        return resolve_support({**current, "confirmed": check["level"],
-                                "ceiling": min(baseline["ceiling"], current["lockedLevel"] or 4),
-                                "independent": check["independent"]}, skill)
+        return _check_policy(current, skill, check, baseline["ceiling"])
     history = [e for e in events if e["question"] < total and skill_at(lesson, e["question"]) == skill]
     last = next((e for e in reversed(history) if e["action"] in LEVEL_CHANGES), None)
     confirmed = transition(last)[1] if last else baseline["initial_level"]
