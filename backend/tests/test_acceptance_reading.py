@@ -47,21 +47,12 @@ async def test_probes_only_release_earned_hints_and_never_publish_marking_notes(
             assert rejected.status_code == 400
         state = await submit(student, path, command(state["version"], "use-help"))
         assert state["hints"] == [] and state["hintLimit"] == 4 and not state["listen"]
-        answers = [s for s in pack["sentences"] if s["id"] in question["evidence"]]
         for depth in range(1, 5):
             request = command(state["version"], "hint")
             state = await submit(student, path, request)
             assert await submit(student, path, request) == state
             assert state["hints"] == question["hints"][:depth]
             assert not {"reasons", "evidence", "outcome", "zh", "frame"}.intersection(state)
-            hint = state["hints"][-1]
-            assert set(hint) == {"en", "zh"}
-            for text in hint.values():
-                normalized = normalize_reason(text)
-                for answer in answers:
-                    assert answer["id"] not in text
-                    assert normalize_reason(answer["text"]) not in normalized
-                assert not any(normalize_reason(reason) in normalized for reason in question["reasons"])
         assert (await student.post(path + "/actions", json=command(state["version"], "hint"))).status_code == 400
         state = await submit(student, path, command(state["version"], "skip-check"))
     assert state["finished"] and "sentences" not in state
@@ -175,3 +166,19 @@ async def test_self_check_transfer_matches_receipt_without_inheriting_full_pract
     returned = await submit(student, path, command(2, "skip-check"))
     assert returned["help"]["level"] == 4 and returned["offeredHint"] == practice["offeredHint"]
     assert returned["check"]["transfer"] == "before-pick"
+
+
+def test_all_practice_and_measurement_hints_exclude_literal_answers_and_marking_examples():
+    """Include unpublished practice versions without making them available via the API."""
+    for pack in read_entries():
+        for question in pack["questions"]:
+            answers = [s for s in pack["sentences"] if s["id"] in question["evidence"]]
+            assert answers and len(question["hints"]) == 4
+            for hint in question["hints"]:
+                assert set(hint) == {"en", "zh"}
+                for text in hint.values():
+                    normalized = normalize_reason(text)
+                    for answer in answers:
+                        assert answer["id"] not in text
+                        assert normalize_reason(answer["text"]) not in normalized
+                    assert not any(normalize_reason(reason) in normalized for reason in question["reasons"])

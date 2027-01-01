@@ -21,6 +21,7 @@ from lexiguide.pilot_db import PilotDB
 
 
 PREVIEWS = {
+    "p0-journey": ("words", "writing", "exams", "messages", "games", "wall", "pdf", "chinese"),
     "word-assignment": ("words",), "rubric-writing": ("writing",), "mock-practice": ("exams",),
     "school-inbox": ("messages",), "games-privacy": ("words", "games", "wall"),
     "pdf-redaction": ("pdf",), "subject-isolation": ("chinese",),

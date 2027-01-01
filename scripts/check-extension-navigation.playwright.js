@@ -16,6 +16,12 @@ export default async function navigation({ signIn, assert, api, button, origin }
       label + ' overflows the viewport')
     await fits(role)
     if (screenshots) await page.screenshot({ path: 'output/playwright/extensions/' + role + '-nav.png' })
+    await button(page, 'Reading layout').press('Enter')
+    await page.getByRole('dialog').locator('#font').press('End')
+    await page.keyboard.press('Escape')
+    assert(await page.evaluate(() => getComputedStyle(document.documentElement).fontSize === '27px'),
+      'Maximum text size was not applied')
+    await fits(role + ' at 150%')
     for (const name of names) {
       await button(links, name).press('Enter')
       const main = page.locator('.pilot-preview')
