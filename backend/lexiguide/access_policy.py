@@ -1,4 +1,7 @@
 """Capability checks use only verified principals and current relationships."""
+from hashlib import sha256
+import json
+
 from fastapi import APIRouter, Request
 
 from .consents import has_consent, is_guardian, is_teacher
@@ -19,6 +22,22 @@ ACTIONS = {
 
 def deny():
     raise ApiError(404, "NOT_FOUND", "Not available.")
+
+
+def guardian_audience(db, learner, now):
+    return [(row[0], row[1]) for row in db.execute("""SELECT guardian_id,granted_ms FROM guardians
+        WHERE learner_id=? AND revoked_ms IS NULL ORDER BY guardian_id""", (learner,))
+        if is_guardian(db, row[0], learner, now)]
+
+
+def audience_stamp(resource, version, audience):
+    # An optimistic concurrency check, never a substitute for live authorisation.
+    return sha256(json.dumps([resource, version, audience]).encode()).hexdigest()
+
+
+def reading_shared_with(db, attempt, guardian):
+    return bool(db.execute("""SELECT 1 FROM active_reading_shares
+        WHERE attempt_id=? AND guardian_id=?""", (attempt, guardian)).fetchone())
 
 
 def authorize(db, p, action, learner_id, purpose, now_ms):
@@ -66,15 +85,23 @@ def workspace_router():
                 can_read = has_consent(db, learner, "reading", now)
                 attempts = []
                 if can_read:
+                    audience = guardian_audience(db, learner, now) if "student" in p.roles else []
                     for attempt in db.execute("""SELECT a.id,a.pack,c.shared_version,
                         (SELECT COUNT(*) FROM events WHERE attempt=a.id) AS version FROM attempts a
                         JOIN attempt_context c ON c.attempt_id=a.id WHERE c.learner_id=? AND c.assignment_id IS NULL AND a.updated>=?
                         ORDER BY a.updated DESC""", (learner, cutoff)):
-                        if "guardian" in p.roles and not attempt["shared_version"]:
+                        key, shared = attempt["id"], attempt["shared_version"]
+                        if "guardian" in p.roles and not reading_shared_with(db, key, p.user_id):
                             continue
-                        attempts.append({"attemptId": attempt["id"], "pack": attempt["pack"],
-                                         "sharedVersion": attempt["shared_version"],
-                                         "version": attempt["shared_version"] if "guardian" in p.roles else attempt["version"]})
+                        if shared and "guardian" not in p.roles:
+                            if not db.execute("SELECT 1 FROM active_reading_shares WHERE attempt_id=?", (key,)).fetchone():
+                                shared = None
+                            elif any(not reading_shared_with(db, key, guardian) for guardian, _ in audience):
+                                shared = None
+                        attempts.append({"attemptId": key, "pack": attempt["pack"], "sharedVersion": shared,
+                                         "version": shared if "guardian" in p.roles else attempt["version"]})
+                        if "student" in p.roles:
+                            attempts[-1]["shareAudience"] = audience_stamp(key, attempt["version"], audience)
                 summaries = []
                 if "guardian" not in p.roles and has_consent(db, learner, "evaluation", now):
                     summaries = [dict(r) for r in db.execute("""SELECT DISTINCT stream_id AS attemptId,pack_version AS pack

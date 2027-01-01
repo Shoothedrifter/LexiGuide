@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Request
 
 from . import submissions
-from .access_policy import authorize, deny
+from .access_policy import authorize, deny, guardian_audience
 from .contracts import is_integer, iso_time
 from .errors import ApiError
 from .evidence_reading import invalid, question_state
@@ -206,7 +206,10 @@ def _list(db, actor, now, days, learner=None):
     if "student" in actor.roles:
         learner = actor.user_id
     for row in _rows(db, actor, now, days, learner):
-        versions = submissions.versions(db, row, guardian, teacher="teacher" in actor.roles)
+        teacher = "teacher" in actor.roles
+        audience = guardian_audience(db, row["learner_id"], now) if teacher else None
+        versions = submissions.versions(db, row, guardian, teacher=teacher, audience=audience,
+                                        cutoff_ms=now - days * DAY_MS)
         if guardian and not versions:
             continue
         item = {"learnerId": row["learner_id"], "versions": versions}
@@ -299,7 +302,8 @@ def assignment_router():
                     return submissions.unshare(db, row, data)
                 if row["pack_version"] not in pilot_versions(pilot, db, row["learner_id"]):
                     deny()
-                return submissions.review(db, row, actor, data, now, share=operation == "share")
+                return submissions.review(db, row, actor, data, now, share=operation == "share",
+                                          cutoff_ms=now - days * DAY_MS)
             if "student" not in actor.roles:
                 deny()
             row = _recipient(db, actor, now, days, actor.user_id, work)

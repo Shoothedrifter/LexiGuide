@@ -49,12 +49,24 @@ def erase_learner(db, learner):
     db.execute("UPDATE users SET active=0 WHERE id=?", (learner,))
 
 
-def _receipt(db, identifier, actor=None, now=None):
+def _receipt(db, identifier, actor=None, pilot=None):
     row = db.execute("SELECT * FROM data_requests WHERE id=? AND (? IS NULL OR requester_id=?)",
                      (identifier, actor, actor)).fetchone()
     if not row:
         raise ApiError(404, "NOT_FOUND", "Request unavailable.")
-    if actor and row["kind"] == "erase" and row["status"] != "done" and actor != row["learner_id"]:
+    if not actor:
+        return row
+    now = pilot.now_ms()
+    if row["status"] == "done":
+        # Match cleanup_rights even in the interval before the next sweep.
+        if row["kind"] == "erase":
+            valid = db.execute("""SELECT 1 FROM erasure_ledger
+                WHERE learner_id=? AND backup_expires_ms>=?""", (row["learner_id"], now)).fetchone()
+        else:
+            valid = row["created_ms"] >= now - pilot.settings.retention_days * DAY_MS
+        if not valid:
+            raise ApiError(404, "NOT_FOUND", "Request unavailable.")
+    elif row["kind"] == "erase" and actor != row["learner_id"]:
         from .consents import is_guardian
         # The learner is frozen, but a still-bound guardian may follow up.
         # After revocation only the offline operator may resume the accepted work.
@@ -107,6 +119,7 @@ def cleanup_rights(pilot):
 
 def _export(db, actor, learner, now, pilot):
     retention_days = pilot.settings.retention_days
+    from .access_policy import reading_shared_with
     from .consents import has_consent
 
     personal = actor.user_id == learner
@@ -115,6 +128,8 @@ def _export(db, actor, learner, now, pilot):
           FROM attempts a JOIN attempt_context c ON c.attempt_id=a.id
           WHERE c.learner_id=? AND c.assignment_id IS NULL AND a.pack=c.pack_version AND a.updated>=? AND (? OR c.shared_version IS NOT NULL)
           ORDER BY a.updated, a.id""", (learner, iso_time(now - retention_days * DAY_MS), personal)):
+        if not personal and not reading_shared_with(db, row["id"], actor.user_id):
+            continue
         events = db.execute("""SELECT seq, question, action, value, outcome, at FROM events
             WHERE attempt=? AND (? OR seq<=?) ORDER BY seq""", (row["id"], personal, row["shared_version"]))
         attempts.append({"packVersion": row["pack_version"], "policyVersion": row["policy_version"],
@@ -138,7 +153,8 @@ def _export(db, actor, learner, now, pilot):
             from .learning_summary import hk_day, learner_summary
             from .daily_plan import export_plan
             from .activity_log import export_activities
-            result["summary"] = learner_summary(db, learner, now, hk_day(now), hk_day(now))
+            result["summary"] = learner_summary(db, learner, now, hk_day(now), hk_day(now),
+                                                response_cutoff=now - retention_days * DAY_MS)
             result["plan"] = export_plan(db, learner, now, retention_days)
             result["activities"] = export_activities(db, learner, now, retention_days)
             from .extensions import export_records
@@ -189,7 +205,7 @@ def data_rights_router():
                     raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Request already used.")
                 if kind == "export":
                     authorize(db, actor, "export", learner, "reading", now)
-                return _status(db, _receipt(db, prior["id"], actor.user_id, now))
+                return _status(db, _receipt(db, prior["id"], actor.user_id, pilot))
             identifier = str(uuid4())
             if kind == "erase":
                 authorize(db, actor, "erase", learner, "reading", now)
@@ -212,7 +228,7 @@ def data_rights_router():
         pilot = request.app.state.pilot
         with pilot.transaction() as db:
             actor = principal_for(request, db)
-            row = _receipt(db, identifier, actor.user_id, pilot.now_ms())
+            row = _receipt(db, identifier, actor.user_id, pilot)
             if row["kind"] == "export":
                 authorize(db, actor, "export", row["learner_id"], "reading", pilot.now_ms())
             return _status(db, row)
@@ -223,7 +239,7 @@ def data_rights_router():
         pilot = request.app.state.pilot
         with pilot.transaction(write=True) as db:
             actor = principal_for(request, db)
-            row = _receipt(db, identifier, actor.user_id, pilot.now_ms())
+            row = _receipt(db, identifier, actor.user_id, pilot)
             now = pilot.now_ms()
             if (row["kind"] != "export" or row["status"] != "done" or set(data) != {"code"}
                     or row["created_ms"] < now - pilot.settings.retention_days * DAY_MS):
@@ -240,7 +256,7 @@ def data_rights_router():
         with pilot.transaction() as db:
             actor = principal_for(request, db)
             # Only finish an already approved erasure. No new grant is inferred.
-            row = _receipt(db, identifier, actor.user_id, pilot.now_ms())
+            row = _receipt(db, identifier, actor.user_id, pilot)
             if row["kind"] != "erase":
                 _invalid()
         return process_erasure(pilot, identifier)

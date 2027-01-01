@@ -24,6 +24,17 @@ async def work(client):
     return reply.json()["assignments"]
 
 
+async def share_preview(teacher, path, data):
+    assignment = next(row for row in await work(teacher) if path == ROOT + "/" + row["id"])
+    learner = next(r for r in assignment["recipients"] if r["learnerId"] == data["learnerId"])
+    item = next(v for v in learner["versions"] if v["version"] == data["version"])
+    return {"shareRevision": item["shareRevision"], "shareAudience": item["shareAudience"]} | data
+
+
+async def share(teacher, path, data):
+    return await post(teacher, path + "/share", await share_preview(teacher, path, data))
+
+
 async def test_group_roster_frozen_before_first_open(pilot_env, monkeypatch):
     from copy import deepcopy
     from lexiguide import pack_catalog, reading_lessons
@@ -105,7 +116,7 @@ async def test_submission_is_frozen_idempotent_and_shared_by_version(pilot_env):
     await post(teacher, path + "/return", feedback)
     returned = (await work(student))[0]["recipients"][0]
     assert returned["status"] == "returned" and returned["versions"][0]["feedback"] == feedback["feedback"]
-    await post(teacher, path + "/share", target | {"family": {"example": 1, "words": False, "scene": ""}})
+    await share(teacher, path, target | {"family": {"example": 1, "words": False, "scene": ""}})
     shared = await work(family)
     assert feedback["feedback"] in str(shared) and data["reflection"] in str(shared)
     assert "He finds it hard to make friends" in str(shared)
@@ -141,7 +152,7 @@ async def test_class_scoping_survives_another_valid_membership(pilot_env):
     assert not await work(other)
     target = {"learnerId": "student-a", "version": 1}
     assert (await other.post(path + "/share", json=target)).status_code == 404
-    await post(teacher, path + "/share", target)
+    await share(teacher, path, target)
     family = await pilot_env.client("guardian-a")
     assert await work(family)
     with pilot_env.pilot.transaction(write=True) as db:
@@ -210,7 +221,7 @@ async def test_snapshot_restore_cannot_restore_revoked_shares_or_removed_group_m
     path = ROOT + "/" + (await post(teacher, ROOT, WORK))["id"]
     attempt = (await post(student, path + "/start", {}))["attemptId"]
     await post(student, path + "/submissions", await finish(student, attempt))
-    await post(teacher, path + "/share", {"learnerId": "student-a", "version": 1})
+    await share(teacher, path, {"learnerId": "student-a", "version": 1})
     snapshot(pilot_env.pilot, tmp_path / "saved.db")
     with pilot_env.pilot.transaction(write=True) as db:
         db.execute("DELETE FROM assignment_shares")
@@ -231,7 +242,7 @@ async def test_retake_preserves_earlier_evidence_and_withdrawal_stops_new_revisi
     first = (await post(student, path + "/start", {}))["attemptId"]
     submission = await finish(student, first)
     await post(student, path + "/submissions", submission)
-    await post(teacher, path + "/share", {"learnerId": "student-a", "version": 1})
+    await share(teacher, path, {"learnerId": "student-a", "version": 1})
     family = await pilot_env.client("guardian-a")
     original = await work(family)
     with pilot_env.pilot.transaction(write=True) as db:
@@ -263,7 +274,7 @@ async def test_raw_classwork_follows_learner_erasure_and_retention(pilot_env, ac
     await post(student, path + "/submissions", await finish(student, attempt))
     target = {"learnerId": "student-a", "version": 1}
     await post(teacher, path + "/return", target | {"feedback": "A helpful clue"})
-    await post(teacher, path + "/share", target)
+    await share(teacher, path, target)
     if action == "erase":
         result = await post(student, "/api/me/data-requests", {
             "kind": "erase", "requestId": str(uuid4()), "code": pilot_env.invite("student-a")})

@@ -18,7 +18,7 @@ import { DataRights } from './DataRights'
 import type { Principal } from './SignIn'
 
 type Item = { attemptId: string; pack: string; classwork?: boolean }
-type Attempt = Item & { version: number; sharedVersion: number | null }
+type Attempt = Item & { version: number; sharedVersion: number | null; shareAudience?: string }
 type Approval = { id: string; version: string; purpose: 'reading' | 'evaluation' | 'photos' }
 type Learner = { id: string; availablePacks: string[]; canMeasure: boolean; canRead: boolean; canPhoto: boolean; attempts: Attempt[]; summaries: Item[]; approvals: Approval[] }
 type Workspace = { extensions?: string[]; userId: string; learners: Learner[]; photoMode: 'off' | 'synthetic' | 'approved-photo' }
@@ -75,7 +75,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
         setView(undefined)
       }
       setProblem(true)
-      if (error instanceof ReadingError && error.status === 401) onExpired()
+      if (error instanceof ReadingError && [401, 404].includes(error.status)) onExpired()
     }
   }, [user.userId, onExpired])
 
@@ -204,8 +204,8 @@ export function PilotWorkspace({ user, lang, onExpired, onErased }: Props) {
         <button disabled={editing} onClick={() => setView({ kind: 'report', item })}>{guardian ? t('View shared report','查看分享報告') : t('View report','查看報告')}</button>
         {student && learner.availablePacks.includes(item.pack) && item.version > 0 && (item.version === item.sharedVersion
           ? <span role="status">{t('Shared version ','已分享版本 ')}{item.version}</span>
-          : <button disabled={busy} onClick={() => perform(async () => {
-            await apiRequest(path(item) + '/share', { version: item.version })
+          : <button key={item.shareAudience} disabled={busy} onClick={() => perform(async () => {
+            await apiRequest(path(item) + '/share', { version: item.version, shareAudience: item.shareAudience })
             await refresh()
           })}>{t('Share with guardian','與家長分享')}</button>)}
       </div>)}

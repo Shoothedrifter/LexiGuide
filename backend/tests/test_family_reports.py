@@ -8,7 +8,7 @@ import pytest
 
 from lexiguide.pilot_backup import restore, snapshot
 from lexiguide.retention import DAY_MS
-from test_pilot_assignments import ATTEMPTS, ROOT, WORK, finish, post, work
+from test_pilot_assignments import ATTEMPTS, ROOT, WORK, finish, post, share, share_preview, work
 
 WEEK = "/api/pilot/children/student-a/week"
 V1 = {"learnerId": "student-a", "version": 1}
@@ -47,7 +47,7 @@ async def test_only_released_snapshot_reaches_week_and_preview(pilot_env):
     empty = await weekly(family)
     assert empty["releasedItems"] == [] and empty["summary"] is None and empty["homePrompt"] is None
     assert empty["coverage"]["questions"] == 0
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    await share(teacher, path, V1 | {"family": OPTIONS})
     first = await weekly(family)
     assert first == await weekly(student) == await weekly(teacher)
     assert first["coverage"]["assignments"] == 1 and first["coverage"]["questions"] == 3
@@ -91,14 +91,14 @@ async def test_each_release_freezes_its_options_and_counts_only_one_assignment(p
         payload = V1 | {"family": OPTIONS | options if options else {}}
         assert (await teacher.post(path + "/share", json=payload)).status_code == 400
     opts = {"example": 0, "words": False, "scene": ""}
-    await post(teacher, path + "/share", V1 | {"family": opts})
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    await share(teacher, path, V1 | {"family": opts})
+    await share(teacher, path, V1 | {"family": OPTIONS})
     v1, = (await weekly(family))["releasedItems"]
     assert not v1["words"] and v1["example"] is None and v1["suggestion"] is None
     assert not (await work(family))[0]["recipients"][0]["versions"][0]["evidence"]
     await post(student, path + "/submissions", {
         "expectedVersion": 1, "requestId": str(uuid4()), "reflection": "Second submission"})
-    await post(teacher, path + "/share", V1 | {"version": 2, "family": OPTIONS})
+    await share(teacher, path, V1 | {"version": 2, "family": OPTIONS})
     both = await weekly(family)
     assert [r["version"] for r in both["releasedItems"]] == [2, 1]
     assert both["coverage"]["assignments"] == 1 and both["coverage"]["questions"] == 3
@@ -110,7 +110,7 @@ async def test_each_release_freezes_its_options_and_counts_only_one_assignment(p
 async def test_revoke_stops_report_and_inflight_refresh(pilot_env, purpose):
     teacher, student, path = await submitted(pilot_env)
     family = await pilot_env.client("guardian-a")
-    await post(teacher, path + "/share", V1)
+    await share(teacher, path, V1)
     result = await family.get(WEEK)
     assert result.status_code == 200
     assert result.json()["releasedItems"][0]["example"] is None
@@ -131,7 +131,8 @@ async def test_revoke_stops_report_and_inflight_refresh(pilot_env, purpose):
 
 async def test_guardian_change_and_recovery_never_regrant_a_release(pilot_env, tmp_path):
     teacher, student, path = await submitted(pilot_env)
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    command = await share_preview(teacher, path, V1 | {"family": OPTIONS})
+    await post(teacher, path + "/share", command)
     snapshot(pilot_env.pilot, tmp_path / "before.db")
     pilot_env.advance(1)
     with pilot_env.pilot.transaction(write=True) as db:
@@ -139,7 +140,7 @@ async def test_guardian_change_and_recovery_never_regrant_a_release(pilot_env, t
     newcomer = await pilot_env.client("guardian-b")
     assert not (await weekly(newcomer))["releasedItems"] and not await work(newcomer)
     # Replaying the previously confirmed command must not widen its audience.
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    assert (await teacher.post(path + "/share", json=command)).status_code == 409
     assert not (await weekly(newcomer))["releasedItems"] and not await work(newcomer)
     with pilot_env.pilot.transaction(write=True) as db:
         db.execute("UPDATE guardians SET granted_ms=? WHERE guardian_id='guardian-a'", (pilot_env.time,))
@@ -154,14 +155,14 @@ async def test_guardian_change_and_recovery_never_regrant_a_release(pilot_env, t
 
 async def test_week_and_prior_week_follow_hong_kong_midnight_and_current_retention(pilot_env):
     teacher, _, path = await submitted(pilot_env)
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    await share(teacher, path, V1 | {"family": OPTIONS})
     pilot_env.advance(6 * DAY_MS + 8 * 3600000 - 1)
     family = await pilot_env.client("guardian-a")
     assert (await weekly(family))["coverage"]["assignments"] == 1
     pilot_env.advance(1)
     assert not (await weekly(family))["releasedItems"]
     teacher, _, path2 = await submitted(pilot_env, "New article")
-    await post(teacher, path2 + "/share", V1)
+    await share(teacher, path2, V1)
     week = await weekly(family)
     assert week["coverage"]["previousAssignments"] == 1
     assert week["summary"]["change"]["zh"] and week["summary"]["change"]["en"]
@@ -176,11 +177,11 @@ async def test_week_and_prior_week_follow_hong_kong_midnight_and_current_retenti
 @pytest.mark.parametrize("new_options", [OPTIONS, {"example": 0, "words": False, "scene": ""}])
 async def test_recovery_does_not_restore_a_superseded_release(pilot_env, tmp_path, new_options):
     teacher, _, path = await submitted(pilot_env)
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    await share(teacher, path, V1 | {"family": OPTIONS})
     snapshot(pilot_env.pilot, tmp_path / "broad.db")
     await post(teacher, path + "/unshare", V1)
     revision = (await work(teacher))[0]["recipients"][0]["versions"][0]["shareRevision"]
-    await post(teacher, path + "/share", V1 | {"shareRevision": revision, "family": new_options})
+    await share(teacher, path, V1 | {"shareRevision": revision, "family": new_options})
     restore(pilot_env.pilot, tmp_path / "broad.db", tmp_path / "narrow.db")
     with closing(sqlite3.connect(tmp_path / "narrow.db")) as db:
         assert not db.execute("SELECT * FROM assignment_shares").fetchall()
@@ -193,7 +194,7 @@ async def test_unrecorded_evaluation_is_not_backfilled_from_answers(pilot_env):
         db.execute("""UPDATE consents SET revoked_ms=? WHERE learner_id='student-a'
                       AND purpose='evaluation' AND authority='guardian'""", (pilot_env.time,))
     teacher, _, path = await submitted(pilot_env, hint=True)
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    await share(teacher, path, V1 | {"family": OPTIONS})
     family = await pilot_env.client("guardian-a")
     assert (await family.get(WEEK)).status_code == 404
     with pilot_env.pilot.transaction(write=True) as db:
@@ -207,7 +208,7 @@ async def test_unrecorded_evaluation_is_not_backfilled_from_answers(pilot_env):
 async def test_rebound_guardian_requires_a_new_explicit_release_without_waiting_for_cleanup(pilot_env):
     teacher, student, path = await submitted(pilot_env)
     family = await pilot_env.client("guardian-a")
-    await post(teacher, path + "/share", V1 | {"family": OPTIONS})
+    await share(teacher, path, V1 | {"family": OPTIONS})
     assert (await weekly(family))["releasedItems"]
     pilot_env.advance(1)
     with pilot_env.pilot.transaction(write=True) as db:
@@ -215,10 +216,11 @@ async def test_rebound_guardian_requires_a_new_explicit_release_without_waiting_
     assert not (await weekly(family))["releasedItems"]
     for client in (teacher, student):
         assert not (await work(client))[0]["recipients"][0]["versions"][0]["shared"]
-    assert (await teacher.post(path + "/share", json=V1 | {"family": OPTIONS})).status_code == 409
+    stale = await share_preview(teacher, path, V1 | {"family": OPTIONS, "shareRevision": 0})
+    assert (await teacher.post(path + "/share", json=stale)).status_code == 409
     revision = (await work(teacher))[0]["recipients"][0]["versions"][0]["shareRevision"]
-    await post(teacher, path + "/share", V1 | {"shareRevision": revision,
-                                               "family": {"example": 0, "words": False, "scene": ""}})
+    await share(teacher, path, V1 | {"shareRevision": revision,
+                                     "family": {"example": 0, "words": False, "scene": ""}})
     item, = (await weekly(family))["releasedItems"]
     assert not item["words"] and item["example"] is None and item["suggestion"] is None
 
@@ -226,7 +228,7 @@ async def test_rebound_guardian_requires_a_new_explicit_release_without_waiting_
 async def test_omitted_options_never_share_raw_answers_or_word_lists(pilot_env):
     teacher, _, path = await submitted(pilot_env)
     family = await pilot_env.client("guardian-a")
-    await post(teacher, path + "/share", V1)
+    await share(teacher, path, V1)
     version, = (await work(family))[0]["recipients"][0]["versions"]
     assert version["evidence"] == [] and "He finds it hard" not in str(version)
     item, = (await weekly(family))["releasedItems"]
@@ -237,7 +239,7 @@ async def test_omitted_options_never_share_raw_answers_or_word_lists(pilot_env):
 async def test_late_share_cannot_undo_withdrawal_even_after_restore(pilot_env, tmp_path):
     teacher, _, path = await submitted(pilot_env)
     family = await pilot_env.client("guardian-a")
-    command = V1 | {"family": OPTIONS}
+    command = await share_preview(teacher, path, V1 | {"family": OPTIONS})
     snapshot(pilot_env.pilot, tmp_path / "unpublished.db")
     await post(teacher, path + "/share", command)
     await post(teacher, path + "/unshare", V1)
@@ -251,7 +253,7 @@ async def test_late_share_cannot_undo_withdrawal_even_after_restore(pilot_env, t
         assert not db.execute("SELECT * FROM assignment_shares").fetchall()
     for stale in [0, False, -1, None]:
         assert (await teacher.post(path + "/share", json=command | {"shareRevision": stale})).status_code in (400, 409)
-    await post(teacher, path + "/share", V1 | {"shareRevision": revision})
+    await share(teacher, path, V1 | {"shareRevision": revision})
     assert (await work(family))[0]["recipients"][0]["versions"][0]["evidence"] == []
     assert (await teacher.post(path + "/unshare", json=V1)).status_code == 409
     assert (await weekly(family))["releasedItems"]

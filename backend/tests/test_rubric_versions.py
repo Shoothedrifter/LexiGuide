@@ -22,6 +22,13 @@ async def desk(client):
     return response.json()
 
 
+async def share_preview(teacher, work, version=1):
+    item = next(w for w in (await desk(teacher))["works"] if w["id"] == work["id"])
+    preview = next(v for v in item["versions"] if v["version"] == version)
+    return command(submissionVersion=version, shareRevision=preview["shareRevision"],
+                   shareAudience=preview["shareAudience"], shared=True)
+
+
 @pytest.fixture
 async def workshop(pilot_env):
     from lexiguide.extensions import set_extension
@@ -111,7 +118,7 @@ async def test_family_projection_frozen_withdrawal_rebinding_and_consent(worksho
     work = await assign(teacher, student)
     path = ROOT + "/" + work["id"]
     await send(student, path + "/submit", writing())
-    share = command(submissionVersion=1, shareRevision=0, shared=True)
+    share = await share_preview(teacher, work)
     assert (await student.post(path + "/share", json=share)).status_code == 404
     await send(teacher, path + "/share", share)
     await send(teacher, "/api/pilot/submissions/" + work["id"] + "/feedback", feedback())
@@ -125,7 +132,7 @@ async def test_family_projection_frozen_withdrawal_rebinding_and_consent(worksho
     await send(teacher, path + "/share", undo)
     assert (await teacher.post(path + "/share", json=share)).status_code == 409
     assert not (await desk(family))["works"]
-    renewed = command(submissionVersion=1, shareRevision=2, shared=True)
+    renewed = await share_preview(teacher, work)
     await send(teacher, path + "/share", renewed)
     assert "Add a start time." in str(await desk(family))
     pilot_env.advance(1)
@@ -189,7 +196,7 @@ async def test_export_erase_and_retention(workshop, pilot_env):
     work = await assign(teacher, student)
     path = ROOT + "/" + work["id"]
     await send(student, path + "/submit", writing())
-    await send(teacher, path + "/share", command(submissionVersion=1, shareRevision=0, shared=True))
+    await send(teacher, path + "/share", await share_preview(teacher, work))
     with pilot_env.pilot.transaction(write=True) as db:
         assert "Private rough draft" in str(export(db, "student-a", pilot_env.time))
         assert "Private rough draft" not in str(export(db, "student-b", pilot_env.time))
@@ -261,7 +268,8 @@ async def test_text_only_preview_cannot_release_feedback_returned_on_another_dev
     await send(student, path + "/submit", writing())
     preview, = (await desk(teacher))["works"][0]["versions"]
     assert preview["feedback"] is None
-    old = command(submissionVersion=1, shareRevision=preview["shareRevision"], shared=True)
+    old = command(submissionVersion=1, shareRevision=preview["shareRevision"],
+                  shareAudience=preview["shareAudience"], shared=True)
     note = feedback()
     review = "/api/pilot/submissions/" + work["id"] + "/feedback"
     # Hold the first device's text-only confirmation until device two commits a return.
@@ -270,7 +278,8 @@ async def test_text_only_preview_cannot_release_feedback_returned_on_another_dev
     assert not (await desk(family))["works"]
     confirmed, = (await desk(teacher))["works"][0]["versions"]
     assert confirmed["feedback"]["nextStep"] == "Add a start time."
-    fresh = command(submissionVersion=1, shareRevision=confirmed["shareRevision"], shared=True)
+    fresh = command(submissionVersion=1, shareRevision=confirmed["shareRevision"],
+                    shareAudience=confirmed["shareAudience"], shared=True)
     release = await send(teacher, path + "/share", fresh)
     assert "Add a start time." in str(await desk(family))
     await send(second_device, review, note)

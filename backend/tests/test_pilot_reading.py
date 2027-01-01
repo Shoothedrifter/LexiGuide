@@ -15,6 +15,13 @@ def action(version, kind="pick", value="p1s1"):
     return {"requestId": str(uuid4()), "version": version, "action": kind, "value": value}
 
 
+async def share_preview(student, key):
+    response = await student.get("/api/pilot/workspace")
+    assert response.is_success, response.text
+    item = next(a for a in response.json()["learners"][0]["attempts"] if a["attemptId"] == key)
+    return {"version": item["version"], "shareAudience": item["shareAudience"]}
+
+
 @pytest.mark.parametrize("days", [0, 30])
 def test_demo_reading_does_not_expire_early_or_wait_for_scheduled_cleanup(tmp_path, days):
     now = 1_800_000_000_000
@@ -70,8 +77,9 @@ async def test_pilot_open_resume_access_and_frozen_guardian_report(pilot_env):
     second_device = await pilot_env.client("student-a")
     assert (await second_device.post(ATTEMPTS, json={"pack": PACK})).json() == picked
     assert (await second_device.get(path)).json() == picked
-    assert (await student.post(path + "/share", json={"version": 2})).status_code == 409
-    assert (await student.post(path + "/share", json={"version": 1})).json() == {
+    preview = await share_preview(student, key)
+    assert (await student.post(path + "/share", json=preview | {"version": 2})).status_code == 409
+    assert (await student.post(path + "/share", json=preview)).json() == {
         "attemptId": key, "sharedVersion": 1}
     reason = action(1, "reason", "This explanation has not been shared.")
     assert (await student.post(path + "/actions", json=reason)).status_code == 200

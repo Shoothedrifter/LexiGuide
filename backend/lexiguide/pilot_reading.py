@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request
 
-from .access_policy import authorize, deny
+from .access_policy import audience_stamp, authorize, deny, guardian_audience, reading_shared_with
 from .consents import is_synthetic
 from .contracts import is_integer, iso_time
 from .errors import ApiError
@@ -26,7 +26,7 @@ def raw_attempt(request, db, attempt, action):
         deny()
     if action == "report" and "guardian" in principal.roles:
         action = "shared"
-        if row["shared_version"] is None:
+        if not reading_shared_with(db, attempt, principal.user_id):
             deny()
     authorize(db, principal, action, row["learner_id"], "reading", request.app.state.pilot.now_ms())
     if row["assignment_id"]:
@@ -125,14 +125,24 @@ def pilot_reading_router():
     @router.post("/{attempt}/share")
     async def share(attempt: str, request: Request):
         data = await read_json(request)
-        if set(data) != {"version"} or not is_integer(data["version"], 1):
+        if (set(data) - {"version", "shareAudience"} or not is_integer(data.get("version"), 1)
+                or ("shareAudience" in data and not isinstance(data["shareAudience"], str))):
             invalid()
-        with request.app.state.pilot.transaction(write=True) as db:
-            raw_attempt(request, db, attempt, "share")
+        pilot = request.app.state.pilot
+        with pilot.transaction(write=True) as db:
+            _, row = raw_attempt(request, db, attempt, "share")
             version = db.execute("SELECT COUNT(*) FROM events WHERE attempt=?", (attempt,)).fetchone()[0]
             if data["version"] != version:
                 raise ApiError(409, "VERSION_CONFLICT", "Reading changed in another window.", version)
+            audience = guardian_audience(db, row["learner_id"], pilot.now_ms())
+            if not audience:
+                deny()
+            if data.get("shareAudience") != audience_stamp(attempt, version, audience):
+                raise ApiError(409, "VERSION_CONFLICT", "Refresh before sharing with guardians.", version)
             db.execute("UPDATE attempt_context SET shared_version=? WHERE attempt_id=?", (version, attempt))
+            db.execute("DELETE FROM personal_reading_shares WHERE attempt_id=?", (attempt,))
+            db.executemany("INSERT INTO personal_reading_shares VALUES (?,?,?)",
+                           [(attempt, guardian, granted) for guardian, granted in audience])
         request.app.state.reading.notify()
         return {"attemptId": attempt, "sharedVersion": version}
 
@@ -158,6 +168,9 @@ def pilot_reading_router():
                 remaining = deadline - loop.time()
                 if remaining <= 0:
                     return {"version": version}
+            # Browsers abort the poll when leaving a report. Stop polling SQLite too.
+            if await request.is_disconnected():
+                return {"version": version}
             # No read transaction spans a wait. Revocations need no reading write to wake this poll.
             try:
                 await asyncio.wait_for(changed.wait(), min(remaining, .25))

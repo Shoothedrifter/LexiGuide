@@ -132,7 +132,7 @@ async def test_restore_keeps_newer_submissions_only_when_still_allowed_and_erase
     path = writing.ROOT + "/" + work["id"]
     await writing.send(student, path + "/submit", writing.writing())
     await writing.send(
-        teacher, path + "/share", writing.command(submissionVersion=1, shareRevision=0, shared=True)
+        teacher, path + "/share", await writing.share_preview(teacher, work)
     )
     channel = (await inbox.thread(teacher))["id"]
     assert (await teacher.post(f"{inbox.ROOT}/{channel}/messages", json=inbox.message())).is_success

@@ -9,6 +9,8 @@ from uuid import uuid4
 import httpx
 import pytest
 
+from test_pilot_reading import share_preview
+
 DAY = 86_400_000
 REQUESTS = "/api/me/data-requests"
 ATTEMPTS = "/api/pilot/attempts"
@@ -49,7 +51,7 @@ async def work(client, private, *, share=True):
                                                       "action": "pick", "value": "p3s2" if share else "seed1"})
     assert pick.is_success, pick.text
     if share:
-        shared = await client.post(path + "/share", json={"version": 1})
+        shared = await client.post(path + "/share", json=await share_preview(client, attempt))
         assert shared.is_success, shared.text
     reason = await client.post(path + "/actions", json={"requestId": str(uuid4()), "version": 1,
                                                         "action": "reason", "value": private})

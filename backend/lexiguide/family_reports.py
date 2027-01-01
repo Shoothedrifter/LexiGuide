@@ -50,12 +50,18 @@ def erase_family_records(db, learner):
 
 def cleanup_family_records(db, now, days):
     # Removing a binding invalidates its frozen shares, even if the same user returns later.
+    # A pre-upgrade snapshot still runs retention on a schema-021 copy.
+    if db.execute("SELECT 1 FROM schema_migrations WHERE version=22").fetchone():
+        db.execute("""DELETE FROM personal_reading_shares WHERE (attempt_id,guardian_id) NOT IN
+            (SELECT attempt_id,guardian_id FROM active_reading_shares)""")
     db.execute("""DELETE FROM assignment_shares AS h WHERE shared_ms<? OR NOT EXISTS (
         SELECT 1 FROM guardians g WHERE g.guardian_id=h.guardian_id AND g.learner_id=h.learner_id
         AND g.revoked_ms IS NULL AND g.granted_ms<=h.shared_ms)""", (now - days * DAY_MS,))
 
 
 def restore_family_records(db, now):
+    db.execute("""DELETE FROM main.personal_reading_shares WHERE (attempt_id,guardian_id,granted_ms) NOT IN
+        (SELECT attempt_id,guardian_id,granted_ms FROM live.active_reading_shares)""")
     # A publication made again with different selections is not the original grant.
     keys = "assignment_id,learner_id,version,guardian_id"
     db.execute(f"""DELETE FROM main.assignment_shares WHERE ({keys}) IN (

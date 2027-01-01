@@ -127,7 +127,7 @@ async def test_restore_drops_a_revoked_class_without_losing_personal_work_or_a_s
     work = await writing.assign(teacher, pupil)
     path = writing.ROOT + "/" + work["id"]
     await writing.send(pupil, path + "/submit", writing.writing())
-    await writing.send(teacher, path + "/share", writing.command(submissionVersion=1, shareRevision=0, shared=True))
+    await writing.send(teacher, path + "/share", await writing.share_preview(teacher, work))
     card = await games.finished(pupil)
     await games.send(teacher, games.WALL, games.wall("open", 0))
     await games.send(pupil, games.WALL, games.wall("share", 1, showcaseId=card["id"]))

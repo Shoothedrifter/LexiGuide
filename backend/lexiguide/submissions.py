@@ -1,6 +1,5 @@
 """Immutable revision boundaries over the append-only practice event stream."""
-from .access_policy import deny
-from .consents import is_guardian
+from .access_policy import audience_stamp, deny, guardian_audience
 from .contracts import is_integer, is_uuid
 from .errors import ApiError
 from .evidence_reading import invalid, question_state, reviewed_questions
@@ -57,20 +56,20 @@ def submit(db, row, data, now):
     return {"version": version}
 
 
-def _advance_release(db, key, expected):
+def _advance_release(db, key, expected=None):
     # All release changes run under the assignment write transaction. The
     # revision survives withdrawal and is independent of the student's version.
     current = db.execute("""SELECT revision FROM family_release_revisions
         WHERE assignment_id=? AND learner_id=? AND version=?""", key).fetchone()
     revision = current[0] if current else 0
-    if expected != revision:
+    if expected is not None and expected != revision:
         conflict(revision)
     db.execute("""INSERT INTO family_release_revisions VALUES (?,?,?,?)
         ON CONFLICT (assignment_id, learner_id, version) DO UPDATE SET revision=excluded.revision""",
         (*key, revision + 1))
 
 
-def review(db, row, actor, data, now, *, share):
+def review(db, row, actor, data, now, *, share, cutoff_ms):
     """A return and a share each reference one specific revision, never 'latest'."""
     fields = {"learnerId", "version"} if share else {"learnerId", "version", "feedback"}
     # Only rows migrated from C04 carry a NULL (full-version) example selection.
@@ -78,6 +77,10 @@ def review(db, row, actor, data, now, *, share):
     if share and "shareRevision" in data:
         fields.add("shareRevision")
         if not is_integer(data["shareRevision"], 0, 2**31 - 1):
+            invalid()
+    if share and "shareAudience" in data:
+        fields.add("shareAudience")
+        if not isinstance(data["shareAudience"], str):
             invalid()
     if share and "family" in data:
         fields.add("family")
@@ -97,28 +100,30 @@ def review(db, row, actor, data, now, *, share):
         deny()
     prior = db.execute("""SELECT feedback FROM assignment_returns
             WHERE assignment_id=? AND learner_id=? AND version=?""", key).fetchone()
+    # A new binding must not inherit or be blocked by an expired grant while
+    # the next scheduled retention sweep is still pending.
+    db.execute("""DELETE FROM assignment_shares AS h WHERE assignment_id=? AND learner_id=? AND version=?
+        AND (h.shared_ms<? OR NOT EXISTS (SELECT 1 FROM guardians g JOIN users u ON u.id=g.guardian_id
+            WHERE g.guardian_id=h.guardian_id AND g.learner_id=h.learner_id AND g.granted_ms<=h.shared_ms
+            AND g.revoked_ms IS NULL AND u.active=1 AND u.role='guardian'))""", (*key, cutoff_ms))
+    shared = db.execute("""SELECT 1 FROM assignment_shares
+        WHERE assignment_id=? AND learner_id=? AND version=?""", key).fetchone()
     if share:
-        guardians = [g[0] for g in db.execute("SELECT guardian_id FROM guardians WHERE learner_id=?", (key[1],))
-                     if is_guardian(db, g[0], key[1], now)]
+        guardians = guardian_audience(db, key[1], now)
         if not guardians:
             deny()
-        # A new binding for the same ID must not inherit or be blocked by the
-        # earlier grant, even before the next scheduled retention sweep.
-        db.execute("""DELETE FROM assignment_shares AS h WHERE assignment_id=? AND learner_id=? AND version=?
-            AND NOT EXISTS (SELECT 1 FROM guardians g JOIN users u ON u.id=g.guardian_id
-                WHERE g.guardian_id=h.guardian_id AND g.learner_id=h.learner_id AND g.granted_ms<=h.shared_ms
-                AND g.revoked_ms IS NULL AND u.active=1 AND u.role='guardian')""", key)
+        if data.get("shareAudience") != audience_stamp(key[:2], key[2], guardians):
+            conflict(row["version"])
         # Freeze the entire audience as well as the selected fields on the first
         # release. An explicit withdrawal is required before widening either.
-        if db.execute("""SELECT 1 FROM assignment_shares
-                WHERE assignment_id=? AND learner_id=? AND version=?""", key).fetchone():
+        if shared:
             return {"version": key[2]}
         _advance_release(db, key, data.get("shareRevision", 0))
         db.executemany("""INSERT INTO assignment_shares
             (assignment_id, learner_id, version, teacher_id, guardian_id, with_feedback, shared_ms,
              example_number, with_words, home_scene) VALUES (?,?,?,?,?,?,?,?,?,?)""",
                        [(*key, actor.user_id, guardian, int(bool(prior)), now, example, words, scene)
-                        for guardian in guardians])
+                        for guardian, _ in guardians])
     else:
         feedback = data["feedback"]
         if not isinstance(feedback, str) or not feedback.strip() or len(feedback) > 1000:
@@ -127,6 +132,10 @@ def review(db, row, actor, data, now, *, share):
             conflict(row["version"])
         if not prior:
             db.execute("INSERT INTO assignment_returns VALUES (?,?,?,?,?,?)", (*key, actor.user_id, feedback, now))
+            # A new return changes an unpublished preview. A published version
+            # stays frozen, with its original withdrawal revision.
+            if not shared:
+                _advance_release(db, key)
     return {"version": key[2]}
 
 
@@ -145,24 +154,25 @@ def unshare(db, row, data):
     return {"version": key[2]}
 
 
-def versions(db, row, guardian=None, *, teacher=False):
+def versions(db, row, guardian=None, *, teacher=False, audience=None, cutoff_ms=0):
     """No raw activity log, live draft or unshared teacher notes reach a family."""
     rows = db.execute("""SELECT s.*, r.feedback,
             EXISTS (SELECT 1 FROM assignment_shares h JOIN guardians g USING(guardian_id,learner_id)
                 JOIN users u ON u.id=g.guardian_id AND u.active=1 AND u.role='guardian'
                 WHERE h.assignment_id=s.assignment_id AND h.learner_id=s.learner_id AND h.version=s.version
-                AND g.granted_ms<=h.shared_ms AND g.revoked_ms IS NULL) AS shared,
+                AND h.shared_ms>=? AND g.granted_ms<=h.shared_ms AND g.revoked_ms IS NULL) AS shared,
             h.with_feedback, h.example_number, coalesce(f.revision,0) AS share_revision FROM assignment_submissions s
         JOIN attempts a ON a.id=s.attempt_id AND a.pack=? AND a.updated>=?
         LEFT JOIN assignment_returns r USING (assignment_id,learner_id,version)
         LEFT JOIN family_release_revisions f USING (assignment_id,learner_id,version)
         LEFT JOIN assignment_shares h ON h.assignment_id=s.assignment_id AND h.learner_id=s.learner_id
-            AND h.version=s.version AND h.guardian_id=?
+            AND h.version=s.version AND h.guardian_id=? AND h.shared_ms>=?
         WHERE s.assignment_id=? AND s.learner_id=? AND (? IS NULL OR EXISTS (
             SELECT 1 FROM guardians g WHERE g.guardian_id=h.guardian_id AND g.learner_id=h.learner_id
             AND g.granted_ms<=h.shared_ms AND g.revoked_ms IS NULL))
         ORDER BY s.version DESC""",
-        (row["pack_version"], row["cutoff"], guardian, row["assignment_id"], row["learner_id"], guardian))
+        (cutoff_ms, row["pack_version"], row["cutoff"], guardian, cutoff_ms,
+         row["assignment_id"], row["learner_id"], guardian))
     result = []
     for revision in rows:
         events = db.execute("SELECT * FROM events WHERE attempt=? AND seq<=? ORDER BY seq",
@@ -178,4 +188,7 @@ def versions(db, row, guardian=None, *, teacher=False):
                        "evidence": evidence})
         if teacher:
             result[-1]["shareRevision"] = revision["share_revision"]
+            if audience is not None:
+                key = (row["assignment_id"], row["learner_id"])
+                result[-1]["shareAudience"] = audience_stamp(key, revision["version"], audience)
     return result

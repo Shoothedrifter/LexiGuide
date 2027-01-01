@@ -8,7 +8,7 @@ const root = '/api/pilot/assignments'
 type Group = { id: string; name: string; members: string[] }
 type Class = { id: string; members: string[]; groups: Group[] }
 type Revision = {
-  version: number; reflection: string; shared: boolean; shareRevision?: number; feedback: string | null
+  version: number; reflection: string; shared: boolean; shareRevision?: number; shareAudience?: string; feedback: string | null
   evidence: { number: number; question: string; sentence: string; reason: string; hints: number }[]
 }
 type Recipient = {
@@ -218,11 +218,11 @@ function Version({ item, path, learnerId, teacher, available, t, busy, save }: C
         <p>{t('Shared with family', '已與家長分享')}</p>
         <button disabled={busy} onClick={() => void save(path + '/unshare', release)}>
           {t('Withdraw version ' + item.version + ' from family', '撤回家長分享版本 ' + item.version)}</button>
-      </div> : available && <form onSubmit={event => {
+      </div> : available && <form key={item.shareAudience} onSubmit={event => {
         event.preventDefault()
         const data = new FormData(event.currentTarget)
         const family = { example: Number(data.get('example')), words: data.has('words'), scene: data.get('scene') }
-        void save(path + '/share', { ...release, family })
+        void save(path + '/share', { ...release, shareAudience: item.shareAudience, family })
       }}>
         <p>{t('Share this version’s reflection and feedback already returned. Only the question you select will include the learner’s answer in classwork.',
           '分享此版本的閱讀心得及已批回的評語。家長只會在作業中看到所選例題的作答。')}</p>

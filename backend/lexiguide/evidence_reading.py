@@ -489,8 +489,14 @@ def reading_router(read_json, limiter):
             result = store.report(token)
             if result["version"] != after:
                 return result
-            try:
-                await asyncio.wait_for(changed.wait(), max(0, deadline - asyncio.get_running_loop().time()))
-            except TimeoutError:
-                return {"version": after}
+            # A closed tab sends no more events. Check the connection without
+            # re-reading the database unless the event stream has actually changed.
+            while not changed.is_set():
+                remaining = deadline - asyncio.get_running_loop().time()
+                if remaining <= 0 or await request.is_disconnected():
+                    return {"version": after}
+                try:
+                    await asyncio.wait_for(changed.wait(), min(remaining, .25))
+                except TimeoutError:
+                    pass
     return router

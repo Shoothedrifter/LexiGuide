@@ -5,7 +5,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Request
 
-from .access_policy import deny
+from .access_policy import audience_stamp, deny, guardian_audience
 from .assignments import _member, _roster, _teacher
 from .consents import is_guardian
 from .contracts import is_integer, is_uuid
@@ -187,7 +187,7 @@ def _releases(db, work, version):
         WHERE h.work_id=? AND h.version=? AND g.revoked_ms IS NULL""", (work, version)).fetchall()
 
 
-def _project(db, row, cutoff, role, guardian=None):
+def _project(db, row, cutoff, role, guardian=None, *, recipients=None):
     work = {"id": row["id"], "learnerId": row["learner_id"], "versions": []}
     for v in db.execute("""SELECT * FROM er_versions WHERE work_id=? AND submitted_ms>=?
                            ORDER BY version DESC""", (row["id"], cutoff)):
@@ -202,6 +202,7 @@ def _project(db, row, cutoff, role, guardian=None):
             version["shared"] = bool(audience)
         if role == "teacher":
             version["shareRevision"] = v["share_revision"]
+            version["shareAudience"] = audience_stamp(row["id"], v["version"], recipients)
         if role == "student":
             version["draft"] = draft
         work["versions"].append(version)
@@ -308,11 +309,27 @@ def _review(db, row, data, cutoff):
     return {"version": current["version"]}
 
 
-def _share(db, row, data, now, cutoff):
-    _fields(data, "submissionVersion shareRevision shared requestId")
+def _share_audience(db, row, data, now):
+    fields = "submissionVersion shareRevision shared requestId"
+    if "shareAudience" in data:
+        if data.get("shared") is not True or not isinstance(data["shareAudience"], str):
+            invalid()
+        fields += " shareAudience"
+    _fields(data, fields)
     if (not is_integer(data["submissionVersion"], 1, 2**31 - 1)
             or not is_integer(data["shareRevision"], 0) or type(data["shared"]) is not bool):
         invalid()
+    if not data["shared"]:
+        return []
+    audience = guardian_audience(db, row["learner_id"], now)
+    if not audience:
+        deny()
+    if data.get("shareAudience") != audience_stamp(row["id"], data["submissionVersion"], audience):
+        conflict(row["version"])
+    return audience
+
+
+def _share(db, row, data, audience, cutoff):
     key = (row["id"], data["submissionVersion"])
     version = db.execute("SELECT * FROM er_versions WHERE work_id=? AND version=? AND submitted_ms>=?",
                          (*key, cutoff)).fetchone()
@@ -321,14 +338,9 @@ def _share(db, row, data, now, cutoff):
     if data["shareRevision"] != version["share_revision"] or bool(_releases(db, *key)) == data["shared"]:
         conflict(version["share_revision"])
     db.execute("DELETE FROM er_shares WHERE work_id=? AND version=?", key)
-    if data["shared"]:
-        pupil = row["learner_id"]
-        audience = [(*key, g[0], g[1], int(bool(version["feedback"]))) for g in
-                    db.execute("SELECT guardian_id,granted_ms FROM guardians WHERE learner_id=?", (pupil,))
-                    if is_guardian(db, g[0], pupil, now)]
-        if not audience:
-            deny()
-        db.executemany("INSERT INTO er_shares VALUES (?,?,?,?,?)", audience)
+    if audience:
+        db.executemany("INSERT INTO er_shares VALUES (?,?,?,?,?)",
+                       [(*key, guardian, granted, int(bool(version["feedback"]))) for guardian, granted in audience])
     db.execute("UPDATE er_versions SET share_revision=share_revision+1 WHERE work_id=? AND version=?", key)
     return {"shareRevision": version["share_revision"] + 1}
 
@@ -376,7 +388,8 @@ def router():
             works = []
             for row in _rows(db, cutoff, school=p.school_id, learner=p.user_id if role == "student" else None):
                 if _allowed(pilot, db, p, row, now):
-                    item = _project(db, row, cutoff, role, guardian)
+                    recipients = guardian_audience(db, row["learner_id"], now) if role == "teacher" else None
+                    item = _project(db, row, cutoff, role, guardian, recipients=recipients)
                     if item:
                         works.append(item)
             catalog = CANDIDATES if role == "teacher" else [
@@ -406,9 +419,11 @@ def router():
             receipt_key = (p.user_id, data["requestId"])
             digest = sha256(json.dumps([action, work_id, data], sort_keys=True).encode()).hexdigest()
             prior = db.execute("SELECT * FROM er_receipts WHERE actor_id=? AND request_id=?", receipt_key).fetchone()
+            if prior and prior["digest"] != digest:
+                conflict(0)
+            if action == "share":
+                audience = _share_audience(db, row, data, now)
             if prior:
-                if prior["digest"] != digest:
-                    conflict(0)
                 result = json.loads(prior["result"])
                 if action == "share":
                     key = (work_id, data["submissionVersion"])
@@ -428,7 +443,7 @@ def router():
             elif action == "feedback":
                 result = _review(db, row, data, cutoff)
             else:
-                result = _share(db, row, data, now, cutoff)
+                result = _share(db, row, data, audience, cutoff)
             task_id = row["task_id"] if work_id else result["taskId"]
             db.execute("INSERT INTO er_receipts VALUES (?,?,?,?,?,?,?)",
                        (*receipt_key, digest, task_id, work_id, json.dumps(result), now))
