@@ -1,0 +1,202 @@
+"""Pilot-only data rights. Export at download time; erase under a durable deny record."""
+from __future__ import annotations
+
+import sqlite3
+from uuid import uuid4
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from .contracts import is_uuid, iso_time
+from .errors import ApiError
+from .retention import DAY_MS
+
+
+def erase_learner(db, learner):
+    """Run in one transaction, both on the live store and on an isolated recovery copy."""
+    if not db.execute("SELECT 1 FROM erasure_ledger WHERE learner_id=?", (learner,)).fetchone():
+        raise ValueError("Erasure not accepted")
+    db.execute("DELETE FROM learning_facts WHERE learner_id=?", (learner,))
+    db.execute("DELETE FROM measurement_allocations WHERE learner_id=?", (learner,))
+    # events and attempt_context (including the shared version) cascade from attempts.
+    db.execute("DELETE FROM attempts WHERE id IN (SELECT attempt_id FROM attempt_context WHERE learner_id=?)",
+               (learner,))
+    db.execute("DELETE FROM data_requests WHERE learner_id=? AND kind='export'", (learner,))
+    db.execute("DELETE FROM consents WHERE learner_id=?", (learner,))
+    db.execute("DELETE FROM guardians WHERE learner_id=?", (learner,))
+    db.execute("DELETE FROM memberships WHERE user_id=?", (learner,))
+    db.execute("DELETE FROM sessions WHERE user_id=?", (learner,))
+    db.execute("DELETE FROM invitations WHERE user_id=?", (learner,))
+    db.execute("UPDATE users SET active=0 WHERE id=?", (learner,))
+
+
+def _receipt(db, identifier, actor=None, now=None):
+    row = db.execute("SELECT * FROM data_requests WHERE id=? AND (? IS NULL OR requester_id=?)",
+                     (identifier, actor, actor)).fetchone()
+    if not row:
+        raise ApiError(404, "NOT_FOUND", "Request unavailable.")
+    if actor and row["kind"] == "erase" and row["status"] != "done" and actor != row["learner_id"]:
+        from .consents import is_guardian
+        # The learner is frozen, but a still-bound guardian may follow up.
+        # After revocation only the offline operator may resume the accepted work.
+        if not is_guardian(db, actor, row["learner_id"], now):
+            raise ApiError(404, "NOT_FOUND", "Request unavailable.")
+    return row
+
+
+def _status(db, row):
+    result = {"id": row["id"], "kind": row["kind"], "status": row["status"]}
+    if row["kind"] == "erase":
+        result["backupExpiresMs"] = db.execute(
+            "SELECT backup_expires_ms FROM erasure_ledger WHERE learner_id=?", (row["learner_id"],)).fetchone()[0]
+    return result
+
+
+def process_erasure(pilot, identifier):
+    """The receipt and deny record were committed before this restartable work began."""
+    with pilot.transaction(write=True) as db:
+        row = _receipt(db, identifier)
+        if row["kind"] != "erase":
+            raise ApiError(409, "NOT_RETRYABLE", "Request unavailable.")
+        if row["status"] == "done":
+            return _status(db, row)
+        db.execute("UPDATE data_requests SET status='running', updated_ms=? WHERE id=?",
+                   (pilot.now_ms(), identifier))
+    try:
+        with pilot.transaction(write=True) as db:
+            erase_learner(db, row["learner_id"])
+            db.execute("UPDATE data_requests SET status='done', updated_ms=? WHERE id=?",
+                       (pilot.now_ms(), identifier))
+    except sqlite3.Error:
+        # Keep the deny record even when an individual table cannot be cleaned.
+        with pilot.transaction(write=True) as db:
+            db.execute("UPDATE data_requests SET status='failed', updated_ms=? WHERE id=? AND status!='done'",
+                       (pilot.now_ms(), identifier))
+    with pilot.transaction() as db:
+        return _status(db, _receipt(db, identifier))
+
+
+def cleanup_rights(pilot):
+    now = pilot.now_ms()
+    with pilot.transaction(write=True) as db:
+        db.execute("DELETE FROM pilot_backups WHERE expires_ms<?", (now,))
+        db.execute("""DELETE FROM data_requests WHERE status='done' AND
+            ((kind='export' AND created_ms<?) OR (kind='erase' AND learner_id IN
+            (SELECT learner_id FROM erasure_ledger WHERE backup_expires_ms<?)))""",
+                   (now - pilot.settings.retention_days * DAY_MS, now))
+
+
+def _export(db, actor, learner, now, retention_days):
+    from .consents import has_consent
+
+    personal = actor.user_id == learner
+    attempts = []
+    for row in db.execute("""SELECT a.id, c.pack_version, c.policy_version, c.shared_version
+          FROM attempts a JOIN attempt_context c ON c.attempt_id=a.id
+          WHERE c.learner_id=? AND a.pack=c.pack_version AND a.updated>=? AND (? OR c.shared_version IS NOT NULL)
+          ORDER BY a.updated, a.id""", (learner, iso_time(now - retention_days * DAY_MS), personal)):
+        events = db.execute("""SELECT seq, question, action, value, outcome, at FROM events
+            WHERE attempt=? AND (? OR seq<=?) ORDER BY seq""", (row["id"], personal, row["shared_version"]))
+        attempts.append({"packVersion": row["pack_version"], "policyVersion": row["policy_version"],
+                         "events": [dict(event) for event in events]})
+    facts, allocations = [], []
+    if personal and has_consent(db, learner, "evaluation", now):
+        facts = [dict(row) for row in db.execute("""SELECT source, seq, kind, question_id AS questionId,
+            skill_id AS skillId, pack_version AS packVersion, policy_version AS policyVersion,
+            purpose, support_level AS supportLevel, first_pick AS firstPick, unassisted_first AS unassistedFirst, transfer, elapsed_ms AS elapsedMs,
+            occurred_ms AS occurredMs, outcome_code AS outcomeCode FROM learning_facts
+            WHERE learner_id=? AND expires_ms>=? ORDER BY occurred_ms, stream_id, seq, source""", (learner, now))]
+        allocations = [dict(row) for row in db.execute("""SELECT wave, item_version AS itemVersion, purpose, status
+            FROM measurement_allocations WHERE learner_id=? AND expires_ms>=? ORDER BY wave, item_version""",
+                                                       (learner, now))]
+    return {"exportedAt": iso_time(now), "attempts": attempts, "facts": facts, "allocations": allocations}
+
+
+def _invalid():
+    raise ApiError(400, "BAD_REQUEST", "Invalid data request.")
+
+
+def data_rights_router():
+    from .access_policy import authorize
+    from .app import read_json
+    from .identity import principal_for, reauthenticate
+
+    router = APIRouter(prefix="/api/me/data-requests")
+
+    @router.post("")
+    async def submit(request: Request):
+        data = await read_json(request)
+        pilot = request.app.state.pilot
+        with pilot.transaction(write=True) as db:
+            actor = principal_for(request, db)
+            learner = data.get("learnerId", actor.user_id)
+            kind, key = data.get("kind"), data.get("requestId")
+            if (set(data) - {"kind", "requestId", "learnerId", "code"} or kind not in ("export", "erase")
+                    or not is_uuid(key) or not isinstance(learner, str) or not 0 < len(learner) <= 128
+                    or (kind == "export" and "code" in data)):
+                _invalid()
+            prior = db.execute("SELECT * FROM data_requests WHERE requester_id=? AND request_id=?",
+                               (actor.user_id, key)).fetchone()
+            now = pilot.now_ms()
+            if prior:
+                if (kind, learner) != (prior["kind"], prior["learner_id"]):
+                    raise ApiError(409, "IDEMPOTENCY_CONFLICT", "Request already used.")
+                if kind == "export":
+                    authorize(db, actor, "export", learner, "reading", now)
+                return _status(db, _receipt(db, prior["id"], actor.user_id, now))
+            identifier = str(uuid4())
+            if kind == "erase":
+                authorize(db, actor, "erase", learner, "reading", now)
+                reauthenticate(db, actor, data.get("code"), now)
+                # Respect older snapshots even when the backup window was subsequently shortened.
+                expiry = now + pilot.settings.pilot_backup_days * DAY_MS
+                db.execute("""INSERT INTO erasure_ledger VALUES (?, ?,
+                           max(?, coalesce((SELECT max(expires_ms) FROM pilot_backups), 0)))""",
+                           (learner, now, expiry))
+            else:
+                authorize(db, actor, "export", learner, "reading", now)
+            db.execute("INSERT INTO data_requests VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                       (identifier, actor.user_id, key, learner, kind, "pending" if kind == "erase" else "done", now, now))
+            if kind == "export":
+                return _status(db, _receipt(db, identifier))
+        return process_erasure(pilot, identifier)
+
+    @router.get("/{identifier}")
+    async def status(identifier: str, request: Request):
+        pilot = request.app.state.pilot
+        with pilot.transaction() as db:
+            actor = principal_for(request, db)
+            row = _receipt(db, identifier, actor.user_id, pilot.now_ms())
+            if row["kind"] == "export":
+                authorize(db, actor, "export", row["learner_id"], "reading", pilot.now_ms())
+            return _status(db, row)
+
+    @router.post("/{identifier}/download")
+    async def download(identifier: str, request: Request):
+        data = await read_json(request)
+        pilot = request.app.state.pilot
+        with pilot.transaction(write=True) as db:
+            actor = principal_for(request, db)
+            row = _receipt(db, identifier, actor.user_id, pilot.now_ms())
+            now = pilot.now_ms()
+            if (row["kind"] != "export" or row["status"] != "done" or set(data) != {"code"}
+                    or row["created_ms"] < now - pilot.settings.retention_days * DAY_MS):
+                _invalid()
+            authorize(db, actor, "export", row["learner_id"], "reading", now)
+            reauthenticate(db, actor, data["code"], now)
+            result = _export(db, actor, row["learner_id"], now, pilot.settings.retention_days)
+            return JSONResponse(result, headers={"Cache-Control": "no-store",
+                "Content-Disposition": 'attachment; filename="lexiguide-data.json"'})
+
+    @router.post("/{identifier}/retry")
+    async def retry(identifier: str, request: Request):
+        pilot = request.app.state.pilot
+        with pilot.transaction() as db:
+            actor = principal_for(request, db)
+            # Only finish an already approved erasure. No new grant is inferred.
+            row = _receipt(db, identifier, actor.user_id, pilot.now_ms())
+            if row["kind"] != "erase":
+                _invalid()
+        return process_erasure(pilot, identifier)
+
+    return router
