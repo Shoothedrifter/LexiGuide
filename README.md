@@ -52,6 +52,10 @@ React + TypeScript + Vite（界面、收音、按服务端快照恢复）
 
 ## ▶️ 运行
 
+[三角色阅读演练](docs/operations/PILOT_REHEARSAL.md)使用本机合成名册。安装依赖后运行 `npm run pilot:rehearse`，打开 [Ahafox 本机预览](http://127.0.0.1:58497/)，可依次体验学生作答、教师复核和家长查看。日常预览使用独立的本机 PostgreSQL，重新启动会保留账号、已保存的作答和注册码使用状态。个人学习者选 Student，自选用户名并留空 Invitation code。学校用户请使用[同一行的名册用户名和邀请码](docs/operations/PILOT_REGISTRATION_CODES.md)注册。已注册的账号继续用原用户名和密码 Log in。演练中的第三方登录仅作模拟。
+
+[学校版 Pilot 存储与微信登录](docs/operations/PILOT_POSTGRES_WECHAT.md)介绍 PostgreSQL 初始化、旧库迁移、微信网站应用配置及教师首次绑定。学校模式没有配置微信凭据时，扫码入口会显示尚未开通。
+
 香港黑客松演示环境的部署步骤见 [香港服务器部署](docs/operations/HONG_KONG_DEPLOYMENT.md)。
 
 ```bash
@@ -110,7 +114,7 @@ npm run eval:answers    # 历史答案泄露场景的真实 HTTP 回归
 
 备用模型环境变量接受最多三个逗号分隔的模型 ID，可用空值清空列表。使用其他 OpenAI 兼容上游时，可显式配置该上游可用的模型与备选。审计记录保留 `calls[].stage`、模型 ID、耗时和可选 HTTP 错误码，方便区分生成、判定、重写和材料选题。
 
-当前无账号体系，会话 id 是访问凭据；自定义头只防浏览器跨站请求，IP/会话/全局限流降低滥用速率，不能当作账单硬上限。原型只用测试档案，真实学生使用前仍需完成家长同意流程。
+普通演示模式没有 Pilot 账号体系，会话 id 是访问凭据。自定义头只防浏览器跨站请求，IP/会话/全局限流降低滥用速率，不能当作账单硬上限。原型只用测试档案，真实学生使用前仍需完成家长同意流程。
 
 ### 材料阅读器
 

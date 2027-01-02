@@ -325,13 +325,22 @@ def ferry_available(*, synthetic=True):
 
 
 def pilot_versions(pilot, db, learner):
-    """Only the isolated fixture roster inherits demo access. Approved entries require school-pilot scope at load."""
+    """Do not extend a school's content licence to an independent learner."""
+    mode = pilot.settings.pilot_access_mode
+    if mode != "legacy" and db.execute(
+            "SELECT 1 FROM personal_learners WHERE user_id=?", (learner,)).fetchone():
+        # A New City is available only in the local synthetic rehearsal.
+        # The production catalogue currently has no individually licensed packs.
+        return ("reading-01.v1",) if mode == "rehearsal" and "reading-01.v1" in practice_versions() else ()
     if not has_consent(db, learner, "reading", pilot.now_ms()):
         return ()
     versions = practice_versions()
-    if is_synthetic(pilot, db, learner):
+    if mode == "rehearsal":
+        return ("reading-01.v1",) if "reading-01.v1" in versions and is_synthetic(pilot, db, learner) else ()
+    if mode == "legacy" and is_synthetic(pilot, db, learner):
         return versions
-    return tuple(v for v in versions if CATALOG.packs[v].review_status == "approved")
+    approved = tuple(v for v in versions if CATALOG.packs[v].review_status == "approved")
+    return approved[:1] if mode == "school" else approved
 
 
 def _available_versions(request):

@@ -254,7 +254,7 @@ def test_offline_retry_picks_up_interrupted_erasure_and_restores_without_stale_a
     from lexiguide.config import get_settings
     from lexiguide.pilot_db import PilotDB
 
-    args = {"APP_PROFILE": "pilot", "PILOT_ORIGIN": "https://school.test",
+    args = {"APP_PROFILE": "pilot", "PILOT_STORAGE": "sqlite-legacy", "PILOT_ORIGIN": "https://school.test",
             "PILOT_IDENTITY_SOURCE": "school-roster", "PILOT_SUMMARY_DAYS": "49",
             "DATA_DIR": str(tmp_path)}
     store = PilotDB(get_settings(args))
@@ -297,7 +297,7 @@ async def test_no_anonymous_rights_and_no_sensitive_path_in_error_logs(tmp_path)
     from lexiguide.config import get_settings
 
     records = []
-    settings = get_settings({"APP_PROFILE": "pilot", "PILOT_ORIGIN": "https://school.test",
+    settings = get_settings({"APP_PROFILE": "pilot", "PILOT_STORAGE": "sqlite-legacy", "PILOT_ORIGIN": "https://school.test",
                              "PILOT_IDENTITY_SOURCE": "school-roster", "PILOT_SUMMARY_DAYS": "49",
                              "NODE_ENV": "development", "DATA_DIR": str(tmp_path)})
     app = create_app(settings, log=records.append)
@@ -317,7 +317,7 @@ def test_expired_receipts_do_not_keep_family_links_or_remove_unfinished_work(tmp
     from lexiguide.config import get_settings
     from lexiguide.pilot_db import PilotDB
 
-    store = PilotDB(get_settings({"APP_PROFILE": "pilot", "PILOT_ORIGIN": "https://school.test",
+    store = PilotDB(get_settings({"APP_PROFILE": "pilot", "PILOT_STORAGE": "sqlite-legacy", "PILOT_ORIGIN": "https://school.test",
                                   "PILOT_IDENTITY_SOURCE": "school-roster", "PILOT_SUMMARY_DAYS": "49",
                                   "DATA_DIR": str(tmp_path)}), clock=lambda: 80 * DAY)
     store.initialize()

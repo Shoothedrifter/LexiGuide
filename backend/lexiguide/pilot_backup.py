@@ -12,6 +12,8 @@ import sqlite3
 import sys
 from tempfile import TemporaryDirectory
 
+from psycopg import Error as PostgresError
+
 from .config import get_settings
 from .retention import DAY_MS
 
@@ -54,6 +56,8 @@ def _apply_retention(pilot, stage):
 
 def snapshot(pilot, output):
     """Register a consistent SQLite backup under the live database's write lock."""
+    if pilot.is_postgres:
+        raise ValueError("SQLite maintenance is unavailable on PostgreSQL")
     with _staged_output(pilot, output) as stage, pilot.transaction(write=True) as authority:
         if authority.execute("SELECT 1 FROM data_requests WHERE kind='erase' AND status!='done'").fetchone():
             raise ValueError("Unfinished erasure")
@@ -68,6 +72,12 @@ def snapshot(pilot, output):
                 copy.execute("INSERT INTO pilot_snapshot_seal VALUES (1)")
                 copy.execute("DELETE FROM sessions")
                 copy.execute("DELETE FROM invitations")
+                if copy.execute("SELECT 1 FROM sqlite_master WHERE name='wechat_flows'").fetchone():
+                    copy.execute("DELETE FROM wechat_flows")
+                    copy.execute("DELETE FROM wechat_teacher_codes")
+                    copy.execute("DELETE FROM wechat_teachers")
+                if copy.execute("SELECT 1 FROM sqlite_master WHERE name='registration_codes'").fetchone():
+                    copy.execute("DELETE FROM registration_codes")
                 copy.execute("DELETE FROM data_requests")
             _verify(copy)
         _apply_retention(pilot, stage)
@@ -119,6 +129,14 @@ def _replay_authority(db, now, pilot):
             AND current.purpose=old.purpose AND current.expires_ms>=?)""", (now,))
     db.execute("DELETE FROM main.invitations")
     db.execute("DELETE FROM main.sessions")
+    if db.execute("SELECT 1 FROM main.sqlite_master WHERE name='password_accounts'").fetchone():
+        db.execute("DELETE FROM main.registration_codes")
+        # A revoked login, superseded password or changed roster must never
+        # regain access through a snapshot. Do not import new accounts either.
+        db.execute("""DELETE FROM main.password_accounts WHERE user_id IN (
+            SELECT user_id FROM (SELECT * FROM main.password_accounts EXCEPT SELECT * FROM live.password_accounts))
+            OR NOT EXISTS (SELECT 1 FROM main.users u WHERE u.id=password_accounts.user_id AND u.active=1
+                AND u.role=password_accounts.role AND u.school_id=password_accounts.school_id)""")
     db.execute("DELETE FROM main.data_requests")
     db.execute("INSERT INTO main.data_requests SELECT * FROM live.data_requests WHERE kind='erase'")
     db.execute("""INSERT INTO main.erasure_ledger SELECT * FROM live.erasure_ledger AS entry
@@ -158,6 +176,8 @@ def _replay_authority(db, now, pilot):
 
 def restore(pilot, source, output):
     """Require intact live authority and a registered, unmodified, unexpired backup."""
+    if pilot.is_postgres:
+        raise ValueError("SQLite maintenance is unavailable on PostgreSQL")
     with _staged_output(pilot, output) as stage, pilot.transaction(write=True) as authority:
         now = pilot.now_ms()
         _verify(authority)
@@ -218,7 +238,10 @@ def main(argv=None):
             raise ValueError("Pilot only")
         from .pilot_db import PilotDB
         pilot = PilotDB(settings)
-        if not pilot.path.is_file():
+        if pilot.is_postgres and args.command in ("snapshot", "restore"):
+            print("SQLite snapshots cannot be used with PostgreSQL.", file=sys.stderr)
+            return 1
+        if not pilot.is_postgres and not pilot.path.is_file():
             raise ValueError("Missing authority")
         if args.command == "snapshot":
             result = snapshot(pilot, args.output)
@@ -228,7 +251,7 @@ def main(argv=None):
             result = _receipts(pilot, args.command == "retry", args.id)
         print(json.dumps(result))
         return int(isinstance(result, list) and any(r["status"] != "done" for r in result))
-    except (OSError, ValueError, RuntimeError, sqlite3.Error):
+    except (OSError, ValueError, RuntimeError, sqlite3.Error, PostgresError):
         print("Pilot maintenance blocked. Verify authority, snapshot, destination and policy.", file=sys.stderr)
         return 1
 

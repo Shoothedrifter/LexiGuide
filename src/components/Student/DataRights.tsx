@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { apiRequest } from '../EvidenceReading/reading-api'
 import { clientHeaders } from '../../../shared/client-headers'
 import './data-rights.css'
 
-type Props = { learnerId: string; onErased: () => void; lang: 'en' | 'zh'; guardian?: boolean; canRead?: boolean }
+type Props = { rehearsal?: boolean; learnerId: string; onErased: () => void; lang: 'en' | 'zh'; guardian?: boolean; canRead?: boolean }
 type Receipt = { id: string; kind: 'erase' | 'export'; status: 'pending' | 'running' | 'done' | 'failed' }
 
 export function DataRights(props: Props) {
@@ -11,7 +12,7 @@ export function DataRights(props: Props) {
   return <RightsForm key={props.learnerId} {...props} />
 }
 
-function RightsForm({ learnerId, onErased, lang, guardian, canRead = true }: Props) {
+function RightsForm({ rehearsal, learnerId, onErased, lang, guardian, canRead = true }: Props) {
   const t = (en: string, zh: string) => lang === 'zh' ? zh : en
   const [erase, setErase] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -29,6 +30,28 @@ function RightsForm({ learnerId, onErased, lang, guardian, canRead = true }: Pro
     setError(false)
     setMessage('')
     code.current?.focus()
+  }
+
+  async function getProof() {
+    if (!rehearsal || active.current) return
+    const operation = new AbortController()
+    active.current = operation
+    setBusy(true)
+    setError(false)
+    setMessage('')
+    if (code.current) code.current.value = ''
+    try {
+      const result = await apiRequest<{ code: string }>('/api/auth/rehearsal/reauth', {}, operation.signal)
+      if (code.current?.closest('details')?.open && !operation.signal.aborted) code.current.value = result.code
+    } catch {
+      if (!operation.signal.aborted) {
+        setError(true)
+        setMessage(t('Could not get a test code. Sign in again.', '未能領取測試碼，請重新登入。'))
+      }
+    } finally {
+      active.current = null
+      if (!operation.signal.aborted) setBusy(false)
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -117,9 +140,12 @@ function RightsForm({ learnerId, onErased, lang, guardian, canRead = true }: Pro
             '以 JSON 檔案下載你的閱讀紀錄和已獲批准的統計。')}</p>
         <p>{erase ? t('Offline devices clear on their next connection. Downloaded files must be deleted separately.',
           '離線裝置會在下次連線時清理。已下載的檔案須另行刪除。')
+          : rehearsal ? t('Get a separate test code to confirm this download.', '請另取測試碼以確認下載。')
           : t('Ask the school for a fresh, one-time code to confirm your identity.',
             '請向學校索取新的一次性邀請碼以確認身份。')}</p>
-        <label>{t('New invitation code', '新的邀請碼')}
+        {rehearsal && <button type="button" className="btn-secondary" disabled={busy} onClick={getProof}>
+          {t('Get confirmation code', '領取操作確認碼')}</button>}
+        <label>{rehearsal ? t('Confirmation code', '操作確認碼') : t('New invitation code', '新的邀請碼')}
           <input ref={code} type="password" autoComplete="one-time-code" required maxLength={128} disabled={busy} />
         </label>
         {erase && <label className="data-rights-confirm">

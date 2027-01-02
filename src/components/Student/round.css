@@ -1,0 +1,88 @@
+.aha-site, .aha-site .role-layout {
+  --ink: #1d2233;
+  --forest: #23345f;
+  --paper: #faf6ec;
+  --card-paper: #fffdf8;
+  --line: #ddd6c5;
+  --rail: 226px;
+  --muted: #545b70;
+  --navy: #182544;
+  --clay: #b5440e;
+  color: var(--ink);
+  background: var(--paper);
+}
+.aha-site .pilot-bar, .aha-site .role-top { background: var(--navy); color: var(--card-paper); }
+.aha-site .pilot-bar { padding: .65rem clamp(1rem,5vw,5rem); }
+.aha-brand { display: inline-flex; gap: 10px; align-items: center; font-size: 1.4375rem; font-weight: 700; color: white; letter-spacing: -.025em; }
+.aha-site .pilot-bar .aha-brand { margin-inline-end: auto; }
+.aha-site .pilot-bar > button, .aha-site .role-top button { color: #fffdf8; border-color: #7384ab; background: transparent; }
+.aha-site .pilot-bar > button:hover, .aha-site .role-top button:hover { background: #334879; }
+.aha-site .pilot-bar > button:focus-visible, .aha-site .role-rail button:focus-visible { outline-color: #f6c445; }
+.aha-site .role-account { margin-inline: .4rem; }
+.aha-site .aha-synthetic { color: #fbe9b4; font-size: .87em; }
+.aha-site .role-panel { background: linear-gradient(160deg,#23345f,#182544); color: #fffdf8; box-shadow: none; }
+.aha-site .role-panel .aha-brand { margin: 0 18px 24px; }
+.aha-site .role-rail { padding-inline: 0 14px; gap: 8px; }
+.aha-site .role-rail > button {
+  color: #fffdf8; border-radius: 0 12px 12px 0;
+  border-inline-start: 5px solid transparent; padding: .8rem;
+}
+.aha-site .role-rail > button:is([aria-current],:enabled:hover) {
+  background: var(--paper); color: var(--navy); border-inline-start-color: #e97636;
+}
+.aha-site .role-rail > button[aria-current]:focus-visible { outline-offset: -4px; outline-color: var(--clay); }
+.aha-desk { display: grid; gap: 1.3rem; max-width: 56rem; }
+.aha-desk .aha-heading, .aha-desk .aha-record {
+  display: flex; justify-content: space-between; gap: 1rem; align-items: center; flex-wrap: wrap;
+}
+.aha-site .aha-desk h1 { color: var(--navy); font-size: clamp(1.7rem, 3.2vw, 2.25rem); line-height: 1.15; }
+.aha-site .aha-desk h2 { font-size: 1.35rem; line-height: 1.2; color: var(--navy); overflow-wrap: anywhere; }
+.aha-desk .aha-subhead { margin-top: -.6rem; max-width: 64ch; color: var(--muted); }
+.aha-site .aha-desk :is(.aha-heading button,.pilot-primary) {
+  display: inline-flex; align-items: center; gap: .6rem; min-height: 46px; width: fit-content;
+  border: 1px solid var(--forest); padding: .65rem 1.1rem; border-radius: 10px; font: inherit;
+  font-weight: 700; cursor: pointer;
+}
+.aha-site .aha-heading button { color: var(--forest); background: var(--card-paper); }
+.aha-site .aha-heading button:hover { background: #e2e8f4; }
+.aha-site button.pilot-primary:hover { background: var(--navy); }
+.aha-book, .aha-record {
+  background: var(--card-paper); border: 1px solid var(--line); border-radius: 16px;
+  padding: clamp(1.1rem, 3vw, 2rem); box-shadow: 0 5px 0 #18254408;
+}
+.aha-book { display: grid; grid-template-columns: minmax(0,.9fr) minmax(0,1.1fr); gap: 2rem; align-items: center; }
+.aha-book > div, .aha-record > div { display: grid; gap: .7rem; }
+.aha-site .aha-book h2 { font-size: clamp(1.65rem, 2.6vw, 2rem); }
+.aha-site .aha-book .book-cover { display: block; width: 100%; height: auto; max-height: 16rem; }
+.aha-site .aha-book .aha-state { color: #91340c; font-weight: 700; }
+.aha-book .aha-facts, .aha-record p { color: var(--muted); }
+.aha-book button { margin-top: .45rem; }
+@media (max-width: 1020px) {
+  .aha-site .role-layout { --rail: 184px; }
+  .aha-site .role-rail { padding-inline-end: 8px; }
+  .aha-site .role-rail > button { padding-inline: 8px; }
+  .aha-book { gap: 1.15rem; }
+}
+@media (max-width: 760px) {
+  .aha-site .role-panel .aha-brand { display: none; }
+  .aha-site .role-rail { padding-inline: .6rem; background: var(--navy); border-top: none; }
+  .aha-site .role-rail > button { border: 0; border-top: 4px solid transparent; border-radius: 10px; padding-block: 6px; }
+  .aha-site .role-rail > button:is([aria-current],:enabled:hover) { border-top-color: #e97636; }
+  .aha-desk .aha-heading { gap: .5rem; }
+  .aha-site .aha-desk .aha-heading button { padding-inline: .7rem; }
+}
+@media (max-width: 610px) {
+  .aha-site .aha-desk .aha-heading button { padding: .6rem; }
+  .aha-heading button span { display: none; }
+  .aha-book { grid-template-columns: minmax(0,1fr) 36%; gap: .7rem; align-items: start; }
+  .aha-book > div { display: contents; }
+  .aha-site .aha-book .book-cover { grid-area: 1 / 2 / 3 / 3; align-self: center; }
+  .aha-site .aha-book h2 { font-size: 1.3rem; }
+  .aha-book p, .aha-book button { grid-column: 1 / -1; }
+  .aha-site .aha-book button.pilot-primary { width: 100%; justify-content: center; }
+  .aha-site .role-identity { gap: .5rem; }
+  .aha-site .pilot-bar { padding: .55rem .65rem; }
+  .aha-site .pilot-bar .aha-brand { gap: .18rem; font-size: 1.15rem; }
+  .aha-site .pilot-bar .aha-brand svg { width: 34px; }
+  .aha-site .pilot-bar > button { font-size: .85rem; padding-inline: .45rem; }
+}

@@ -4,6 +4,7 @@ from __future__ import annotations
 import sqlite3
 from uuid import uuid4
 
+import psycopg
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
@@ -46,6 +47,12 @@ def erase_learner(db, learner):
     db.execute("DELETE FROM memberships WHERE user_id=?", (learner,))
     db.execute("DELETE FROM sessions WHERE user_id=?", (learner,))
     db.execute("DELETE FROM invitations WHERE user_id=?", (learner,))
+    # Offline erasure replay can also run against pre-024 SQLite sources.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='password_accounts'").fetchone():
+        db.execute("DELETE FROM password_accounts WHERE user_id=?", (learner,))
+        db.execute("DELETE FROM registration_codes WHERE user_id=?", (learner,))
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='roster_usernames'").fetchone():
+        db.execute("DELETE FROM roster_usernames WHERE user_id=?", (learner,))
     db.execute("UPDATE users SET active=0 WHERE id=?", (learner,))
 
 
@@ -98,7 +105,7 @@ def process_erasure(pilot, identifier):
             erase_learner(db, row["learner_id"])
             db.execute("UPDATE data_requests SET status='done', updated_ms=? WHERE id=?",
                        (pilot.now_ms(), identifier))
-    except sqlite3.Error:
+    except (sqlite3.Error, psycopg.Error):
         # Keep the deny record even when an individual table cannot be cleaned.
         with pilot.transaction(write=True) as db:
             db.execute("UPDATE data_requests SET status='failed', updated_ms=? WHERE id=? AND status!='done'",
@@ -121,19 +128,29 @@ def _export(db, actor, learner, now, pilot):
     retention_days = pilot.settings.retention_days
     from .access_policy import reading_shared_with
     from .consents import has_consent
+    from .pack_catalog import pilot_versions
 
     personal = actor.user_id == learner
+    family_packs = pilot_versions(pilot, db, learner) if not personal and actor.mode != "legacy" else None
     attempts = []
     for row in db.execute("""SELECT a.id, c.pack_version, c.policy_version, c.shared_version
           FROM attempts a JOIN attempt_context c ON c.attempt_id=a.id
           WHERE c.learner_id=? AND c.assignment_id IS NULL AND a.pack=c.pack_version AND a.updated>=? AND (? OR c.shared_version IS NOT NULL)
           ORDER BY a.updated, a.id""", (learner, iso_time(now - retention_days * DAY_MS), personal)):
-        if not personal and not reading_shared_with(db, row["id"], actor.user_id):
+        if family_packs is not None and row["pack_version"] not in family_packs:
+            continue
+        if not personal and not reading_shared_with(db, row["id"], actor.user_id, actor.mode):
             continue
         events = db.execute("""SELECT seq, question, action, value, outcome, at FROM events
             WHERE attempt=? AND (? OR seq<=?) ORDER BY seq""", (row["id"], personal, row["shared_version"]))
-        attempts.append({"packVersion": row["pack_version"], "policyVersion": row["policy_version"],
-                         "events": [dict(event) for event in events]})
+        if not personal and actor.mode != "legacy":
+            from .pilot_reading import released_answers
+            from .reading_lessons import LESSONS
+            attempts.append({"packVersion": row["pack_version"], "version": row["shared_version"],
+                             "approvedAnswers": released_answers(events.fetchall(), LESSONS[row["pack_version"]])})
+        else:
+            attempts.append({"packVersion": row["pack_version"], "policyVersion": row["policy_version"],
+                             "events": [dict(event) for event in events]})
     facts, allocations = [], []
     if personal and has_consent(db, learner, "evaluation", now):
         facts = [dict(row) for row in db.execute("""SELECT source, seq, kind, question_id AS questionId,
@@ -145,7 +162,11 @@ def _export(db, actor, learner, now, pilot):
             FROM measurement_allocations WHERE learner_id=? AND expires_ms>=? ORDER BY wave, item_version""",
                                                        (learner, now))]
     from .assignments import export_classwork
-    result = {"classwork": export_classwork(db, actor, learner, now, retention_days), "exportedAt": iso_time(now), "attempts": attempts, "facts": facts, "allocations": allocations}
+    # A guardian's release covers this reading only. Never carry classroom
+    # feedback or reflections over from an earlier use of the database.
+    classwork = export_classwork(db, actor, learner, now, retention_days) if personal or actor.mode == "legacy" else []
+    result = {"classwork": classwork, "exportedAt": iso_time(now), "attempts": attempts,
+              "facts": facts, "allocations": allocations}
     if personal:
         from .learner_profile import export_profile
         result.update(export_profile(db, learner, now, retention_days))

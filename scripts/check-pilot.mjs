@@ -11,7 +11,10 @@ const { origin, codes, restored, check } = JSON.parse((await input.next()).value
 const require = createRequire(import.meta.url)
 const paths = process.env.PATH.split(delimiter).filter(p => p.endsWith('node_modules/.bin')).map(p => dirname(dirname(p)))
 const { chromium } = require(require.resolve('playwright', { paths: [process.cwd(), ...paths] }))
-const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' })
+const browser = await chromium.launch({
+  channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome',
+  args: check === 'pilot-wechat' ? ['--host-resolver-rules=MAP school.test 127.0.0.1', '--no-proxy-server'] : [],
+})
 const assert = (condition, message) => { if (!condition) throw new Error(message) }
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const api = (page, url, body, method) => page.evaluate(async ({ url, body, method }) => {

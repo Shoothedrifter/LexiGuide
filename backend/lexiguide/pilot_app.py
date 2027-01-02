@@ -15,8 +15,10 @@ from .access_policy import workspace_router
 from .consents import consent_router
 from .errors import ApiError
 from .evidence_reading import ReadingStore
-from .identity import RosterAuthentication, auth_router
+from .identity import RosterAuthentication, SessionCookie, auth_router
 from .pilot_db import PilotDB
+from .pilot_access import access_router
+from .pilot_wechat import CALLBACK, wechat_router
 from .measurement import measurement_router, review_router
 from .assignments import assignment_router
 from .daily_plan import daily_plan_router
@@ -60,9 +62,13 @@ class PilotBoundary:
             if request.url.path.startswith("/api/"):
                 ip = request.client.host if request.client else "unknown"
                 request.state.ip = ip
-                if request.url.path == "/api/auth/redeem":
+                if settings.pilot_access_mode == "rehearsal" and ip not in ("127.0.0.1", "::1"):
+                    raise ApiError(403, "FORBIDDEN", "Rehearsal requires local access.")
+                if (request.url.path.startswith("/api/auth/") and request.method == "POST"
+                        and request.url.path not in ("/api/auth/logout", "/api/auth/session/renew")):
                     limiter.take("create", ip)
-                if request.url.path != "/api/health" and request.headers.get("x-lexiguide-client") != "web":
+                callback = request.method == "GET" and request.url.path == CALLBACK
+                if not callback and request.url.path != "/api/health" and request.headers.get("x-lexiguide-client") != "web":
                     raise ApiError(403, "FORBIDDEN", "Missing client header.")
                 if request.method not in ("GET", "HEAD") and request.headers.get("origin") != settings.pilot_origin:
                     raise ApiError(403, "FORBIDDEN", "Invalid origin.")
@@ -85,11 +91,13 @@ def create_pilot_app(settings, limiter, log):
         cleanup_rights(pilot)
         with pilot.transaction(write=True) as db:
             now = pilot.now_ms()
+            db.execute("DELETE FROM registration_codes WHERE expires_ms<=?", (now,))
+            db.execute("DELETE FROM wechat_flows WHERE expires_ms<=?", (now,))
             db.execute("DELETE FROM invitations WHERE expires_ms<=? OR used_ms IS NOT NULL", (now,))
             db.execute("DELETE FROM sessions WHERE expires_ms<=? OR revoked_ms IS NOT NULL", (now,))
 
     reading = ReadingStore(settings.data_dir, settings.retention_days, clock=lambda: pilot.now_ms(),
-                           pilot_path=pilot.path, summary_days=settings.pilot_summary_days,
+                           pilot_db=pilot, summary_days=settings.pilot_summary_days,
                            material_days=settings.material_retention_days)
 
     @asynccontextmanager
@@ -123,6 +131,7 @@ def create_pilot_app(settings, limiter, log):
                 await timer
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+    app.state.session_cookie = SessionCookie.for_settings(settings)
     app.add_middleware(AuthenticationMiddleware, backend=RosterAuthentication(limiter))
 
     @app.exception_handler(ApiError)
@@ -137,18 +146,23 @@ def create_pilot_app(settings, limiter, log):
                 "materialModes": {"photo": settings.pilot_material_mode, "pdf": False,
                                   "text": False, "remoteLayout": False}}
 
-    from .extensions import modules
-    for extension in modules():
-        app.include_router(extension.router())
+    app.include_router(access_router(pilot))
+    app.include_router(wechat_router(pilot))
 
-    for factory in (
-        activity_router, summary_router, measurement_router, review_router,
-        daily_plan_router,
-        teacher_reports_router,
-        family_reports_router,
-        assignment_router, pack_router, profile_router, support_router, auth_router,
-        consent_router, workspace_router, pilot_reading_router, data_rights_router, pilot_material_router,
-    ):
+    # Keep the two rounds identical. Classroom, upload and other optional
+    # modules are not part of the scoped reading exercise, even via deep links.
+    if settings.pilot_access_mode == "legacy":
+        from .extensions import modules
+        for extension in modules():
+            app.include_router(extension.router())
+        for factory in (
+            activity_router, summary_router, measurement_router, review_router, daily_plan_router,
+            teacher_reports_router, family_reports_router, assignment_router, profile_router,
+            support_router, pilot_material_router,
+        ):
+            app.include_router(factory())
+
+    for factory in (pack_router, auth_router, consent_router, workspace_router, pilot_reading_router, data_rights_router):
         app.include_router(factory())
 
     if root:

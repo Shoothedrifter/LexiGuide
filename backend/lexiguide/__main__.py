@@ -11,7 +11,7 @@ import sys
 from dotenv import load_dotenv
 import uvicorn
 
-from .config import get_settings
+from .config import get_server_settings
 
 
 def log(record):
@@ -59,7 +59,7 @@ class ReadyServer(uvicorn.Server):
 def main() -> int:
     load_dotenv(Path.cwd() / ".env", override=False)
     try:
-        settings = get_settings()
+        settings = get_server_settings()
         from .app import create_app
         evaluation = (settings.mode == "development" and settings.host == "127.0.0.1"
                       and os.environ.get("LEXIGUIDE_EVALUATION") == "1")

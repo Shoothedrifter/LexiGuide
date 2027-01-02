@@ -6,7 +6,7 @@ from lexiguide.config import get_settings
 
 
 def test_pilot_needs_an_identity_source_and_a_separate_private_directory(tmp_path):
-    base = {"APP_PROFILE": "pilot", "PILOT_SUMMARY_DAYS": "49", "PILOT_ORIGIN": "https://school.test",
+    base = {"APP_PROFILE": "pilot", "PILOT_STORAGE": "sqlite-legacy", "PILOT_SUMMARY_DAYS": "49", "PILOT_ORIGIN": "https://school.test",
             "PILOT_IDENTITY_SOURCE": "school-roster", "DATA_DIR": str(tmp_path)}
     for field in ("PILOT_ORIGIN", "PILOT_IDENTITY_SOURCE", "DATA_DIR"):
         with pytest.raises(ValueError):
@@ -63,7 +63,7 @@ async def test_redeem_requires_origin_and_expires_without_leaking_role(pilot_env
 @pytest.mark.parametrize("through", [1, 4, 8, 12])
 def test_repeated_migration_and_upgrade(tmp_path, through):
     from lexiguide.pilot_db import PilotDB
-    db = PilotDB(get_settings({"APP_PROFILE": "pilot", "DATA_DIR": str(tmp_path),
+    db = PilotDB(get_settings({"APP_PROFILE": "pilot", "PILOT_STORAGE": "sqlite-legacy", "DATA_DIR": str(tmp_path),
                               "PILOT_ORIGIN": "https://pilot.test", "PILOT_SUMMARY_DAYS": "49",
                               "PILOT_IDENTITY_SOURCE": "school-roster"}))
     db.initialize(through=through)

@@ -15,7 +15,7 @@ import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, Response
 
-from .config import get_settings
+from .config import get_server_settings
 from .catalog import TASKS
 from .errors import ApiError
 from .evidence_reading import ReadingStore, reading_router
@@ -153,7 +153,8 @@ async def cancellable(request: Request, coroutine):
 
 def create_app(settings=None, *, store=None, tutor=None, materials=None,
                limits=None, log=None, voice_transport=None) -> FastAPI:
-    settings = settings or get_settings()
+    if settings is None:
+        settings = get_server_settings()
     log = log or (lambda value: print(json.dumps(value, ensure_ascii=False), flush=True))
     if settings.profile == "pilot":
         from .pilot_app import create_pilot_app

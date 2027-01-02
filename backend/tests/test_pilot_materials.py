@@ -248,7 +248,7 @@ async def crash(*args):
 
 async def run():
     pilot_materials._local_ocr = crash
-    settings = get_settings(dict(APPROVAL, APP_PROFILE='pilot', NODE_ENV='development',
+    settings = get_settings(dict(APPROVAL, APP_PROFILE='pilot', PILOT_STORAGE='sqlite-legacy', NODE_ENV='development',
         DATA_DIR=sys.argv[1], PILOT_ORIGIN='https://pilot.test', PILOT_IDENTITY_SOURCE='school-roster',
         PILOT_SUMMARY_DAYS='49'))
     app = create_app(settings)

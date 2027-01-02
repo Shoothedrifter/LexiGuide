@@ -27,6 +27,7 @@ from lexiguide.identity import issue_invitation
 from lexiguide.pilot_admin import provision_synthetic
 from lexiguide.pilot_db import PilotDB
 from lexiguide.retention import DAY_MS
+from pilot_test_database import test_database
 
 ROOT = "/api/pilot/attempts"
 MASKS = {"name": [0, 0, 800, 85], "class": [0, 400, 256, 100], "score": [605, 180, 195, 130]}
@@ -62,7 +63,7 @@ def check(condition, message):
         raise RuntimeError(message)
 
 
-def setup(root, origin, count):
+def setup(root, origin, count, url):
     subprocess.run(
         [
             "openssl",
@@ -87,7 +88,7 @@ def setup(root, origin, count):
     png, digest = fixture()
     env = {
         "STATIC_DIR": str(Path(__file__).resolve().parents[1] / "dist-pilot"),
-        "APP_PROFILE": "pilot",
+        "APP_PROFILE": "pilot", "PILOT_DATABASE_URL": url,
         "PILOT_ORIGIN": origin,
         "PILOT_IDENTITY_SOURCE": "school-roster",
         "DATA_DIR": str(root / "live"),
@@ -161,9 +162,9 @@ def probe(pilot):
         return elapsed(start)
 
 
-async def run(root, sock, count):
+async def run(root, sock, count, url):
     origin = f"https://127.0.0.1:{sock.getsockname()[1]}"
-    env, pilot, learners, png = setup(root, origin, count)
+    env, pilot, learners, png = setup(root, origin, count, url)
     clients = [
         httpx.AsyncClient(
             base_url=origin,
@@ -250,7 +251,9 @@ async def run(root, sock, count):
                 == count,
                 "Missing learner facts",
             )
-            check(not db.execute("PRAGMA foreign_key_check").fetchall(), "Invalid references")
+            check(not db.execute("""SELECT 1 FROM pg_constraint
+                WHERE connamespace=current_schema()::regnamespace AND contype='f' AND NOT convalidated"""
+            ).fetchone(), "Unvalidated foreign keys")
         return {
             "synthetic": True,
             "learners": count,
@@ -291,10 +294,10 @@ def main():
     args = parser.parse_args()
     if not 1 <= args.learners <= 24:
         parser.error("Use 1 to 24 synthetic readers")
-    with TemporaryDirectory(prefix="lexi-load-") as tmp, socket.socket() as sock:
+    with TemporaryDirectory(prefix="lexi-load-") as tmp, socket.socket() as sock, test_database() as url:
         sock.bind(("127.0.0.1", 0))
         sock.listen()
-        result = asyncio.run(run(Path(tmp), sock, args.learners))
+        result = asyncio.run(run(Path(tmp), sock, args.learners, url))
     print(json.dumps(result, indent=2))
     return 0 if result["reportWithin1s"] else 1
 

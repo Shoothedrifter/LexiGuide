@@ -1,9 +1,21 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { apiRequest, type Lang } from '../EvidenceReading/reading-api'
+import { SchoolSignIn, type AuthOptions } from './SchoolSignIn'
 
-export type Principal = { userId: string; schoolId: string; roles: ('student' | 'guardian' | 'teacher')[] }
+export type { AuthOptions }
+export type Principal = { userId: string; roles: ('student' | 'guardian' | 'teacher')[] } & (
+  { personal: true; username: string; schoolId: null } | { personal?: false; schoolId: string }
+)
 
-export function SignIn({ lang, onSignIn }: { lang: Lang; onSignIn: (user: Principal) => void }) {
+type Props = { lang: Lang; onSignIn: (user: Principal) => void }
+
+export function SignIn({ lang, options, onSignIn, pairing }: Props & { options: AuthOptions; pairing?: string }) {
+  return options.mode === 'legacy'
+    ? <InvitationSignIn lang={lang} onSignIn={onSignIn} />
+    : <SchoolSignIn pairing={pairing} lang={lang} options={options} onSignIn={onSignIn} />
+}
+
+function InvitationSignIn({ lang, onSignIn }: Props) {
   const code = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)

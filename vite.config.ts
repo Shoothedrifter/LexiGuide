@@ -13,7 +13,9 @@ export default defineConfig(({ mode }) => {
       name: 'school-pilot',
       transformIndexHtml: {
         order: 'pre',
-        handler: html => html.replace('/src/main.tsx', '/src/pilot.tsx'),
+        handler: html => html.replace('/src/main.tsx', '/src/pilot.tsx')
+          .replace('/src/assets/brand/lexiguide-favicon.svg', '/src/assets/brand/ahafox-favicon.svg')
+          .replace('<title>LexiGuide</title>', '<title>Ahafox · LexiGuide Pilot</title>'),
       },
       generateBundle() {
         this.emitFile({ type: 'asset', fileName: 'pilot.json', source: '{"profile":"pilot"}' })

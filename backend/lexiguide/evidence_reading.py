@@ -1,6 +1,6 @@
 """Append-only reading attempts. Bearer links are confined to the demo store."""
 import asyncio
-from contextlib import closing
+from contextlib import closing, contextmanager
 from pathlib import Path
 import re
 import sqlite3
@@ -230,7 +230,10 @@ def report_events(events, lesson=CITY):
 
 
 class ReadingStore:
-    def __init__(self, directory, retention_days, *, clock=None, pilot_path=None, summary_days=None, material_days=7):
+    def __init__(self, directory, retention_days, *, clock=None, pilot_path=None, pilot_db=None, summary_days=None, material_days=7):
+        self._pilot_db = pilot_db
+        if pilot_db is not None:
+            pilot_path = pilot_db.path
         self.pilot = pilot_path is not None
         self.path = Path(pilot_path) if self.pilot else Path(directory) / "sessions" / "evidence-reading.sqlite3"
         if self.pilot and (retention_days <= 0 or not summary_days or summary_days <= 0):
@@ -263,7 +266,7 @@ class ReadingStore:
         if self.retention_days:
             now = self.clock()
             cutoff = iso_time(now - self.retention_days * DAY_MS)
-            with closing(self.connect()) as db, db:
+            with self._write() as db:
                 db.execute("DELETE FROM attempts WHERE updated < ?", (cutoff,))
                 if self.pilot:
                     db.execute("DELETE FROM learning_facts WHERE expires_ms < ?", (now,))
@@ -290,7 +293,19 @@ class ReadingStore:
     def expired(self, updated):
         return is_expired(round(parse_time(updated).timestamp() * 1000), self.clock(), self.retention_days)
 
+    @contextmanager
+    def _write(self):
+        if self._pilot_db is not None:
+            with self._pilot_db.transaction(write=True) as db:
+                yield db
+        else:
+            with closing(self.connect()) as db, db:
+                db.execute("BEGIN IMMEDIATE")
+                yield db
+
     def connect(self):
+        if self._pilot_db is not None:
+            return self._pilot_db.connect()
         if self.pilot and self.path.is_symlink():
             raise ValueError("Pilot database cannot be a symlink")
         db = sqlite3.connect(self.path)
@@ -323,8 +338,7 @@ class ReadingStore:
             raise ApiError(404, "NOT_FOUND", "Reading session unavailable.")
         if pack is not None and (not isinstance(pack, str) or pack not in LESSONS):
             invalid("Unknown reading pack.")
-        with closing(self.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
+        with self._write() as db:
             prior = db.execute("SELECT updated FROM attempts WHERE id=?", (attempt,)).fetchone()
             if prior and self.expired(prior["updated"]):
                 db.execute("DELETE FROM attempts WHERE id=?", (attempt,))
@@ -344,8 +358,7 @@ class ReadingStore:
             or action not in ACTIONS or not isinstance(value, str) or len(value) > 500
             or (action not in VALUE_ACTIONS and value)):
             invalid("Invalid reading submission.")
-        with closing(self.connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
+        with self._write() as db:
             if self.pilot and guard is None:
                 raise ApiError(404, "NOT_FOUND", "Reading session unavailable.")
             record_facts = self.pilot and guard(db)

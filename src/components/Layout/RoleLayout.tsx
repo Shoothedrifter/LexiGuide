@@ -27,6 +27,7 @@ export function NavIcon({ name }: { name: IconName }) {
 }
 
 type Props = {
+  brand?: ReactNode
   identity: ReactNode
   tools: ReactNode
   navigation: ReactNode
@@ -37,7 +38,7 @@ type Props = {
 }
 
 // The caller supplies authorized destinations. The frame has no account or routing state.
-export function RoleLayout({ identity, tools, navigation, label, subject, children, help }: Props) {
+export function RoleLayout({ brand, identity, tools, navigation, label, subject, children, help }: Props) {
   const { lang, t } = useLocale()
   const frame = useRef<HTMLDivElement>(null)
   const rail = useRef<HTMLElement>(null)
@@ -74,7 +75,7 @@ export function RoleLayout({ identity, tools, navigation, label, subject, childr
     </header>
     <div className="role-body">
       <div className="role-panel">
-        <BrandLogo />
+        {brand ?? <BrandLogo />}
         {subject}
         <nav ref={rail} className="role-rail" aria-label={label}>{navigation}</nav>
       </div>

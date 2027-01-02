@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import ipaddress
 import math
 import os
 from pathlib import Path
@@ -28,8 +29,13 @@ class Settings:
     pilot_backup_days: int = 7
     pilot_origin: str | None = None
     pilot_identity_source: str | None = None
+    pilot_access_mode: str = "legacy"
+    pilot_database_url: str | None = field(default=None, repr=False)
+    wechat_app_id: str | None = None
+    wechat_app_secret: str | None = field(default=None, repr=False)
     pilot_session_minutes: int = 60
     pilot_invite_minutes: int = 15
+    pilot_registration_days: int = 365
     pilot_material_mode: str = "off"
     pilot_approval_ref: str | None = field(default=None, repr=False)
     pilot_photo_digests: tuple[str, ...] = field(default=(), repr=False)
@@ -144,16 +150,56 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     if demo:
         data = data / "wade-demo"
     identity = source.get("PILOT_IDENTITY_SOURCE")
-    pilot_origin = None
+    access_mode = value("PILOT_ACCESS_MODE", "legacy")
+    if access_mode not in ("legacy", "rehearsal", "school") or (not pilot and access_mode != "legacy"):
+        raise ValueError("PILOT_ACCESS_MODE 必须为 legacy、rehearsal 或 school，且仅用于试点")
+    host = value("HOST", "127.0.0.1" if access_mode == "rehearsal" else "0.0.0.0")
+    pilot_origin = database_url = wechat_id = wechat_secret = None
     photo_mode, reference, digests = "off", None, ()
     if pilot:
         if demo or identity != "school-roster" or not value("DATA_DIR", "").strip():
             raise ValueError("试点须独立 DATA_DIR 和 PILOT_IDENTITY_SOURCE=school-roster，不能混用演示模式")
         pilot_origin = normalize_material_origin(value("PILOT_ORIGIN", ""))
-        if not pilot_origin.startswith("https://"):
+        # A local synthetic preview has no public certificate. Keep HTTPS
+        # mandatory for school data, legacy deployments and every other host.
+        local_preview = (access_mode == "rehearsal" and host == "127.0.0.1"
+                         and urlsplit(pilot_origin).hostname == "127.0.0.1")
+        if not pilot_origin.startswith("https://") and not local_preview:
             raise ValueError("PILOT_ORIGIN 必须是 HTTPS 来源")
+        if access_mode == "rehearsal" and (
+            urlsplit(pilot_origin).hostname not in {"127.0.0.1", "::1", "localhost", "pilot.test"}
+            or host not in {"127.0.0.1", "::1", "localhost"} or source.get("TRUST_PROXY") == "1"
+        ):
+            raise ValueError("PILOT_ACCESS_MODE=rehearsal 仅限本机回环，不可通过代理提供服务")
         if data == Path("data").resolve() or any(data.is_relative_to(p.resolve()) for p in [Path("public"), Path("dist"), *([static] if static else [])]):
             raise ValueError("试点须使用独立的非公开 DATA_DIR")
+        database_url = value("PILOT_DATABASE_URL", "").strip() or None
+        storage = value("PILOT_STORAGE", "postgresql")
+        if storage == "postgresql":
+            from psycopg import Error
+            from psycopg.conninfo import conninfo_to_dict
+            try:
+                if not database_url or not database_url.startswith(("postgresql://", "postgres://")):
+                    raise ValueError()
+                if not conninfo_to_dict(database_url).get("dbname"):
+                    raise ValueError()
+            except (Error, ValueError):
+                raise ValueError("PILOT_DATABASE_URL 须指定独立的 PostgreSQL 数据库") from None
+        elif storage != "sqlite-legacy" or database_url:
+            raise ValueError("PILOT_STORAGE 与 PILOT_DATABASE_URL 配置不一致")
+        wechat_id = value("WECHAT_APP_ID", "").strip() or None
+        wechat_secret = value("WECHAT_APP_SECRET", "").strip() or None
+        if wechat_id or wechat_secret:
+            if not (wechat_id and wechat_secret and database_url and access_mode == "school"):
+                raise ValueError("微信登录需要 school 模式、PostgreSQL 和完整的 WECHAT_APP_ID / WECHAT_APP_SECRET")
+            hostname = urlsplit(pilot_origin).hostname
+            try:
+                ipaddress.ip_address(hostname)
+            except ValueError:
+                if not hostname or "." not in hostname or hostname.endswith(".localhost"):
+                    raise ValueError("微信登录需要已登记的 HTTPS 回调域名") from None
+            else:
+                raise ValueError("微信登录需要已登记的 HTTPS 回调域名")
         reference = value("PILOT_APPROVAL_REF", "").strip() or None
         requested = value("PILOT_MATERIAL_MODE", "off")
         if requested not in ("off", "synthetic", "approved-photo"):
@@ -173,12 +219,15 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
         origin = normalize_material_origin(source["MATERIAL_ORIGIN"])
     return Settings(
         pilot_origin=pilot_origin, pilot_identity_source=identity if pilot else None,
+        pilot_access_mode=access_mode, pilot_database_url=database_url,
+        wechat_app_id=wechat_id, wechat_app_secret=wechat_secret,
         pilot_session_minutes=integer("PILOT_SESSION_MINUTES", 60, 1, 480),
         pilot_invite_minutes=integer("PILOT_INVITE_MINUTES", 15, 1, 60),
+        pilot_registration_days=integer("PILOT_REGISTRATION_DAYS", 365, 1, 365),
         pilot_material_mode=photo_mode, pilot_approval_ref=reference, pilot_photo_digests=digests,
         profile=profile, pilot_summary_days=summary_days, pilot_review_days=review_days,
         pilot_backup_days=integer("PILOT_BACKUP_DAYS", 7, 1, 365),
-        mode=mode, port=integer("PORT", 3001, 0, 65535), host=value("HOST", "0.0.0.0"),
+        mode=mode, port=integer("PORT", 3001, 0, 65535), host=host,
         upstream=upstream, api_key=None if restricted else value("SILICONFLOW_API_KEY", "").strip() or None,
         tts_api_key=None if restricted else value("SILICONFLOW_TTS_API_KEY", "").strip() or None,
         static_dir=str(static) if static else None,
@@ -198,3 +247,11 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
         allow_material_layout_model=not restricted and source.get("MATERIAL_LAYOUT_MODEL_ENABLED") == "1",
         tesseract_path=value("TESSERACT_PATH", "").strip() or "tesseract",
     )
+
+
+def get_server_settings() -> Settings:
+    """SQLite is available to the offline recovery tools and test fixtures only."""
+    settings = get_settings()
+    if settings.profile == "pilot" and not settings.pilot_database_url:
+        raise ValueError("Pilot 服务需要 PILOT_DATABASE_URL，旧 SQLite 仅供离线维护和测试")
+    return settings

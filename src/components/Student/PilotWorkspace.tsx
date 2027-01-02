@@ -19,21 +19,22 @@ import { StudentReading, type ReadingDraft } from '../EvidenceReading/StudentRea
 import { TeacherReport } from '../EvidenceReading/TeacherReport'
 import { PhotoReview } from '../MaterialReader/PhotoReview'
 import { DataRights } from './DataRights'
-import type { Principal } from './SignIn'
+import { RoundWorkspace } from './RoundWorkspace'
+import type { AuthOptions, Principal } from './SignIn'
 
 type Item = { attemptId: string; pack: string; classwork?: boolean }
-type Attempt = Item & { version: number; sharedVersion: number | null; shareAudience?: string }
+export type Attempt = Item & { completed?: boolean; version: number; sharedVersion: number | null; shareAudience?: string }
 type Approval = { id: string; version: string; purpose: 'reading' | 'evaluation' | 'photos' }
 type Learner = { id: string; availablePacks: string[]; canMeasure: boolean; canRead: boolean; canPhoto: boolean; attempts: Attempt[]; summaries: Item[]; approvals: Approval[] }
-type Workspace = { extensions?: string[]; userId: string; learners: Learner[]; photoMode: 'off' | 'synthetic' | 'approved-photo' }
+export type Workspace = { extensions?: string[]; userId: string; learners: Learner[]; photoMode: 'off' | 'synthetic' | 'approved-photo' }
 type Score = { numerator: number; denominator: number; offers: number; hints: number; clarifications: number }
 type Summary = { practice: Score; check: Score }
 type View = { kind: 'reading' | 'report'; item: Item } | { kind: 'summary'; item: Item; data: Summary }
-type Props = { onLogout: () => void; user: Principal; lang: Lang; onExpired: () => void; onErased: () => void }
+type Props = { mode: AuthOptions['mode']; onLogout: () => void; user: Principal; lang: Lang; onExpired: () => void; onErased: () => void }
 const lessonFor = (item: Item) => readingLessons.find(l => l.pack === item.pack)
 const path = (item: Item) => '/api/pilot/attempts/' + encodeURIComponent(item.attemptId)
 
-export function PilotWorkspace({ user, lang, onExpired, onErased, onLogout }: Props) {
+export function PilotWorkspace({ mode, user, lang, onExpired, onErased, onLogout }: Props) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   useLayoutEffect(() => bindWorkspaceOwner(user.userId), [user.userId])
   const role = user.roles[0]
@@ -43,13 +44,15 @@ export function PilotWorkspace({ user, lang, onExpired, onErased, onLogout }: Pr
   const Sections = role === 'teacher' ? 'details' : Fragment
   const [libraryQuery, searchLibrary] = useState('')
   const [catalogue, setCatalogue] = useState<typeof readingLessons>([])
+  const [catalogueRetry, setCatalogueRetry] = useState(0)
+  const [catalogueFailed, setCatalogueFailed] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
     fetchPracticePacks(controller.signal).then(setCatalogue).catch(() => {
-      if (!controller.signal.aborted) setProblem(true)
+      if (!controller.signal.aborted) setCatalogueFailed(true)
     })
     return () => controller.abort()
-  }, [])
+  }, [catalogueRetry])
   // Keep unsubmitted choices in this signed-in workspace only, never in browser storage.
   const drafts = useRef(new Map<string, ReadingDraft>())
   const reflections = useRef(new Map<string, ReflectionDraft>())
@@ -158,9 +161,28 @@ export function PilotWorkspace({ user, lang, onExpired, onErased, onLogout }: Pr
     const data = await refresh()
     if (data?.learners.some(l => l.attempts.some(a => a.attemptId === item.attemptId))) setView({ kind: 'reading', item })
   }
-  const issue = problem && <div className="lesson-wrap" role="alert">
+  const issue = (problem || catalogueFailed) && <div className="lesson-wrap" role="alert">
     {t('Unable to update. Check your access and connection.', '未能更新。請檢查權限及網絡連線。')}
-    <button onClick={home}>{t('Try again','重試')}</button></div>
+    <button onClick={() => {
+      if (catalogueFailed) { setCatalogueFailed(false); setCatalogueRetry(n => n + 1) }
+      home()
+    }}>{t('Try again','重試')}</button></div>
+  if (mode !== 'legacy') {
+    const lesson = view && lessonFor(view.item)
+    return <RoundWorkspace user={user} rehearsal={mode === 'rehearsal'} workspace={workspace}
+      catalogue={catalogue} busy={busy} issue={issue} home={home} onLogout={onLogout} onErased={onErased}
+      start={pack => void perform(() => open(pack))}
+      select={(item, kind) => setView({ kind, item })}
+      withdraw={id => void perform(async () => {
+        await apiRequest('/api/consents/' + encodeURIComponent(id) + '/revoke', {})
+        await refresh()
+      })}>
+      {view?.kind === 'reading' && lesson && <StudentReading key={view.item.attemptId} lang={lang} lesson={lesson}
+        assignment={{ attempt: view.item.attemptId, back: '#', pilot: true, drafts: drafts.current }} />}
+      {view?.kind === 'report' && <TeacherReport key={view.item.attemptId} lang={lang} pilot={role}
+        token={view.item.attemptId} round />}
+    </RoundWorkspace>
+  }
   const extensions = workspace?.extensions?.filter(feature => feature !== 'wall' || !student) ?? []
   const allowPhoto = student && !!workspace && workspace.photoMode !== 'off' && workspace.learners.some(l => l.canPhoto)
   const feature = extensions.includes(preview) && !editing ? preview : ''

@@ -15,7 +15,7 @@ async def test_unverified_bundle_never_starts_or_creates_database(tmp_path, mark
         with pytest.raises(ValueError):
             get_settings({"STATIC_DIR": str(bundle)})
     app = create_app(get_settings({
-        "APP_PROFILE": "pilot", "PILOT_IDENTITY_SOURCE": "school-roster", "PILOT_SUMMARY_DAYS": "49",
+        "APP_PROFILE": "pilot", "PILOT_STORAGE": "sqlite-legacy", "PILOT_IDENTITY_SOURCE": "school-roster", "PILOT_SUMMARY_DAYS": "49",
         "PILOT_ORIGIN": "https://pilot.test", "STATIC_DIR": str(bundle), "DATA_DIR": str(tmp_path / "store"),
     }))
     with pytest.raises(RuntimeError, match="pilot bundle"):

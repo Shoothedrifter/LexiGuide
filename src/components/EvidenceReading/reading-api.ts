@@ -170,7 +170,7 @@ export function currentAttempt(lesson: ReadingLesson, fresh = false) {
 }
 
 export class ReadingError extends Error {
-  constructor(public status: number, message: string) { super(message) }
+  constructor(public status: number, message: string, public code?: string) { super(message) }
 }
 export async function request<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   return apiRequest<T>('/api/evidence-reading/' + path, body, signal)
@@ -184,7 +184,7 @@ export async function apiRequest<T>(path: string, body?: unknown, signal?: Abort
   })
   if (!response.ok) {
     const data = await response.json().catch(() => null)
-    throw new ReadingError(response.status, data?.error?.message ?? 'Could not connect. Please try again.')
+    throw new ReadingError(response.status, data?.error?.message ?? 'Could not connect. Please try again.', data?.error?.code)
   }
   return response.json()
 }

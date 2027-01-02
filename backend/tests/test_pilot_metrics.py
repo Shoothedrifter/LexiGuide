@@ -240,7 +240,7 @@ def test_upgrade_keeps_existing_measurement_forms_events_and_foreign_keys(tmp_pa
     db = PilotDB(
         get_settings(
             {
-                "APP_PROFILE": "pilot",
+                "APP_PROFILE": "pilot", "PILOT_STORAGE": "sqlite-legacy",
                 "DATA_DIR": str(tmp_path),
                 "PILOT_ORIGIN": "https://pilot.test",
                 "PILOT_SUMMARY_DAYS": "49",

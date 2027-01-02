@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { readingLessons } from '../../lib/reading-lessons'
+import { ReleasedAnswers, TeacherReadingRelease, type ReleaseState, type SharedReport } from '../Student/TeacherReadingRelease'
 import { apiRequest, currentAttempt, recentLesson, levelName, ReadingError, request, type CheckResult, type Lang, type Level, type Reading, type ReadingEvent, type Report } from './reading-api'
 
 function CheckSummary({ check, title, lang }: { check: CheckResult; title: string; lang: Lang }) {
@@ -19,8 +20,13 @@ function CheckSummary({ check, title, lang }: { check: CheckResult; title: strin
   </section>
 }
 
-export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lang; pilot?: "guardian" | "teacher" | "student" }) {
-  const [report, setReport] = useState<Report | null>(null)
+type FullReport = Report & { teacherRelease?: ReleaseState }
+
+export function TeacherReport({ token, lang, pilot, round }: {
+  token: string; lang: Lang; pilot?: "guardian" | "teacher" | "student"; round?: boolean
+}) {
+  const [current, setReport] = useState<FullReport | SharedReport | null>(null)
+  const report = current && 'events' in current ? current : null
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
@@ -42,9 +48,9 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
         }
         const path = pilot ? '/api/pilot/attempts/' + encodeURIComponent(key) + '/report'
           : '/api/evidence-reading/reports/' + encodeURIComponent(key)
-        const update = await apiRequest<Report | {version: number}>(path + '?after=' + version + support, undefined, controller.signal)
+        const update = await apiRequest<FullReport | SharedReport | {version: number}>(path + '?after=' + version + support, undefined, controller.signal)
         if (controller.signal.aborted) return
-        if ('events' in update) {
+        if ('events' in update || 'approvedAnswers' in update) {
           setReport(update)
           version = update.version
           support = update.support ? '&support=' + encodeURIComponent(update.support) : ''
@@ -61,6 +67,17 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
     void watch()
     return () => { controller.abort(); clearTimeout(timer) }
   }, [token, pilot, retry])
+  if (current && 'approvedAnswers' in current) {
+    return <main className="lesson-wrap">
+      <div className="lesson-heading"><h1 lang="en">{current.title}</h1>
+        <span role="status" className="report-status">{t('Shared version ', '分享版本 ')}{current.version}</span>
+      </div>
+      <section className="report-log">
+        <h2>{t('Shared answers', '已分享的作答')}</h2>
+        <ReleasedAnswers answers={current.approvedAnswers} lang={lang} />
+      </section>
+    </main>
+  }
   const events = report?.events ?? []
   const picks = events.filter(e => e.action === 'pick')
   const practice = events.filter(e => report && e.question < report.practiceTotal)
@@ -124,11 +141,11 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
   return <main className="lesson-wrap">
     <div className="lesson-heading"><div><p className="lesson-kicker">{pilot ? (pilot === 'guardian' ? t('Shared reading report','已分享的閱讀報告') : t('Reading report','閱讀報告')) : t('Teacher report · Demo learner','教師報告 · 示範學生')}</p><h1 lang={report ? 'en' : undefined}>{report?.title ?? t('Reading report', '閱讀報告')}</h1></div>
       <span role="status" className="report-status">{error ? t('Updates paused','更新暫停') : report ? (pilot === 'guardian' ? t('Shared version ','分享版本 ') + report.version : t('● Live report','● 即時報告')) : t('Connecting…','連線中…')}</span></div>
-    {error && <div role="alert" className="reading-issue">{t(error, '暫時無法更新報告，請檢查連線或連結。')} <button onClick={() => setRetry(v => v + 1)}>{t('Reconnect','重新連線')}</button></div>}
+    {error && <div role="alert" className="reading-issue">{t(error, '報告可能已撤回或連線中斷，請重新連線。')} <button onClick={() => setRetry(v => v + 1)}>{t('Reconnect','重新連線')}</button></div>}
     {report && <>
-      <section className="teach-next"><h2>{t('What to teach next','下一步教甚麼')}</h2><p>{nextStep}</p>
+      {(!round || pilot !== 'student') && <section className="teach-next"><h2>{t('What to teach next','下一步教甚麼')}</h2><p>{nextStep}</p>
         {example && <a href={'#event-' + example.seq} onClick={e => { e.preventDefault(); document.getElementById('event-' + example.seq)?.focus() }}>
-          {example.question === report.practiceTotal ? t('See the independent check','查看獨立練習記錄') : t('See the observation for question ','查看作答記錄，問題 ') + (example.question + 1)} ↓</a>}</section>
+          {example.question === report.practiceTotal ? t('See the independent check','查看獨立練習記錄') : t('See the observation for question ','查看作答記錄，問題 ') + (example.question + 1)} ↓</a>}</section>}
       <div className="report-stats">
         <div><strong>{unhinted.length} / {firstPicks.length}</strong><span>{t('Practice first picks correct without a hint','練習中未見提示而首次選對')}</span></div>
         <div><strong>{practice.filter(e => e.action === 'hint').length}</strong><span>{t('Practice hints requested','練習中已取提示')}</span></div>
@@ -155,6 +172,9 @@ export function TeacherReport({ token, lang, pilot }: { token: string; lang: Lan
             </li>)}</ol></section>
         })}
       </section>
+      {round && pilot === 'teacher' && report.teacherRelease &&
+        <TeacherReadingRelease key={report.teacherRelease.reviewToken} attempt={token} lang={lang}
+          version={report.version} release={report.teacherRelease} />}
     </>}
   </main>
 }

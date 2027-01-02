@@ -1,0 +1,44 @@
+.aha-site .session-reminder {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(26rem, 100vw - 2rem);
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: clamp(1rem, 4vw, 1.6rem);
+  color: var(--navy);
+  background: var(--card-paper);
+  border: 1px solid var(--line);
+  border-top: .38rem solid #f6c445;
+  border-radius: 1rem;
+  box-shadow: 0 1rem 3rem #18254433;
+  font: inherit;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.aha-site .session-reminder::backdrop { background: #101c37a8; }
+.aha-site .session-reminder[open] { display: grid; gap: .8rem; }
+.aha-site .session-reminder :is(h2, p) { margin: 0; }
+.aha-site .session-reminder h2 { color: inherit; font-size: 1.4rem; line-height: 1.25; }
+.aha-site .session-reminder [role=timer] { color: var(--muted); }
+.aha-site .session-reminder strong { color: var(--navy); font-variant-numeric: tabular-nums; }
+.aha-site .session-reminder > div { display: flex; flex-wrap: wrap; gap: .6rem; }
+.aha-site .session-reminder button {
+  flex: 1 1 auto;
+  min-height: 46px;
+  min-width: 0;
+  padding: .55rem .75rem;
+  border: 1px solid var(--forest);
+  border-radius: .65rem;
+  color: var(--navy);
+  background: var(--card-paper);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.aha-site .session-reminder button:first-child { background: #f6c445; border-color: #f6c445; }
+.aha-site .session-reminder button:focus-visible { outline: 3px solid var(--forest); outline-offset: 2px; }
+.aha-site .session-reminder:has([role=status])::backdrop { background: var(--navy); }
+.aha-site .session-ended { margin: 1rem auto 0; width: min(60rem, 92%); color: var(--navy); }

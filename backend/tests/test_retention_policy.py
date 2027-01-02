@@ -62,7 +62,7 @@ async def test_common_cleanup_boundary(tmp_path, days, elapsed, expired):
 
 
 def test_pilot_requires_deliberate_separate_retention(tmp_path):
-    env = dict(APP_PROFILE="pilot", PILOT_IDENTITY_SOURCE="school-roster", DATA_DIR=str(tmp_path),
+    env = dict(APP_PROFILE="pilot", PILOT_STORAGE="sqlite-legacy", PILOT_IDENTITY_SOURCE="school-roster", DATA_DIR=str(tmp_path),
                PILOT_ORIGIN="https://pilot.test", PILOT_SUMMARY_DAYS="49")
     assert get_settings(env).pilot_summary_days == 49
     for extra in ({"SESSION_RETENTION_DAYS": "0"}, {"PILOT_SUMMARY_DAYS": "48"},

@@ -7,6 +7,9 @@ import re
 from .config import get_settings
 from .consents import PURPOSES, record_consent
 from .identity import issue_invitation
+from .pilot_accounts import (
+    issue_registration_code, reserve_roster_username, revoke_registration_code, seed_rehearsal_codes,
+)
 from .pilot_db import PilotDB
 from .retention import DAY_MS
 
@@ -17,15 +20,21 @@ def _identifier(text):
     return text
 
 
-def provision(pilot, roster):
+def provision(pilot, roster, *, seed_codes=False):
     """Insert a reviewed roster as one unit. Never reactivate or replace a prior record."""
     with pilot.transaction(write=True) as db:
+        mode = pilot.settings.pilot_access_mode
+        bind_names = mode in ("school", "rehearsal") and db.execute(
+            "SELECT 1 FROM schema_migrations WHERE version=26").fetchone()
         for school in roster["schools"]:
             school_id = _identifier(school["id"])
             db.execute("INSERT OR IGNORE INTO schools VALUES (?)", (school_id,))
             for user in school["users"]:
+                user_id = _identifier(user["id"])
                 db.execute("INSERT INTO users(id,school_id,role) VALUES (?,?,?)",
-                           (_identifier(user["id"]), school_id, user["role"]))
+                           (user_id, school_id, user["role"]))
+                if bind_names:
+                    reserve_roster_username(db, mode, user_id, user)
             for group in school["classes"]:
                 group_id = _identifier(group["id"])
                 db.execute("INSERT INTO classrooms VALUES (?,?)", (group_id, school_id))
@@ -43,9 +52,13 @@ def provision(pilot, roster):
         for decision in roster.get("consents", []):
             record_consent(db, decision["learner"], decision["issuer"], decision["authority"],
                            decision["purpose"], decision["version"], pilot.now_ms(), decision["expiresMs"])
+        # A stopped first launch must never leave a roster without its invitations.
+        if seed_codes and db.execute("SELECT 1 FROM schema_migrations WHERE version=24").fetchone():
+            seed_rehearsal_codes(pilot, db)
 
 
-def provision_synthetic(pilot):
+def synthetic_roster(now, *, consent_days=90):
+    """Single source of truth for both fixture import and the rehearsal allow-list."""
     schools, decisions = [], []
     for name, letters in (("one", "ab"), ("two", "cd")):
         users, groups, links = [], [], []
@@ -57,11 +70,18 @@ def provision_synthetic(pilot):
             for purpose in PURPOSES:
                 for authority, issuer in (("school", teacher), ("guardian", guardian)):
                     decisions.append(dict(learner=learner, issuer=issuer, authority=authority, purpose=purpose,
-                                          version="synthetic-v1", expiresMs=pilot.now_ms() + 90 * DAY_MS))
+                                          version="synthetic-v1", expiresMs=now + consent_days * DAY_MS))
         if name == "one":
             users.append({"id": "guardian-none", "role": "guardian"})
         schools.append(dict(id="school-" + name, users=users, classes=groups, guardians=links))
-    provision(pilot, {"schools": schools, "consents": decisions})
+    return {"schools": schools, "consents": decisions}
+
+
+def provision_synthetic(pilot, *, consent_days=90):
+    if pilot.settings.pilot_access_mode == "school":
+        raise ValueError("Synthetic accounts cannot be imported into a school pilot")
+    provision(pilot, synthetic_roster(pilot.now_ms(), consent_days=consent_days),
+              seed_codes=pilot.settings.pilot_access_mode == "rehearsal")
 
 
 def main():
@@ -75,9 +95,11 @@ def main():
     commands.add_parser("migrate")
     commands.add_parser("synthetic")
     commands.add_parser("import-roster").add_argument("path", type=Path)
-    invite = commands.add_parser("invite")
-    invite.add_argument("user")
-    invite.add_argument("--output", type=Path, required=True)
+    commands.add_parser("revoke-registration-code").add_argument("user")
+    for name in ("invite", "registration-code"):
+        invite = commands.add_parser(name)
+        invite.add_argument("user")
+        invite.add_argument("--output", type=Path, required=True)
     revoke = commands.add_parser("revoke")
     revoke.add_argument("user")
     revoke.add_argument("--class-id")
@@ -95,15 +117,20 @@ def main():
                 raise ValueError("Synthetic fixtures require an empty pilot database")
         provision_synthetic(pilot)
     elif options.command == "import-roster":
+        if pilot.settings.pilot_access_mode == "rehearsal":
+            raise ValueError("Use only the synthetic command for a local rehearsal")
         provision(pilot, json.loads(options.path.read_text(encoding="utf-8")))
-    elif options.command == "invite":
+    elif options.command in ("invite", "registration-code"):
         out = options.output.resolve()
         if any(out.is_relative_to(path.resolve()) for path in
                (Path("public"), Path("dist"), Path(pilot.settings.static_dir or "dist"), pilot.path.parent)):
             raise ValueError("Use a private delivery directory outside the application and database")
         import os
         with open(out, "x", opener=lambda name, flags: os.open(name, flags, 0o600)) as stream:
-            stream.write(issue_invitation(pilot, options.user))
+            issue = issue_registration_code if options.command == "registration-code" else issue_invitation
+            stream.write(issue(pilot, options.user))
+    elif options.command == "revoke-registration-code":
+        revoke_registration_code(pilot, options.user)
     elif options.command == "revoke":
         with pilot.transaction(write=True) as db:
             now = pilot.now_ms()
@@ -119,6 +146,7 @@ def main():
                 changed = db.execute("UPDATE users SET active=0 WHERE id=? AND active=1", (options.user,))
                 db.execute("DELETE FROM sessions WHERE user_id=?", (options.user,))
                 db.execute("DELETE FROM invitations WHERE user_id=?", (options.user,))
+                db.execute("DELETE FROM registration_codes WHERE user_id=?", (options.user,))
             if not changed.rowcount:
                 raise ValueError("No active grant found")
     print("Operation completed.")
