@@ -13,6 +13,7 @@ from .consents import has_consent, is_synthetic
 from .contracts import is_integer, iso_time
 from .errors import ApiError
 from .identity import principal_for
+from .reading_coach import reading_coach
 from .retention import DAY_MS
 from .skill_progress import POLICY
 
@@ -248,6 +249,7 @@ def _plan(pilot, db, actor, now, chosen):
     enabled = can_observe and chosen["habitEnabled"]
     return dict(learnerId=learner, date=chosen["date"], version=chosen["version"], budget=budget,
                 items=items, remainingRequired=overflow, ruleVersion=RULE_VERSION, sampleSize=len(recent),
+                readingCoach=reading_coach(db, learner, now, history, packs, profile) if can_observe else [],
                 suggestion=suggestion, canObserve=can_observe, habitEnabled=enabled,
                 hasHabitRecord=chosen["habitSince"] is not None,
                 habit=_habit(history, chosen["habitSince"], now) if enabled else None)

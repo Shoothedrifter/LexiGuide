@@ -1,0 +1,30 @@
+{
+	default_sni {$DEMO_HOST}
+}
+
+{$DEMO_HOST} {
+	tls {
+		issuer acme {
+			dir https://acme-v02.api.letsencrypt.org/directory
+			profile shortlived
+		}
+	}
+
+	# Only Vite's versioned static assets may be cached by this browser.
+	encode /assets/* zstd gzip
+	header /assets/* {
+		Cache-Control "private, max-age=604800, immutable"
+		match status 200
+	}
+
+	reverse_proxy app:3001 {
+		header_up -Authorization
+		# Reject an accidental switch to an image without the team gate.
+		@unguarded {
+			header !X-LexiGuide-Team-Auth
+		}
+		handle_response @unguarded {
+			respond "Service unavailable" 503
+		}
+	}
+}

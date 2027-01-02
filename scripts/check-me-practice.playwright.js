@@ -62,6 +62,15 @@ async initial => {
     await route('#me/setup')
     await pressLink('Create learner profile')
     await p.getByLabel('Your first name or nickname').fill('River')
+    await p.getByLabel('Your form').selectOption('Form 2')
+    await button('Choose what to keep').press('Enter')
+    await p.getByRole('checkbox', { name: /practice progress/ }).uncheck()
+    await button('Previous step').click()
+    if (await p.getByLabel('Your first name or nickname').inputValue() !== 'River'
+      || await p.getByLabel('Your form').inputValue() !== 'Form 2') throw Error('Lost guest profile draft on Back')
+    if (await p.evaluate(() => localStorage.getItem('lexiguide.student'))) throw Error('Profile saved before confirmation')
+    await button('Choose what to keep').click()
+    if (await p.getByRole('checkbox', { name: /practice progress/ }).isChecked()) throw Error('Guest transfer choice reset')
     await p.getByRole('checkbox', { name: /practice progress/ }).check()
     await button('Save profile').click()
     await pressLink('My page')
@@ -103,6 +112,7 @@ async initial => {
 
     await pressLink('My learning')
     await seen('0 of 4 skills completed')
+    await link('writing · Continue').waitFor()
     await pressLink('Starting check')
     const choices = { reading: 'Rosa decided to walk home.', words: 'Pavement', writing: draft, speaking: 'A sentence' }
     for (const [skill, answer] of Object.entries(choices)) {
@@ -110,7 +120,14 @@ async initial => {
       if (skill === 'reading') await columns('.check-reading')
       if (skill === 'writing') {
         if (await p.getByLabel('My response').inputValue() !== draft) throw Error('Guest check did not transfer')
-      } else await radio(answer).check()
+      } else {
+        if (skill === 'speaking') {
+          await seen('Self-check only. No recording.')
+          await pressLink('Skip for now')
+          await pressLink('speaking · Start')
+        }
+        await radio(answer).check()
+      }
       await pressLink('Stop for now')
       await p.reload()
       await pressLink(skill + ' · Continue')
@@ -227,6 +244,7 @@ async initial => {
       await guest.getByRole('link', { name: 'Me', exact: true }).click()
       await guest.getByRole('link', { name: 'Create learner profile' }).click()
       await guest.getByLabel('Your first name or nickname').fill('Kit')
+      await guest.getByRole('button', { name: 'Choose what to keep' }).click()
       await guest.getByRole('checkbox', { name: /practice progress/ }).uncheck()
       await guest.getByRole('button', { name: 'Save profile' }).click()
       await guest.getByRole('link', { name: 'Set up', exact: true }).click()

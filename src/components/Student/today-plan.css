@@ -18,6 +18,21 @@
   padding: 8px 0;
 }
 .today-plan details .today-actions { margin-top: 12px; }
+.today-plan .reading-coach { overflow-wrap: anywhere; scroll-margin-block-start: 1rem; }
+.today-plan .coach-skill {
+  border-top: 1px solid var(--line, #cedbd6);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.today-plan .coach-skill :is(h3, p) { margin: 0 0 6px; }
+.today-plan .coach-skill > span { font-weight: 700; color: var(--forest, #1f5c4f); }
+.today-plan .coach-question {
+  margin-top: 10px;
+  padding: 10px 14px;
+  border-inline-start: 4px solid #297162;
+  background: #edf6ef;
+  color: #183e38;
+}
 .today-plan :is(button, summary):focus-visible { outline: 3px solid #ab5110; outline-offset: 3px; }
 @container learner-home (max-width: 650px) {
   .today-plan .home-plan > :is(p, details) { margin-inline: 16px; }

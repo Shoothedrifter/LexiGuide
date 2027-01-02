@@ -1,0 +1,157 @@
+:root {
+  color-scheme: light;
+  --forest: #1f5c4f;
+  --ink: #1f2a28;
+  --muted: #54655e;
+  --error: #9f281b;
+  font: 100%/1.55 Arial, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: var(--ink);
+  background: #f7f5ec;
+}
+
+* { box-sizing: border-box; }
+body {
+  min-height: 100vh;
+  min-height: 100svh;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 28px;
+}
+main {
+  width: min(100%, 54rem);
+  display: grid;
+  grid-template-columns: 42% minmax(0, 1fr);
+  border-radius: 24px;
+  overflow: hidden;
+  background: #fffdf8;
+  box-shadow: 0 12px 44px #39483116, 0 0 0 1px #1f5c4f18;
+}
+header {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: clamp(2rem, 4vw, 3.5rem) clamp(1.75rem, 3.5vw, 3rem) 1.75rem;
+  gap: 2rem;
+  background: var(--forest);
+  color: #fffdf8;
+}
+p, h1 { margin: 0; }
+.brand {
+  display: flex;
+  align-items: center;
+  gap: .3em;
+  font-size: 2rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -.035em;
+}
+.brand svg { width: 1.25em; }
+header p {
+  color: #ffda73;
+  margin-top: .65rem;
+  letter-spacing: .12em;
+  font-weight: 600;
+}
+.pip { display: block; width: 100%; align-self: center; }
+form {
+  display: grid;
+  align-content: center;
+  gap: 1.25rem;
+  padding: clamp(2rem, 4.5vw, 3.75rem);
+}
+h1 { font-size: 1.875rem; line-height: 1.3; letter-spacing: .04em; }
+label { display: block; font-weight: 600; }
+input, button { font: inherit; color: inherit; }
+button, .remember, #remember { cursor: pointer; }
+button { border: 0; }
+.field input {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+  padding: .65rem .875rem;
+  border: 1px solid #82988e;
+  border-radius: 10px;
+  background: white;
+  font-size: 1.0625rem;
+}
+.field label { margin-bottom: .375rem; }
+input::placeholder { color: #69766f; }
+:focus-visible, .field input:focus { outline: 3px solid var(--forest); outline-offset: 2px; }
+input[aria-invalid] { border-color: var(--error); }
+.secret { position: relative; }
+#password { padding-right: 3.25rem; }
+#toggle-password {
+  position: absolute;
+  inset: 3px 3px 3px auto;
+  width: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--forest);
+}
+#toggle-password:hover { background: #edf3ed; }
+#toggle-password svg { width: 23px; }
+#password[type="password"] + button #eye-slash { display: none; }
+#password::-ms-reveal { display: none; }
+#password-tip, small {
+  display: block;
+  font-size: .875rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+#password-tip { margin-top: .5rem; }
+.remember {
+  display: flex;
+  width: fit-content;
+  gap: .65rem;
+  align-items: flex-start;
+  min-height: 44px;
+  font-weight: 500;
+}
+#remember { width: 20px; height: 20px; margin: .16rem 0 0; accent-color: var(--forest); }
+#login-error:not(:empty), noscript {
+  padding: .65rem .85rem;
+  background: #fff0ea;
+  color: var(--error);
+  border-left: 4px solid var(--error);
+  border-radius: 6px;
+}
+#login-error:empty, .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+#login-submit {
+  min-height: 52px;
+  padding: .65rem;
+  border-radius: 10px;
+  color: white;
+  background: var(--forest);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+#login-submit:hover:enabled { background: #174539; }
+#login-submit:disabled { background: #546d64; cursor: wait; }
+
+@media (max-width: 46rem) {
+  body { padding: 16px; }
+  main { max-width: 28rem; grid-template-columns: minmax(0, 1fr); border-radius: 18px; }
+  header { padding: 12px 6%; flex-direction: row; align-items: center; gap: .5rem; }
+  .brand { font-size: clamp(1.3rem, 6.4vw, 1.7rem); }
+  header p { margin-top: .375rem; font-size: .9375rem; }
+  .pip { width: 34%; }
+  form { gap: 1rem; padding: 1.5rem 6%; }
+  h1 { font-size: 1.625rem; }
+}
+
+@media (max-height: 660px) and (max-width: 46rem), (max-width: 350px) {
+  body { padding: 10px; }
+  .pip { width: 26%; }
+  form { gap: .75rem; padding-block: 1rem; }
+  h1 { font-size: 1.375rem; }
+}

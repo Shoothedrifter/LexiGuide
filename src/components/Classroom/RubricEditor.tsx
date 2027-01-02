@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { apiRequest, ReadingError, type Lang } from '../EvidenceReading/reading-api'
 import { useFamilyRelease } from './FamilyWeek'
+import { PublicationReview } from './PublicationReview'
 import './school-classroom.css'
 import './rubric-writing.css'
 
@@ -32,6 +33,8 @@ const genres: Record<string, [string, string]> = {
 }
 const genreName = (id: string, t: Translate) => t(...genres[id])
 const independent = { spellCheck: false, autoCorrect: 'off', autoComplete: 'off', autoCapitalize: 'off', lang: 'en' }
+const confirmed = (event: FormEvent<HTMLFormElement>) =>
+  (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') === 'confirmPublication'
 
 function Criteria({ task, version, t }: { task: Task; version: number; t: Translate }) {
   return <section className="rubric-criteria">
@@ -78,6 +81,7 @@ function TaskPicker({ desk, teacher, choose, t, busy, save }: Controls & {
   const { task, sample } = desk.catalog[index]
   // Keep unsent teacher changes per genre, only while this authorized picker is mounted.
   const [drafts, setDrafts] = useState<Record<string, { classId: string; task: Task }>>({})
+  const [reviewing, review] = useState<{ classId: string; task: Task; count: number }>()
   const draft = drafts[task.genre]
   const editable = draft?.task ?? task
   function readTask(editor: HTMLFormElement) {
@@ -89,8 +93,22 @@ function TaskPicker({ desk, teacher, choose, t, busy, save }: Controls & {
   }
   const publish = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    const data = teacher ? readTask(event.currentTarget) : { genre: task.genre }
-    const ack = await save(root + (teacher ? '/publish' : '/personal'), data)
+    if (busy) return
+    if (!teacher) {
+      const ack = await save(root + '/personal', { genre: task.genre })
+      if (ack?.taskId) choose(ack.taskId)
+      return
+    }
+    const data = readTask(event.currentTarget)
+    const room = desk.classes.find(c => c.id === data.classId)
+    if (!room) return
+    const preview = { ...data, count: room.count }
+    if (!confirmed(event) || JSON.stringify(preview) !== JSON.stringify(reviewing)) {
+      review(preview)
+      return
+    }
+    review(undefined)
+    const ack = await save(root + '/publish', data)
     if (ack?.taskId) choose(ack.taskId)
   }
   const picker = <label>{teacher ? t('Genre', '文類') : t('Personal writing topic', '個人寫作題目')}
@@ -105,6 +123,11 @@ function TaskPicker({ desk, teacher, choose, t, busy, save }: Controls & {
   </label>
   if (!teacher) return <form className="rubric-picker" onSubmit={publish}>
     {picker}
+    <div aria-live="polite">
+      <strong className="topic-title" lang="en">{task.title}</strong>
+      <p>{t('Personal practice', '個人練習')} · {genreName(task.genre, t)} · {task.words} {t('words', '詞')}</p>
+      <p>{t('Reader', '讀者')} · <span lang="en">{task.audience}</span></p>
+    </div>
     <button className="pilot-primary" disabled={busy}>{t('Start personal writing', '開始個人寫作')}</button>
   </form>
   return <form className="rubric-layout" onSubmit={publish}>
@@ -143,6 +166,11 @@ function TaskPicker({ desk, teacher, choose, t, busy, save }: Controls & {
       <label>{t('Class', '班別')}<select required name="room" defaultValue={draft?.classId}>{desk.classes.map(c =>
         <option value={c.id} key={c.id}>{c.id} · {c.count} {t('eligible', '人可參與')}</option>)}</select></label>
       <button className="pilot-primary" disabled={busy || !desk.classes.length}>{t('Publish to class', '發佈至班別')}</button>
+      {reviewing && <PublicationReview t={t} primary="pilot-primary" cancel={() => review(undefined)}>
+        <p lang="en">{reviewing.task.title}</p>
+        <p>{reviewing.classId} · {reviewing.count} {t('eligible', '人可參與')}</p>
+        <p>{genreName(reviewing.task.genre, t)} · {reviewing.task.words} {t('words', '詞')}</p>
+      </PublicationReview>}
     </section>
   </form>
 }
@@ -197,17 +225,31 @@ function Versions({ work, role, ...controls }: Controls & { work: Work; role: Pr
 }
 
 function Revise({ work, t, busy, save }: Controls & { work: Work }) {
+  const [reviewing, review] = useState<Dimension[]>()
   return <details className="rubric-revise"><summary>{t('Revise rubric', '修訂評分準則')} · v{work.rubricVersion}</summary>
     <form onSubmit={event => {
       event.preventDefault()
+      if (busy) return
+      const dimensions = readDimensions(new FormData(event.currentTarget), work.task.dimensions)
+      if (!confirmed(event) || JSON.stringify(dimensions) !== JSON.stringify(reviewing)) {
+        review(dimensions)
+        return
+      }
+      review(undefined)
       void save(root + '/' + work.id + '/rubric', {
-        expectedVersion: work.rubricVersion, dimensions: readDimensions(new FormData(event.currentTarget), work.task.dimensions),
+        expectedVersion: work.rubricVersion, dimensions,
       })
     }}>
       <p>{t('Applies to future submissions for this whole class. Submitted versions keep their original rubric.',
         '全班下次交稿會採用新準則，已交版本保留原有準則。')}</p>
       <Dimensions items={work.task.dimensions} t={t} />
       <button disabled={busy}>{t('Publish revised rubric', '發佈修訂準則')}</button>
+      {reviewing && <PublicationReview t={t} primary="pilot-primary" cancel={() => review(undefined)}
+        title={t('Publish this revised rubric?', '確定發佈修訂後的評分準則？')}>
+        <p lang="en">{work.task.title} · v{work.rubricVersion + 1}</p>
+        <p>{t('This applies to future submissions for the whole class.', '全班下次交稿會採用這份準則。')}</p>
+        {reviewing.map(d => <p key={d.id}><strong>{d.name} · {d.max}</strong> {d.description}</p>)}
+      </PublicationReview>}
     </form>
   </details>
 }
@@ -306,6 +348,8 @@ function Steps({ work, local, update, t, busy, save }: Controls & {
         {step === 5 && <>
           {email && subject}
           <p lang="en">{final}</p>
+          {!personal && local.version > 0 && <p>{t('Submit a changed draft to send your teacher a new version.',
+            '修改草稿後再交，老師便會收到新版本。')}</p>}
           <p>{personal ? t('You can keep a version for yourself.', '你可儲存私人版本。')
             : t('Your teacher can return feedback and choose a version to share with your family.', '老師可發還評語，並選擇個別版本與家庭分享。')}</p>
         </>}

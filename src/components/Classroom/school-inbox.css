@@ -31,3 +31,8 @@
 .pilot-preview .school-inbox .family-prompts button[aria-pressed=true] { background:#dfebe3; color:var(--forest); }
 .school-inbox .inbox-identities { margin:0; padding-inline-start:1.5em; overflow-wrap:anywhere; }
 .school-inbox .inbox-identity { overflow-wrap:anywhere; }
+.school-inbox .inbox-prep { grid-column:1/-1; border-inline-start:4px solid var(--forest); }
+.inbox-prep-tools { display:flex; flex-wrap:wrap; gap:10px 16px; align-items:end; }
+.inbox-prep-tools label { flex:1 1 16rem; max-width:26rem; }
+.inbox-prep .inbox-draft { display:grid; gap:12px; background:#f4f1e6; padding:16px; border-radius:12px; }
+.inbox-prep .inbox-draft small { color:#42564f; }

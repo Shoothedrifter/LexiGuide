@@ -8,6 +8,21 @@ import { demoRequest, type Seat, type View } from '../Classroom/demo-api'
 import { PageLink } from '../Student/StudentNav'
 import { createPrompt, personalWritingKey, readPrompt, resumeWriting, WritingStudio } from './WritingStudio'
 
+type ReturnPoint = { owner: string; id: string; genre: string; drafts: boolean }
+
+// Only restore a personal task on a return from that editor or via browser Back.
+// No classroom links, role tokens, prompts or responses belong in this bookmark.
+function returnPoint(owner: string): ReturnPoint | undefined {
+  const previous = history.state?.writingReturn as ReturnPoint | undefined
+  if (previous?.owner === owner) return previous
+  const from = /^#write\/task\/([^/]+)\//.exec(history.state?.studentFrom ?? '')
+  if (!from) return
+  try {
+    const last = JSON.parse(sessionStorage.getItem('lexiguide.writing.return') ?? 'null')
+    if (last?.owner === owner && last.id === from[1]) return last
+  } catch { /* A missing bookmark must not block the writing catalogue. */ }
+}
+
 export function CustomWriting({ id, step }: { id: string; step: string }) {
   const { t } = useLocale()
   const recordKey = personalWritingKey(id)
@@ -20,8 +35,10 @@ export function CustomWriting({ id, step }: { id: string; step: string }) {
 export function WritingCatalogue() {
   const { t, lang } = useLocale()
   const copy = uiText(lang)
-  const [genre, filter] = useState('')
-  const [drafts, showDrafts] = useState(false)
+  const prefix = personalWritingKey('')
+  const [returned, markReturned] = useState(() => returnPoint(prefix))
+  const [genre, filter] = useState(returned?.genre ?? '')
+  const [drafts, showDrafts] = useState(returned?.drafts ?? false)
   const [error, fail] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
   const [student, choose] = useState('')
@@ -41,7 +58,23 @@ export function WritingCatalogue() {
     story: t('Story', '故事'), journal: t('Journal', '日誌'), email: t('Short email', '短電郵'), own: t('My prompt', '自填題目'),
     class: t('Class writing', '課堂寫作'),
   }
-  const prefix = personalWritingKey('')
+  useEffect(() => {
+    if (returned?.owner !== prefix) return
+    const frame = requestAnimationFrame(() => {
+      document.querySelector<HTMLElement>('.writing-tile[data-returned=true]')?.focus()
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [prefix, returned])
+  function remember(id: string, category = genre, saved = drafts) {
+    const point: ReturnPoint = { owner: prefix, id, genre: category, drafts: saved }
+    history.replaceState({ ...history.state, writingReturn: point }, '')
+    try { sessionStorage.setItem('lexiguide.writing.return', JSON.stringify(point)) }
+    catch { /* Saving a draft is independent of keeping its navigation bookmark. */ }
+  }
+  function resetReturn() {
+    markReturned(undefined)
+    history.replaceState({ ...history.state, writingReturn: null }, '')
+  }
   const custom = customWritingIds().flatMap(id => {
     const task = readPrompt(prefix + id)
     return task ? [{ id, title: task.prompt, genre: task.genre ?? 'own', target: task.target }] : []
@@ -64,11 +97,32 @@ export function WritingCatalogue() {
   })
   const all = [...assigned, ...personal]
   const results = all.filter(task => (!genre || genre === task.genre) && (!drafts || task.edited))
+  function group(tasks: typeof all, label: string, isPersonal: boolean) {
+    const visible = tasks.filter(task => results.includes(task))
+    if (!visible.length) return null
+    return <section className="writing-source" aria-label={label}>
+      <h2>{label} <small>· {visible.length}</small></h2>
+      <div className="study-grid">{visible.map(task => {
+        const selected = isPersonal && returned?.owner === prefix && returned.id === task.id
+        return <PageLink className="study-tile writing-tile" key={task.id} href={task.href} aria-label={task.action}
+          data-returned={selected} onClick={event => {
+            if (isPersonal && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) remember(task.id)
+          }}>
+          <small>{genres[task.genre]}{task.target && ' · ' + task.target + t(' words', ' 詞')}</small>
+          <strong>{task.title}</strong><span>{task.status}</span>
+        </PageLink>
+      })}</div>
+    </section>
+  }
   return <>
     <header className="study-heading">
       <div><h1>{t('Writing tasks', '寫作任務')}</h1><p>{t('Choose a task, plan your ideas and write at your own pace.', '選一道題，整理構思，按自己的步伐寫作。')}</p></div>
       <div className="study-actions">
-        <button className="study-primary" disabled={!results.length} onClick={() => navigate(results[Math.floor(Math.random() * results.length)].href)}>
+        <button className="study-primary" disabled={!results.length} onClick={() => {
+          const task = results[Math.floor(Math.random() * results.length)]
+          if (task.href.startsWith('#write/task/')) remember(task.id)
+          navigate(task.href)
+        }}>
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
             <rect x="3" y="3" width="18" height="18" rx="3" /><path d="M7 8h2m6 0h2m-6 4h2m-6 4h2m6 0h2" />
           </svg>{t('Draw one for me', '隨機抽題')}</button>
@@ -84,6 +138,7 @@ export function WritingCatalogue() {
         try {
           const id = createPrompt({ prompt, genre: String(data.get('genre')), target: Number(data.get('target')) || undefined,
             audience: String(data.get('audience')).trim() || 'My class' })
+          remember(id, genre === data.get('genre') ? genre : '', false)
           navigate('#write/task/' + id + '/understand')
         } catch { fail(true) }
       }}>
@@ -102,21 +157,20 @@ export function WritingCatalogue() {
     </dialog>
     <div className="study-actions writing-filters">
       {['', ...new Set(all.map(task => task.genre))].map(key =>
-        <button key={key} aria-pressed={genre === key} onClick={() => filter(key)}>{genres[key] ?? t('All', '全部')}</button>)}
-      {all.some(task => task.edited) && <button aria-pressed={drafts} onClick={() => showDrafts(!drafts)}>{t('Saved drafts', '已存草稿')}</button>}
+        <button key={key} aria-pressed={genre === key} onClick={() => { resetReturn(); filter(key) }}>{genres[key] ?? t('All', '全部')}</button>)}
+      {(drafts || all.some(task => task.edited)) && <button aria-pressed={drafts} onClick={() => { resetReturn(); showDrafts(!drafts) }}>{t('Saved drafts', '已存草稿')}</button>}
       {!!students.length && <select aria-label={t('Demo classwork', '示範課堂作業')} value={student}
-        onChange={e => { setView(undefined); choose(e.target.value); filter(''); showDrafts(false) }}>
+        onChange={e => { resetReturn(); setView(undefined); choose(e.target.value); filter(''); showDrafts(false) }}>
         <option value="">{t('Personal only', '只看個人練習')}</option>
         {students.map(s => <option key={s.token} value={s.token}>{t('Include demo work · ', '包括示範作業 · ') + s.name}</option>)}
       </select>}
     </div>
     {student && !view && <p role="status">{view === null ? t('Classwork unavailable.', '課堂作業暫時無法開啟。') : t('Opening classwork…', '正在開啟課堂作業…')}</p>}
     {!!view && !assigned.length && <p>{t('No writing assigned yet.', '暫未有寫作功課。')}</p>}
-    {!results.length && <p role="status">{t('No drafts in this category. Turn off Saved drafts to see all tasks.', '這個文類未有草稿。取消「已存草稿」即可查看全部題目。')}</p>}
-    <div className="study-grid">{results.map(task =>
-      <PageLink className="study-tile writing-tile" key={task.id} href={task.href} aria-label={task.action}>
-        <small>{genres[task.genre]}{task.target && ' · ' + task.target + t(' words', ' 詞')}</small>
-        <strong>{task.title}</strong><span>{task.status}</span>
-      </PageLink>)}</div>
+    {!results.length && <p role="status">{drafts
+      ? t('No drafts in this category. Turn off Saved drafts to see all tasks.', '這個文類未有草稿。取消「已存草稿」即可查看全部題目。')
+      : t('No tasks match this category. Choose All to see more.', '這個文類未有題目。請選「全部」查看其他題目。')}</p>}
+    {group(assigned, t('Class assignments', '課堂作業'), false)}
+    {group(personal, t('Personal practice', '個人練習'), true)}
   </>
 }

@@ -72,9 +72,10 @@ export function WritingStudio({ title, prompt, audience, recordKey, base, back, 
   const settings = loadSettings()
   const field = useRef<HTMLTextAreaElement>(null)
   const [expanded, expand] = useState(() => matchMedia('(min-width: 1021px)').matches)
+  const [startersOpen, showStarters] = useState(() => matchMedia('(min-width: 1021px)').matches)
   useEffect(() => {
     const desktop = matchMedia('(min-width: 1021px)')
-    const resize = () => expand(desktop.matches)
+    const resize = () => { expand(desktop.matches); showStarters(desktop.matches) }
     desktop.addEventListener('change', resize)
     return () => desktop.removeEventListener('change', resize)
   }, [])
@@ -206,12 +207,16 @@ export function WritingStudio({ title, prompt, audience, recordKey, base, back, 
         </div>
         {target && <progress aria-label={t('Word target', '目標字數')} max={target} value={count} />}
       </section>
-      <aside>{step === 'write' ? <details open={expanded} onToggle={e => expand(e.currentTarget.open)}>
-        <summary>{copy('myPlan')}</summary>
-        {draft.notes.map((n, i) => <p key={i}><strong>{noteTitle(i)}</strong>{n || t('Empty', '未填寫')}</p>)}
-        {!draft.exam && <><h2>{t('Ways to begin', '句子開首')}</h2>
-          <div className="study-actions">{starters.map(s => <button key={s} lang="en" onClick={() => insert(s)}>{s}</button>)}</div></>}
-      </details> : <>
+      <aside>{step === 'write' ? <>
+        <details open={expanded} onToggle={e => expand(e.currentTarget.open)}>
+          <summary>{copy('myPlan')}</summary>
+          {draft.notes.map((n, i) => <p key={i}><strong>{noteTitle(i)}</strong>{n || t('Empty', '未填寫')}</p>)}
+        </details>
+        {!draft.exam && <details open={startersOpen} onToggle={e => showStarters(e.currentTarget.open)}>
+          <summary>{t('Ways to begin', '句子開首')}</summary>
+          <div className="study-actions">{starters.map(s => <button key={s} lang="en" onClick={() => insert(s)}>{s}</button>)}</div>
+        </details>}
+      </> : <>
         <h2>{t('Check three things', '檢查三件事')}</h2>
         <p>{email ? copy('inviteCheck') : copy('chooseMoment')}</p>
         {checks.map((label, i) => <label key={i}><input type="checkbox" checked={draft.checks[i]} onChange={e =>

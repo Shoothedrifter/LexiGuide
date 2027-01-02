@@ -9,6 +9,11 @@ const root = '/api/pilot/threads'
 const topics = { reading: ['Reading', '閱讀'], homework: ['Homework', '家課'], meeting: ['Meeting', '會面'] }
 const templates = { facts: ['Class facts', '班級概況'], levels: ['Two levels', '分層短文'], worksheet: ['Worksheet', '工作紙'],
   lesson: ['Mini lesson', '短課'], notice: ['Family notice', '家長通知'] }
+const purposes = [
+  { title: ['Review progress', '回顧進度'], kinds: ['facts'] },
+  { title: ['Teach a lesson', '課堂教學'], kinds: ['levels', 'worksheet', 'lesson'] },
+  { title: ['Contact a family', '家校溝通'], kinds: ['notice'] },
+] as const
 type Topic = keyof typeof topics
 type Message = { id: number; topic: Topic; text: string; at: number; mine: boolean }
 type Thread = { id: string; contact: string; learnerId: string; classId: string; messages: Message[]; unread: number;
@@ -20,6 +25,7 @@ type InboxProps = Props & { userId: string; inquiry?: WorkInquiry; explicitConta
 
 export function TeacherInbox({ role, lang, userId, inquiry, explicitContact }: InboxProps) {
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
+  const preparing = role === 'teacher' && history.state?.lessonPreparation === true
   const [threads, setThreads] = useState<Thread[]>([])
   const [selected, select] = useState('')
   const [error, setError] = useState(false)
@@ -44,12 +50,12 @@ export function TeacherInbox({ role, lang, userId, inquiry, explicitContact }: I
       const candidates = inquiry ? data.filter(row => row.learnerId === inquiry.learnerId &&
         (!inquiry.classId || inquiry.classId === row.classId) && (!inquiry.threadId || inquiry.threadId === row.id)) : data
       const autoSelect = firstLoad.current && candidates.length > 0 && (inquiry
-        ? candidates.length === 1 && !!(inquiry.classId || inquiry.threadId) : !explicitContact)
+        ? candidates.length === 1 && !!(inquiry.classId || inquiry.threadId) : !explicitContact && !preparing)
       firstLoad.current = false
       setThreads(candidates)
       select(id => candidates.some(row => row.id === id) ? id : autoSelect ? candidates[0].id : '')
     } catch { if (request === sequence.current) close() }
-  }, [inquiry, explicitContact, close])
+  }, [inquiry, explicitContact, preparing, close])
   useEffect(() => {
     const check = () => { if (!document.hidden) void refresh() }
     check()
@@ -59,13 +65,15 @@ export function TeacherInbox({ role, lang, userId, inquiry, explicitContact }: I
   }, [refresh])
   const current = threads.find(item => item.id === selected)
   return <section className="school-inbox">
-    <header><h1>{t('School inbox', '校內信箱')}</h1>
+    <header><h1>{preparing ? t('Lesson preparation', '備課') : t('School inbox', '校內信箱')}</h1>
       <button onClick={() => {
         if (inquiry) source.retry()
         void refresh()
       }}>{t('Refresh inbox', '更新信箱')}</button>
     </header>
-    <p>{t('Messages stay in this school inbox. No email or phone notifications.', '訊息僅在校內信箱顯示，不會寄出電郵或手機通知。')}</p>
+    <p>{preparing ? t('Choose an authorised conversation to set the class and family. Changing contact clears unsent drafts.',
+      '請先選擇已獲授權的對話，以確認班別及家庭。轉換聯絡人會清除未送出的草稿。')
+      : t('Messages stay in this school inbox. No email or phone notifications.', '訊息僅在校內信箱顯示，不會寄出電郵或手機通知。')}</p>
     {error && <p role="alert">{t('Unable to open this inbox. Check your connection and access.', '未能開啟信箱。請檢查網絡及權限。')}</p>}
     {!valid && !pending && <p role="status">{t('This shared work is no longer available. Reopen the family catalogue.', '這份分享作品已無法核實，請重新開啟家庭作品目錄。')}</p>}
     {valid && !error && <><label className="inbox-contact">{t('Contact', '聯絡人')}<select value={selected} onChange={e => select(e.target.value)}>
@@ -89,7 +97,9 @@ function Conversation({ row, lang, role, initialTopic, refresh, close }: Props &
   const [topic, setTopic] = useState<Topic>(initialTopic)
   const [preview, setPreview] = useState('')
   const [kind, setKind] = useState('facts')
-  const [draft, setDraft] = useState<Draft>()
+  const [prepared, setDraft] = useState<(Draft & { lang: Lang })>()
+  const draft = prepared?.lang === lang ? prepared : undefined
+  const composer = useRef<HTMLTextAreaElement>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState('')
   const url = root + '/' + row.id
@@ -108,6 +118,39 @@ function Conversation({ row, lang, role, initialTopic, refresh, close }: Props &
     } finally { setBusy(false) }
   }
   return <div className="inbox-layout">
+    {role === 'teacher' && <section className="pilot-paper inbox-prep" aria-label={t('Preparation tools','備課工具')}>
+      <div className="inbox-prep-tools">
+        <label>{t('Prepare for class','選擇內容')}<select disabled={busy} value={kind} onChange={e => {
+          setKind(e.target.value)
+          setDraft(undefined)
+        }}>
+          {purposes.map(group => <optgroup key={group.title[0]} label={group.title[index]}>
+            {group.kinds.map(key => <option key={key} value={key}>{templates[key][index]}</option>)}
+          </optgroup>)}
+        </select></label>
+        <button disabled={busy} onClick={() => perform(async () => {
+          setDraft(undefined)
+          const result = await apiRequest<Draft>('/api/pilot/teacher-drafts', { threadId: row.id, lang, kind })
+          if (alive.current) setDraft({ ...result, lang })
+        })}>{t('Prepare draft','產生草稿')}</button>
+      </div>
+      <div>
+        <strong className="inbox-identity">{row.classId} · {kind === 'facts' ? t('Teacher view only', '只供教師查看') :
+          kind === 'notice' ? row.learnerId + ' · ' + row.contact : t('Classroom practice', '課堂練習')}</strong>
+        <p>{t('Drafts stay here until you leave or change contact. Nothing is sent automatically.',
+          '草稿只保留至離開此頁或轉換聯絡人，不會自動送出。')}</p>
+      </div>
+      {draft && <div className="inbox-draft" aria-live="polite">
+        <p>{draft.draft}</p><small>{t('Source','資料來源')} · {draft.sources.join(' · ')}</small>
+        {kind !== 'facts' && !preview && <>
+          <button disabled={busy || !!text} onClick={() => {
+            setText(draft.draft)
+            composer.current?.focus()
+          }}>{t('Use in message','放入訊息')}</button>
+          {text && <small>{t('Clear your message first to use a draft.', '如要使用草稿，請先清空訊息內容。')}</small>}
+        </>}
+      </div>}
+    </section>}
     <section className="pilot-paper">
       <h2>{t('Write to ','寫給 ')}{row.contact}</h2>
       <strong className="inbox-identity">{row.classId} · {row.learnerId} · {row.contact} · {topics[topic][index]}</strong>
@@ -134,7 +177,7 @@ function Conversation({ row, lang, role, initialTopic, refresh, close }: Props &
         }}>
           {Object.entries(topics).map(([key, labels]) => <option key={key} value={key}>{labels[index]}</option>)}
         </select></label>
-        <label>{t('Message text','訊息內容')}<textarea rows={5} maxLength={1500}
+        <label>{t('Message text','訊息內容')}<textarea ref={composer} rows={5} maxLength={1500}
           placeholder={role === 'guardian' ? undefined : topic === 'meeting' ? t('What would you like to discuss? When are you free?', '希望討論甚麼？何時方便會面？')
             : topic === 'homework' ? t('What went well? Where did you get stuck?', '哪部分很順利？哪裏遇到困難？')
               : t('Share a reading moment or ask a question.', '分享閱讀時的發現，或提出問題。')} value={text} onChange={e => setText(e.target.value)} /></label>
@@ -162,17 +205,6 @@ function Conversation({ row, lang, role, initialTopic, refresh, close }: Props &
         setStatus(t('Private note saved.', '私人筆記已儲存。'))
       })}>{t('Save note', '儲存筆記')}</button>
     </section>
-    {role === 'teacher' && <section className="pilot-paper">
-      <h2>{t('Lesson preparation','備課')}</h2>
-      <label>{t('Prepare for class','選擇內容')}<select disabled={busy} value={kind} onChange={e => { setKind(e.target.value); setDraft(undefined) }}>
-        {Object.entries(templates).map(([key, labels]) => <option key={key} value={key}>{labels[index]}</option>)}
-      </select></label>
-      <button disabled={busy} onClick={() => perform(async () => {
-        setDraft(await apiRequest<Draft>('/api/pilot/teacher-drafts', { threadId: row.id, lang, kind }))
-      })}>{t('Prepare draft','產生草稿')}</button>
-      {draft && <div><p>{draft.draft}</p><small>{t('Source','資料來源')} · {draft.sources.join(' · ')}</small>
-        {kind !== 'facts' && !preview && <button disabled={busy || !!text} onClick={() => setText(draft.draft)}>{t('Use in message','放入訊息')}</button>}</div>}
-    </section>}
     <p role="status">{status}</p>
   </div>
 }

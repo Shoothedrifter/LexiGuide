@@ -13,7 +13,7 @@ from urllib.parse import urljoin
 
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 from .config import get_settings
 from .catalog import TASKS
@@ -160,7 +160,11 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
         limiter = RateLimits({"global": 3000, "ip": 240, "session": 120, "create": 90,
                               "safety": 30, **(limits or {})})
         return create_pilot_app(settings, limiter, log)
-    limiter = RateLimits(limits)
+    limiter = RateLimits({"team_login": 12, "team_total": 60, **(limits or {})})
+    team = None
+    if settings.team_origin:
+        from .team_auth import TeamGate
+        team = TeamGate(settings)
 
     @asynccontextmanager
     async def lifespan(app):
@@ -174,6 +178,8 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
             raise RuntimeError("静态入口不可用，请先运行 npm run build")
         await runtime_store.initialize()
         await runtime_store.ensure_private([Path("public"), *([static] if static else [])])
+        if team:
+            team.initialize()
         app.state.reading = ReadingStore(settings.data_dir, settings.retention_days)
         app.state.reading.initialize()
         app.state.demo = DemoClassrooms(settings.data_dir, settings.retention_days)
@@ -235,13 +241,16 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
     async def api_error(request, error):
         return JSONResponse(error.body(), status_code=error.status)
 
+    def client_ip(request):
+        if settings.trust_proxy and request.headers.get("x-forwarded-for"):
+            return request.headers["x-forwarded-for"].split(",")[-1].strip()
+        return request.client.host if request.client else "unknown"
+
     @app.middleware("http")
     async def protect(request: Request, call_next):
         try:
             if request.url.path.startswith("/api/"):
-                ip = request.client.host if request.client else "unknown"
-                if settings.trust_proxy and request.headers.get("x-forwarded-for"):
-                    ip = request.headers["x-forwarded-for"].split(",")[-1].strip()
+                ip = client_ip(request)
                 request.state.ip = ip
                 limiter.take("global", "all")
                 limiter.take("ip", ip)
@@ -258,6 +267,11 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
         except Exception:
             log({"event": "http_error", "path": request.url.path})
             return JSONResponse({"error": {"code": "INTERNAL_ERROR", "message": "服务暂时不可用"}}, status_code=500)
+
+    if team:
+        @app.middleware("http")
+        async def require_team(request: Request, call_next):
+            return await team.handle(request, call_next, limiter, client_ip(request), read_body)
 
     def access(request: Request):
         if not settings.material_origin or not request.app.state.materials:
@@ -390,6 +404,8 @@ def create_app(settings=None, *, store=None, tutor=None, materials=None,
             relative_path = "index.html" if path in {"", "materials", "materials/"} else path
             target = (root / relative_path).resolve()
             if target.is_relative_to(root) and target.is_file():
+                if team and target == root / "index.html":
+                    return HTMLResponse(team.index)
                 return FileResponse(target)
         return Response(status_code=404)
 

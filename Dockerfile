@@ -8,8 +8,13 @@ COPY shared ./shared
 COPY server ./server
 COPY test ./test
 ARG APP_PROFILE=demo
-RUN if [ "$APP_PROFILE" = pilot ]; then npm run build:pilot && mv dist-pilot dist; \
-    elif [ "$APP_PROFILE" = demo ]; then npm run build; else exit 1; fi
+ARG VITE_WADE_DEMO=0
+ARG VITE_WADE_MANUAL_ONLY=0
+RUN case "$APP_PROFILE:$VITE_WADE_DEMO:$VITE_WADE_MANUAL_ONLY" in \
+    pilot:0:0) npm run build:pilot && mv dist-pilot dist ;; \
+    demo:0:0) npm run build ;; \
+    demo:1:0|demo:1:1) npm run build && test -s dist/wade-demo.json ;; \
+    *) echo "Invalid or mixed LexiGuide build profiles" >&2; exit 1 ;; esac
 
 FROM python:3.11-slim-bookworm
 WORKDIR /app

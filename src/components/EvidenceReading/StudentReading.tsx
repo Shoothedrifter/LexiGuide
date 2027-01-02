@@ -329,7 +329,8 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
           {chosenText && <blockquote lang="en">{chosenText}</blockquote>}
         </>}
         <a className={picking && !selected ? 'passage-jump lesson-cta' : 'passage-jump'} href="#passage-choices"
-          onClick={e => { e.preventDefault(); goToStory() }}>{t('Go to the sentences ↓','跳到可選句子 ↓')}</a>
+          onClick={e => { e.preventDefault(); goToStory() }}>{!picking && chosenText
+            ? t('View my evidence ↓', '回看我選的證據 ↓') : t('Go to the sentences ↓','跳到可選句子 ↓')}</a>
         {picking && <>
           {reading.outcome === 'retry' && <p className="lesson-note" role="status" ref={retryNotice} tabIndex={-1}>{reading.help.level === 1
             ? t('Choice recorded. You can try again.', '已記錄選句，你可以再試。')
@@ -343,10 +344,12 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
         </>}
         <ReadingHelp reading={reading} lang={lang} disabled={selectingHelp} onAction={action => void submit(action)} />
         <div className="reader-aids">
+          {!manualOnly && <QuestionHelp reading={reading} lesson={lesson} lang={lang} disabled={selectingHelp}
+            open={helpOpen} onOpen={setHelpOpen} onAsk={kind => void submit('clarify', kind)}
+            onEvidence={chosenText ? goToStory : undefined} />}
           {reading.help.chinese && !reading.question?.zh && <button disabled={blocked} onClick={() => void submit('translate')}>{t('Show Chinese question','顯示中文題目')}</button>}
           {picking && reading.hints.length < reading.hintLimit && <button disabled={blocked} onClick={() => void submit('hint')}>{reading.offeredHint ? t('Use hint 1','使用提示 1') : reading.hints.length ? t('Next hint','下一個提示') : t('Get a hint','取提示')}</button>}
-          {!manualOnly && <QuestionHelp reading={reading} lesson={lesson} lang={lang} disabled={selectingHelp}
-            open={helpOpen} onOpen={setHelpOpen} onAsk={kind => void submit('clarify', kind)} />}
+          {picking && reading.hintLimit > 0 && <small>{t('Hints used', '已用提示')} · {reading.hints.length} / {reading.hintLimit}</small>}
         </div>
         {!picking && lastPick?.matched && chosenText && <blockquote lang="en">{chosenText}</blockquote>}
         {reading.stage === 'reason' && <form onSubmit={e => {e.preventDefault(); if (draft.trim()) void submit('reason', draft.trim())}}>
@@ -361,13 +364,17 @@ export function StudentReading({ lang, lesson, assignment }: { lang: Lang; lesso
           {reading.help.listen && settings.voiceInputEnabled && stt.supported && <button type="button" disabled={blocked || stt.processing} onClick={() => stt.listening ? void stt.onFinish() : stt.toggle()}>
             {stt.listening ? t('Finish recording','結束錄音') : stt.processing ? t('Transcribing…','正在轉寫…') : t('Dictate a draft','口述草稿')}</button>}</div>
         </form>}
-        {reading.stage === 'resolved' && <><p className="reader-feedback" role="status">{reading.outcome === 'accepted'
+        {reading.stage === 'resolved' && <>{reading.reason && <p className="reading-response">
+          <strong>{t('My explanation', '我的解釋')}</strong> <span dir="auto">{reading.reason}</span>
+        </p>}<p className="reader-feedback" role="status">{reading.outcome === 'accepted'
           ? t('You connected the evidence to your answer.','你已用證據說明答案。')
           : t('Saved for your teacher to review. You can continue.','已記錄，老師可稍後跟進。你可以繼續。')}</p>
           <button className="lesson-cta" disabled={blocked} onClick={() => void submit('next')}>{reading.checking ? t('Finish check','完成獨立題') : reading.index + 1 === reading.total ? t('Finish reading','完成閱讀') : t('Next question','下一題')}</button></>}
       </section>
       <section className="passage" ref={passage} data-large={tools.large} tabIndex={-1} id="passage-choices" aria-label={t('Story sentences','故事句子')}>
-        <ReaderTools tools={tools} paragraphs={paragraphs} markings={allowMarking && hasAnnotations(reading.sentences)}>
+        <ReaderTools tools={tools} paragraphs={paragraphs} markings={allowMarking && hasAnnotations(reading.sentences)}
+          markingNote={reading.checking || reading.help.independent ? t('Word markings are off for this check.', '本次檢查不顯示詞語標註。')
+            : !allowMarking ? t('Word markings are off at this support level.', '目前支援級別不顯示詞語標註。') : undefined}>
           {settings.ttsEnabled && reading.help.listen && <div className="help-controls">
             {playback && playback.phase !== 'unavailable' ? <button onClick={stop}>{t('Stop reading aloud','停止朗讀')}</button> :
               <button disabled={blocked} onClick={() => void submit('listen')}>{t('Listen to the story','聆聽故事')}</button>}

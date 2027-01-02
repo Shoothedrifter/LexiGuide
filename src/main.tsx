@@ -3,7 +3,9 @@ import { createRoot } from 'react-dom/client'
 import './styles/dyslexia.css'
 import App from './App'
 import { allowBrowserData } from './lib/demo-storage'
+import { watchTeamSession } from './lib/team-session'
 
+watchTeamSession()
 const available = allowBrowserData(import.meta.env.VITE_WADE_DEMO === '1')
 
 createRoot(document.getElementById('root')!).render(

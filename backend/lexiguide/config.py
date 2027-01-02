@@ -52,6 +52,8 @@ class Settings:
     retention_days: int = 30
     max_turns: int = 60
     trust_proxy: bool = False
+    team_origin: str | None = None
+    team_password_hash: str | None = field(default=None, repr=False)
     turn_timeout_ms: int = 30000
     material_origin: str | None = None
     material_max_bytes: int = 15 * 1024 * 1024
@@ -140,6 +142,14 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     demo = source.get("VITE_WADE_DEMO") == "1" or demo_bundle
     if static and demo and not demo_bundle:
         raise ValueError("VITE_WADE_DEMO=1 需要匹配的演示构建，请先构建演示版")
+    team_origin = team_hash = None
+    if "WADE_TEAM_ORIGIN" in source or "WADE_TEAM_PASSWORD_HASH" in source:
+        team_hash = value("WADE_TEAM_PASSWORD_HASH", "")
+        if not demo_bundle or pilot or not re.fullmatch(r"\$2[aby]\$(?:0[4-9]|[12][0-9]|3[01])\$[./A-Za-z0-9]{53}", team_hash):
+            raise ValueError("团队登录需要 Wade 演示构建和有效的 bcrypt 哈希")
+        team_origin = normalize_material_origin(value("WADE_TEAM_ORIGIN", ""))
+        if not team_origin.startswith("https://"):
+            raise ValueError("WADE_TEAM_ORIGIN 必须是 HTTPS 来源")
     data = Path(value("DATA_DIR", "data")).resolve()
     if demo:
         data = data / "wade-demo"
@@ -172,6 +182,7 @@ def get_settings(env: Mapping[str, str | None] | None = None) -> Settings:
     if not restricted and source.get("MATERIAL_ORIGIN") is not None:
         origin = normalize_material_origin(source["MATERIAL_ORIGIN"])
     return Settings(
+        team_origin=team_origin, team_password_hash=team_hash,
         pilot_origin=pilot_origin, pilot_identity_source=identity if pilot else None,
         pilot_session_minutes=integer("PILOT_SESSION_MINUTES", 60, 1, 480),
         pilot_invite_minutes=integer("PILOT_INVITE_MINUTES", 15, 1, 60),

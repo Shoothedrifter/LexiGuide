@@ -1,4 +1,10 @@
 .study-page .pack-tile[data-course=true] { background: #dfebe3; }
+.study-page .next-review {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin: -6px 0 20px; padding: 16px 20px; background: #fbeab7; border-radius: 14px;
+}
+.next-review > div { display: grid; min-width: 0; overflow-wrap: anywhere; }
+.next-review span { font-size: .92rem; }
 .study-page .pack-tile .study-actions { margin-top: auto; padding-top: 4px; }
 .study-page .pack-tile progress { margin-block: 5px; }
 .study-page.pack-page .study-heading { margin-block: 26px; }

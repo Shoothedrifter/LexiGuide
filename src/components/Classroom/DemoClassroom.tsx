@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { backTo, navigate } from '../../lib/student-navigation'
-import { RoleLayout, NavIcon, type IconName } from '../Layout/RoleLayout'
+import { RoleLayout, NavIcon, TeamSignOut, type IconName } from '../Layout/RoleLayout'
 import { ReadingCompanion } from '../Student/HomeFeature'
 import './family-week.css'
 import './demo-classroom.css'
@@ -34,7 +34,7 @@ function DemoLobby() {
     finally { setBusy(false) }
   }
   return <main className="student-home"><div className="portal-content">
-    <header className="portal-actions demo-bar"><PageLink href="#student-home">{t('Back to Home', '返回首頁')}</PageLink><LanguageSwitch /></header>
+    <header className="portal-actions demo-bar"><PageLink href="#student-home">{t('Back to Home', '返回首頁')}</PageLink><LanguageSwitch /><TeamSignOut /></header>
     <h1>{t('Demo classroom', '示範課室')}</h1>
     <p>{t('Practise with fictional learners Robin and Kit. Each role link opens only that role’s view. Use fictional work in this classroom.',
       '與虛構學生 Robin 和 Kit 一起練習。每個連結只開啟該角色的頁面。請只使用虛構作業。')}</p>

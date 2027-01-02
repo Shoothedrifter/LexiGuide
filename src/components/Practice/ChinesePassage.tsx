@@ -136,9 +136,9 @@ export function ChinesePassage({ lines, notes, select, selected, classical, firs
         })}</span>
         {voice.available && <button className="cn-listen" aria-label={'粵語朗讀第 ' + (index + 1) + ' 句'}
           onClick={() => voice.speak(line)}>▷</button>}
+        {confirm && selected === index + 1 && <button className="cn-jump" onClick={confirm}>前往核對</button>}
       </li>)}
     </ol>
-    {confirm && <button className="cn-jump" onClick={confirm}>前往核對</button>}
     {!!notes?.length && <details><summary>字詞注釋</summary>
       <ul>{notes.map(note => <li key={note}>{note}</li>)}</ul>
     </details>}

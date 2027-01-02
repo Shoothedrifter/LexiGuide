@@ -44,6 +44,7 @@ export function PackWords({ pack, busy, save }: {
   return <section className="pack-words">
     {!pack.cards.length ? <p>{copy('emptyPack')}</p> : <>
       <div className="study-actions">
+        <button className="study-link" onClick={() => document.getElementById('pack-batch')?.focus()}>{t('Add a list', '加入詞表')}</button>
         <label><input type="checkbox" checked={showZh} onChange={e => setShowZh(e.target.checked)} /> {t('Show Chinese meanings', '顯示中文詞義')}</label>
         <label><input type="checkbox" checked={starred} onChange={e => showStarred(e.target.checked)} /> {t('Starred only', '只顯示收藏')}</label>
       </div>
@@ -66,7 +67,7 @@ export function PackWords({ pack, busy, save }: {
           </div>
         </div>
         {remove === c.id && <div className="study-actions">
-          <p>{t('Remove this word and its review history?', '刪除此詞語及其溫習紀錄？')}</p>
+          <p>{t('Remove “' + c.term + '” and its review history?', '刪除「' + c.term + '」及其溫習紀錄？')}</p>
           <button disabled={busy} onClick={() => void save(list => {
             const target = find(list)
             target.cards = target.cards.filter(item => item.id !== c.id)

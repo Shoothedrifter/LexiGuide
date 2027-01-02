@@ -52,12 +52,13 @@ function EvidenceLesson({ task, notice, children }: { task: Lesson; notice: bool
         {!started ? <>
           <h3>先讀，或先聽</h3>
           <p>按有虛線的詞語，看看意思和例句。讀完後找出支持答案的句子。</p>
-          <p className="cn-meta">選句自練 · 共 {prompts.length} 題，不計時，不記分。</p>
+          <p className="cn-meta">私人自練 · 共 {prompts.length} 題，不計時，不記分，不會同步。</p>
           <button className="pilot-primary" onClick={advance}>準備好了</button>
         </> : <>
-          <p className="cn-meta">選句自練 · 第 {index + 1} 題，共 {prompts.length} 題</p>
+          <p className="cn-meta">私人自練 · 第 {index + 1} 題，共 {prompts.length} 題</p>
           <h3>{question}</h3>
-          <p>{selected ? `你選了第 ${selected} 句「${lines[selected - 1]}」` : '按原文前的數字，選一句作為證據。'}</p>
+          {selected ? <blockquote className="cn-quote">第 {selected} 句「{lines[selected - 1]}」</blockquote>
+            : <p>按原文前的數字，選一句作為證據。</p>}
           <div aria-live="polite">
             {hint && !correct && <p>{clue}</p>}
             {checked && <strong>{correct ? '找到證據了！' : '再找找，試試另一句。'}</strong>}
@@ -143,6 +144,7 @@ export function ChineseClassical({ task, busy, children, start = 0 }: Props) {
   return <div className="cn-activity cn-classical">
     <h2>{task.title}</h2>
     <p className="cn-meta">文言四小步 · {task.origin} · 第 {task.revision} 版</p>
+    <p className="cn-meta">四步都是私人自練。要儲存進度，請到「聽和看」下方的同步題組作答。</p>
     <Modes labels={['聽和看', '一字變兩字', '譯成白話', '遮住默']} value={mode} change={setMode} busy={busy} />
     {mode === 0 && <>
       <ChinesePassage lines={task.lines} notes={task.notes} classical />
@@ -215,7 +217,7 @@ export function ChineseWords({ task, children, busy, start }: Props) {
   const mode = practice ?? current
   return <div className="cn-activity cn-words">
     <h2>字詞</h2>
-    <p className="cn-meta">看看字形和前後文，找出規律。</p>
+    <p className="cn-meta">{practice === undefined ? '同步題組 · 核對後才會儲存。' : '私人自練 · 不會同步。'}</p>
     <Modes labels={['換部首', '一字兩義', '部件砌字']} value={mode}
       change={id => setPractice(id === current && task.version < 2 ? undefined : id)} busy={busy} />
     {practice === undefined ? <>
@@ -299,7 +301,7 @@ export function ChineseWriting({ task, children, busy, start = 0, drafts, change
   const [rewrite, setRewrite] = useState(false)
   return <div className="cn-activity">
     <h2>寫作</h2>
-    <p className="cn-meta">先說，再寫成書面語。</p>
+    <p className="cn-meta">口語變書面語可儲存到題組。句子鐵路只供自練，周記草稿只在本次練習保留。</p>
     <Modes labels={['口語變書面語', '句子鐵路', '周記']} value={mode} busy={busy}
       change={id => { setMode(id); setRewrite(false) }} />
     {mode === 0 && <>
@@ -316,6 +318,9 @@ export function ChineseWriting({ task, children, busy, start = 0, drafts, change
     </>}
     {mode === 1 && <Assemble parts={false} index={drafts.sentence} value={drafts.order}
       update={order => change({ order })} next={sentence => change({ sentence })} />}
-    {mode === 2 && <WriteDraft journal text={drafts.journal} update={journal => change({ journal })} />}
+    {mode === 2 && <>
+      <p className="cn-temporary">臨時周記 · 不會同步。離開中文科或重新整理後草稿會清除。</p>
+      <WriteDraft journal text={drafts.journal} update={journal => change({ journal })} />
+    </>}
   </div>
 }

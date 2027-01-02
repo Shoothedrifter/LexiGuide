@@ -137,3 +137,20 @@
   .me-record :is(th,td) { padding-inline-end: 6px; }
   .me-record tr > :last-child { width: 23%; }
 }
+
+/* Keep an optional guest transfer separate from the account's saved data. */
+.me-form .profile-step, .me-form .profile-nameplate { color: var(--forest); font-weight: 700; }
+.me-form .portal-actions { margin-block-start: .5rem; }
+.me-form .portal-actions button { margin: 0; min-height: 46px; max-width: 100%; overflow-wrap: anywhere; }
+.me-form .profile-transfer { min-width: 0; margin: 0; padding: 0; border: 0; }
+.me-form .profile-transfer legend { max-width: 100%; padding: 0; }
+.me-form .profile-transfer label {
+  display: flex; align-items: start; gap: .7rem; cursor: pointer;
+  margin-top: .7rem; padding: .8rem; border: 1px solid #7a9488; border-radius: .6rem;
+}
+.me-form .profile-transfer label:has(:checked) { background: #e5f1e7; border-color: var(--forest); }
+.me-form .profile-transfer input { margin: .18rem 0 0; flex: none; height: 1.2rem; width: 1.2rem; accent-color: var(--forest); }
+.check-progress progress { width: 100%; min-width: 0; height: .7rem; accent-color: var(--forest); }
+.check-progress li a { display: inline-flex; align-items: center; min-height: 44px; overflow-wrap: anywhere; }
+.check-progress li small { color: var(--forest); font-weight: 600; }
+.me-space .me-answer .reading-sample { color: var(--ink); font-size: 1rem; margin-top: .5rem; }

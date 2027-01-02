@@ -25,6 +25,7 @@ export interface CheckResult {
   transfer: 'before-pick' | 'after-pick' | null
 }
 export interface Help {
+  carriedChoice?: boolean
   locked?: boolean
   ceiling?: Level
   supportVersion?: number

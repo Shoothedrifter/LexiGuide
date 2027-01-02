@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocale } from '../../lib/locale'
-import { loadStudent, type Student } from '../../lib/store'
+import { loadSettings, loadStudent, type Student } from '../../lib/store'
 import { readingLessons } from '../../lib/reading-lessons'
 import { personalTasks, writingReadyForReview } from '../../lib/writing-tasks'
 import { customWritingIds, workOwner } from '../../lib/learner-work'
@@ -112,6 +112,7 @@ export function MePage({ student, setup }: { student: Student | null; setup: boo
   const [colour, setColour] = useState(() => (key && localStorage.getItem(key)) || backgrounds[0])
   const [about, setAbout] = useState(() => (aboutKey && localStorage.getItem(aboutKey)) || '')
   const edit = <PageLink href="#me/profile">{student ? t('Edit learner profile', '編輯學生檔案') : t('Create learner profile', '建立學生檔案')}</PageLink>
+  const { fontSize } = loadSettings()
   const settings = <PageLink href="#me/settings">{t('Settings', '設定')}</PageLink>
   const change = (next: string) => {
     if (key) localStorage.setItem(key, next)
@@ -122,11 +123,15 @@ export function MePage({ student, setup }: { student: Student | null; setup: boo
     <MeTabs active={setup ? 'setup' : 'page'} about={about} colour={colour} />
     {setup ? <div className="me-columns">
       <section><h2>{t('My answers', '我的答案')}</h2>
+        <p>{t('These settings and checks stay in this browser.', '設定與起點練習只會儲存在此瀏覽器。')}</p>
         <div className="me-answer"><div><small>{t('Name and year', '名字與年級')}</small>
           <strong>{student ? student.name + ' · ' + t(student.grade, student.grade.replace('Form ', '中')) : t('Guest', '訪客')}</strong></div>{edit}</div>
         <div className="me-answer"><div><strong>{t('Reading and voice', '閱讀與語音')}</strong>
           <p>{t('Choose a reading layout, voice or input language.', '選擇閱讀排版、語音或輸入語言。')}</p></div>{settings}</div>
-        <PageLink href="#me/fit">{t('Compare three layouts', '比較三種排版')}</PageLink>
+        <div className="me-answer"><div><strong>{t('Reading sample', '試讀')} · {fontSize} px</strong>
+          <p className="reading-sample" lang="en">The ferry takes us across the harbour.</p></div>
+          <PageLink href="#me/fit">{t('Compare three layouts', '比較三種排版')}</PageLink>
+        </div>
       </section>
       <StartingCheckProgress />
     </div> : <div className="me-columns">

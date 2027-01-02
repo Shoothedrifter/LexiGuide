@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import type { GameStep } from '../../lib/game-catalog'
 import type { Translate } from './GameWall'
 import { Listen } from './GameHarbour'
@@ -21,6 +21,12 @@ const ferry: Puzzle[] = [
 
 function PuzzleCard({ puzzle, title, t, next }: { puzzle: Puzzle; title: string; t: Translate; next?: () => void }) {
   const [choice, pick] = useState('')
+  const feedback = useRef<HTMLDivElement>(null)
+  const lastAnswer = useRef<HTMLButtonElement | null>(null)
+  useLayoutEffect(() => {
+    if (choice) feedback.current?.focus()
+    else lastAnswer.current?.focus()
+  }, [choice])
   const solved = choice === puzzle.solution
   return <div className="game-split">
     <article className="game-notice game-flow">
@@ -32,9 +38,9 @@ function PuzzleCard({ puzzle, title, t, next }: { puzzle: Puzzle; title: string;
       <h2 lang="en">{puzzle.question}</h2>
       <div className="game-options game-flow">
         {puzzle.choices.map(answer => <button lang="en" key={answer} aria-pressed={choice === answer}
-          onClick={() => pick(answer)} disabled={!!choice}>{answer}</button>)}
+          onClick={event => { lastAnswer.current = event.currentTarget; pick(answer) }} disabled={!!choice}>{answer}</button>)}
       </div>
-      {choice && <div role="status" className="game-flow">
+      {choice && <div role="status" tabIndex={-1} ref={feedback} className="game-flow game-response">
         <p lang="en">{solved ? puzzle.reason : 'Have another look at the clues.'}</p>
         {solved ? next && <button className="game-primary" onClick={next}>{t('Next stop', '下一站')}</button>
           : <button onClick={() => pick('')}>{t('Try again', '再試一次')}</button>}

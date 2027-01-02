@@ -1,6 +1,25 @@
 export default async function inbox({ signIn, button, assert, api }) {
   const t = await signIn('teacher-a'), g = await signIn('guardian-a')
   const root = '/api/pilot/threads'
+  await t.setViewportSize({ width: 375, height: 812 })
+  await button(t, 'Lesson preparation').press('Enter')
+  const contact = t.getByRole('combobox', { name: 'Contact', exact: true })
+  await t.locator('.inbox-identities li').first().waitFor()
+  assert(!await contact.inputValue() && !await button(t, 'Prepare draft').count(), 'Preparation guessed a recipient')
+  const chosen = await contact.locator('option').nth(1).getAttribute('value')
+  await contact.selectOption(chosen)
+  await t.getByLabel('Prepare for class').selectOption('worksheet')
+  await button(t, 'Prepare draft').click()
+  await t.getByText(/LexiGuide · evidence.v1 · worksheet/).waitFor()
+  await t.getByLabel('Message text').fill('My own note')
+  assert(await button(t, 'Use in message').isDisabled(), 'Prepared draft can overwrite text')
+  await contact.selectOption('')
+  await contact.selectOption(chosen)
+  assert(!await button(t, 'Use in message').count() && !await t.getByLabel('Message text').inputValue(),
+    'Reopening a contact kept the old draft')
+  assert(!(await api(t, root)).body.threads.some(row => row.messages.length), 'Preparing a worksheet delivered a message')
+  await button(t, 'Back to workspace').click()
+  assert(!await button(g, 'Lesson preparation').count(), 'Teacher preparation exposed to parent')
   for (const page of [t, g]) {
     await page.setViewportSize({ width: 375, height: 812 })
     await button(page, 'School inbox').press('Enter')

@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocale } from '../../lib/locale'
+import { signOutOfTeam, teamSessionEnabled } from '../../lib/team-session'
 import { BrandLogo } from '../Brand/BrandLogo'
 import { DeviceSettings } from '../Settings/DeviceSettings'
 import './role-layout.css'
@@ -24,6 +25,21 @@ export type IconName = keyof typeof paths
 export function NavIcon({ name }: { name: IconName }) {
   return <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" strokeWidth="1.8"
     strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" fill="none"><path d={paths[name]} /></svg>
+}
+
+export function TeamSignOut() {
+  const { t } = useLocale()
+  const [state, setState] = useState<'ready' | 'busy' | 'error'>('ready')
+  if (!teamSessionEnabled()) return null
+  return <>
+    <button id="team-sign-out" type="button" disabled={state === 'busy'} onClick={() => {
+      setState('busy')
+      void signOutOfTeam().catch(() => setState('error'))
+    }}>
+      <NavIcon name="Exit" />{state === 'busy' ? t('Signing out…', '正在登出…') : t('Sign out', '登出')}
+    </button>
+    {state === 'error' && <span role="alert">{t('Could not sign out. Please try again.', '未能登出，請重試。')}</span>}
+  </>
 }
 
 type Props = {
@@ -64,6 +80,7 @@ export function RoleLayout({ identity, tools, navigation, label, subject, childr
         <div className="role-identity">{identity}</div>
         <div className="role-tools">
           <span className="role-language" lang={lang === 'en' ? 'en' : 'zh-Hant'}>{t('EN', '繁中')}</span>{tools}
+          <TeamSignOut />
         </div>
       </div>
       <div className="role-type">

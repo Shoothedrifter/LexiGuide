@@ -1,6 +1,6 @@
 # LexiGuide 香港演示环境
 
-一台香港轻量应用服务器运行 FastAPI、前端静态文件和 Tesseract 英文 OCR。Caddy 提供 HTTPS 和团队访问口令。会话与材料保存在服务器的 `app-data` 卷里，升级镜像或重启后仍可使用。
+**比赛和团队试用请选择 Wade。** 一台香港轻量应用服务器运行 FastAPI 和前端，Caddy 负责 HTTPS，应用负责团队网页登录。比赛版只用虚构学生和样例课堂，关闭外部模型、云端语音及材料上传。个人档案留在浏览器，服务端阅读事件保存在独立的卷。学校试点的账号、数据库和邀请不能带入团队环境。
 
 ## 购买与准备
 
@@ -8,7 +8,43 @@
 2. 在实例防火墙开放 TCP `80` 和 `443`，把 SSH 的 TCP `22` 限制在管理员 IP。若有现成域名，把演示子域名的 `A` 记录指向服务器公网 IPv4。也可以直接用固定公网 IPv4，Caddy 会向 Let's Encrypt 申请并续期短期证书。
 3. 在服务器安装 [Docker Engine 和 Compose 插件](https://docs.docker.com/engine/install/ubuntu/)。把含有本部署配置的代码版本同步到服务器。私有仓库可用有权限的 SSH deploy key，或从本机传输代码。
 
-## 启动
+## 比赛版 Wade
+
+首次购买前确认域名拼写、注册和续费金额、实例到期日及自动续费开关。服务器需有 Python 3、Docker Engine 和 Compose v2 或更新版本。域名使用直连服务器的 A 记录，如未配置 IPv6，请勿保留指向其他机器的 AAAA 记录。只开放代理端口，不对公网开放 3001 或数据库。
+
+在开发机的仓库根目录运行以下打包命令。输出文件必须是新文件。包内只含构建输入和部署说明，服务器构建时仍需联网下载依赖及基础镜像。通过 SSH 传输压缩包，不上传开发机的整个工作目录。
+
+```sh
+python3 scripts/package-wade.py ../LexiGuide-Wade-deploy.tar.gz
+scp ../LexiGuide-Wade-deploy.tar.gz USER@SERVER:~/
+```
+
+登录服务器，在空目录中解包。首次配置时创建权限为 600 的文件。运行最后一条命令后，在终端交互输入新生成的团队口令。
+
+```sh
+tar -xzf ~/LexiGuide-Wade-deploy.tar.gz
+cd LexiGuide-Wade
+test -e .env.wade || install -m 600 deploy/wade.env.example .env.wade
+docker run --rm -it caddy:2.11-alpine caddy hash-password
+```
+
+编辑 `.env.wade`。将 `DEMO_HOST` 设为实际域名或公网 IPv4，不含协议、端口和路径。把完整 bcrypt 哈希放入 `DEMO_PASSWORD_HASH` 的单引号内，保留原样的美元符号。不要填写明文口令、模型密钥或试点参数。通过私密渠道交付用户名 `team` 和原始口令。
+
+```sh
+sh deploy/wade.sh check
+sh deploy/wade.sh up
+sh deploy/wade.sh status
+sh deploy/wade.sh verify
+```
+
+- `check` 核对合并后的配置，不打印哈希。`up` 使用固定项目名 `lexiguide-wade`，等待应用健康后启动 Caddy。已有服务占用 80 或 443 时先解决端口冲突，不要停掉来源不明的服务。
+- `verify` 验证 HTTPS 证书、未登录首页的登录表单和健康接口的 401 响应，随后交互读取口令，验证登录、模板模式和登出后的会话失效。若证书仍在签发，查看 `sh deploy/wade.sh logs` 并核对 DNS 和防火墙。另用外部网络打开站点，登录后读《A New City》、取提示、刷新恢复，再从 Demo classroom 分别进入教师、学生和家长视角。不要公开分享带角色凭据的链接。
+- 团队登录默认记住 7 天。取消勾选时，浏览器使用会话 Cookie，服务端最多保留 12 小时。共用设备请主动点顶部的「登出 / Sign out」。登出只撤销当前会话，浏览器中的演示档案和草稿会保留。更换团队口令哈希并重新部署会让旧会话全部失效。持久卷内的 `wade-demo/team-sessions.sqlite3` 只保存会话摘要、版本和有效期。不要将其放入静态目录或分享给团队。
+- 需要关闭主动提示时把 `WADE_MANUAL_ONLY` 改为 `1`，再运行 `up` 和 `verify`，手动提示仍可用。恢复时改回 `0`。更新用新目录解包，仅迁移受保护的 `.env.wade`，沿用项目名和数据卷。保留旧包以便切回。`sh deploy/wade.sh stop` 只停止服务，云主机计费和域名续费需在供应商处另行管理。
+
+## 普通版（独立开发环境）
+
+下文使用完整仓库和独立服务器，允许测试材料上传。请勿将普通版配置应用到比赛主机。
 
 从服务器的项目根目录执行以下命令，然后编辑 `.env.deploy`。`hash-password` 会交互式读取团队口令，复制输出的 bcrypt 哈希到 `DEMO_PASSWORD_HASH` 的单引号内。队友登录用用户名 `team` 和原始口令。
 

@@ -1,0 +1,39 @@
+# Overlay for the team rehearsal. Use a separate Compose project and hostname.
+services:
+  app:
+    build:
+      context: .
+      args:
+        APP_PROFILE: demo
+        VITE_WADE_DEMO: "1"
+        VITE_WADE_MANUAL_ONLY: ${WADE_MANUAL_ONLY:-0}
+    environment:
+      # Fail closed even if someone starts an older ordinary image by mistake.
+      VITE_WADE_DEMO: "1"
+      PYTHON_DOTENV_DISABLED: "1"
+      WADE_TEAM_ORIGIN: https://${DEMO_HOST:?Set DEMO_HOST in .env.wade}
+      WADE_TEAM_PASSWORD_HASH: ${DEMO_PASSWORD_HASH:?Set DEMO_PASSWORD_HASH in .env.wade}
+      SILICONFLOW_API_KEY: ""
+      MATERIAL_LAYOUT_MODEL_ENABLED: "0"
+      MATERIAL_MODEL_ENABLED: "0"
+      MATERIAL_ORIGIN: ""
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - |
+          from http.client import HTTPConnection
+          conn = HTTPConnection("127.0.0.1", 3001, timeout=3)
+          conn.request("GET", "/api/health")
+          response = conn.getresponse()
+          if response.status != 401 or response.getheader("X-LexiGuide-Team-Auth") != "required":
+              raise SystemExit(1)
+  caddy:
+    environment:
+      DEMO_PASSWORD_HASH: !reset null
+    volumes:
+      - ./deploy/Caddyfile.wade:/etc/caddy/Caddyfile:ro
+    depends_on:
+      app:
+        condition: service_healthy

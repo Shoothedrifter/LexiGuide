@@ -48,13 +48,13 @@ function Feedback({ step, item, t }: { step: GameStep; item: Answer; t: Translat
   const correct = item.answer.toLowerCase() === step.answer.toLowerCase()
   return <article className="game-feedback game-flow">
     <h3>{t('Feedback', '回饋')}</h3>
+    <strong className="game-verdict">{step.kind === 'clue' ? t('Read your clue as a guesser', '試從猜謎者的角度重讀') :
+      correct ? t('That fits.', '答對了。') : t('Look at the clue again.', '再看看線索。')}</strong>
+    <p lang="en">{step.feedback}</p>
     <p lang="en">{step.source}</p>
     <p lang="en">{step.prompt}</p>
     <p><strong>{t('Your answer', '你的答案')}</strong> · <span lang="en">{item.answer.replaceAll('|', ' ')}</span></p>
     {item.explanation && <p>{item.explanation}</p>}
-    <strong>{step.kind === 'clue' ? t('Read your clue as a guesser', '試從猜謎者的角度重讀') :
-      correct ? t('That fits.', '答對了。') : t('Look at the clue again.', '再看看線索。')}</strong>
-    <p lang="en">{step.feedback}</p>
   </article>
 }
 
@@ -157,7 +157,10 @@ function Round({ game, card, run, pins, leave, ...controls }: Controls & {
   const lights = plays.reduce((sum, entry, i) => sum + (steps[i].answer === entry.answer ? (i === 1 && gear === 'bell' ? 2 : 1) : 0), 0)
   const index = replay?.length ?? run?.progress ?? 0
   const heading = useRef<HTMLHeadingElement>(null)
-  useEffect(() => { heading.current?.focus() }, [index, feedback, intro])
+  useEffect(() => {
+    heading.current?.focus({ preventScroll: true })
+    heading.current?.scrollIntoView({ block: 'start' })
+  }, [index, feedback, intro])
   const submit = async (item: Answer, check: boolean) => {
     if (replay) {
       setReplay(check ? [...replay, item] : undefined)

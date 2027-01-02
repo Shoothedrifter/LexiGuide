@@ -25,11 +25,14 @@ function entry(c: WordPack['cards'][number], build = false) {
     chinese: c.chinese, syllables }
 }
 const dueCards = (p: WordPack) => p.cards.filter(c => c.due <= dayAfter())
+const scheduledRound = (p: WordPack) => dueCards(p).slice(0, 5)
 
 export function WordPacks({ route }: { route: string }) {
   const { t, lang } = useLocale()
   const copy = uiText(lang)
   const titleFor = (p: WordPack) => t(p.title, p.id === 'reading' ? '我的閱讀詞彙' : p.id === 'seed-shelf' ? 'The Seed Shelf 詞彙' : p.title)
+  const wordCount = (n: number) => t(n + (n === 1 ? ' word' : ' words'), n + ' 個詞語')
+  const roundLabel = (n: number) => t(wordCount(n) + ' this round', '本輪 ' + wordCount(n))
   const [packs, setPacks] = useState(loadPacks)
   const [error, setError] = useState<'saveError' | 'reviewError'>()
   const [, packId, section, id] = route.split('/')
@@ -64,10 +67,10 @@ export function WordPacks({ route }: { route: string }) {
     finally { setBusy(false) }
   }
   function beginReview(source: WordPack, mode: Mode = 'flip', missed = false) {
-    const due = dueCards(source)
+    const due = scheduledRound(source)
     const pool = missed ? source.cards.filter(c => c.lastKnown === false) : due.length ? due : source.cards
     const preview = missed || !due.length
-    const cards = (preview ? pool : pool.slice(0, 5)).map(c => c.id)
+    const cards = pool.map(c => c.id)
     if (!cards.length) return
     const run = crypto.randomUUID()
     const value: Round = { cards, index: 0, revealed: false, known: 0, mode, preview }
@@ -86,19 +89,24 @@ export function WordPacks({ route }: { route: string }) {
   }
   if (!packId) {
     const first = packs.find(p => dueCards(p).length)
+    const size = first ? scheduledRound(first).length : 0
     const due = packs.reduce((count, p) => count + dueCards(p).length, 0)
     const total = packs.reduce((count, p) => count + p.cards.length, 0)
     return <>
       <header className="study-heading">
         <div><h1>{copy('myPacks')}</h1>
-          <p>{t(total + ' words in ' + packs.length + ' packs. ' + due + ' ready to review.', '共 ' + packs.length + ' 個詞包、' + total + ' 個詞語，' + due + ' 個待溫習。')}</p>
+          <p>{t(wordCount(total) + ' in ' + packs.length + (packs.length === 1 ? ' pack' : ' packs'), '共 ' + packs.length + ' 個詞包、' + wordCount(total))}
+            {' · '}<strong>{t(due + ' ready to review', due + ' 個待溫習')}</strong></p>
         </div>
         <div className="study-actions">
-          {first && <button className="study-primary" onClick={() => beginReview(first)}>
-            {t('Review ' + Math.min(5, dueCards(first).length) + ' now', '立即溫習 ' + Math.min(5, dueCards(first).length) + ' 詞')}</button>}
           <button onClick={() => dialog.current?.showModal()}><span aria-hidden="true">＋</span>{t('New pack', '新建詞包')}</button>
         </div>
       </header>
+      {first && <section className="next-review" aria-label={t('Next review round', '下一輪溫習')}>
+        <div id="round-details"><strong>{titleFor(first)}</strong><span>{roundLabel(size)}</span></div>
+        <button className="study-primary" aria-describedby="round-details" onClick={() => beginReview(first)}>
+          {t('Review ' + size + ' now', '立即溫習 ' + size + ' 詞')}</button>
+      </section>}
       <dialog className="study-dialog" ref={dialog} aria-labelledby="pack-title">
         <form onSubmit={e => {
           e.preventDefault()
@@ -119,7 +127,7 @@ export function WordPacks({ route }: { route: string }) {
         return <article className="study-tile pack-tile" key={p.id} data-course={p.id === 'seed-shelf'}>
           <h2>{titleFor(p)}</h2>
           <small>{story ? (p.id === 'seed-shelf' ? t('Course pack', '課程詞包') : t('Saved while reading', '閱讀查詞')) : t('Made by you', '個人詞包')}
-            {' · '}{p.cards.length} {t('words', '個詞語')}</small>
+            {' · '}{wordCount(p.cards.length)}</small>
           <progress aria-label={t('Recalled', '記得')} value={known} max={p.cards.length || 1} />
           <small>{known} {t('recalled', '個記得')} · {dueCards(p).length} {t('due', '個待溫習')}</small>
           <div className="study-actions">
@@ -149,8 +157,10 @@ export function WordPacks({ route }: { route: string }) {
       <h1>{titleFor(pack)}</h1>
       {round.preview && <p>{t('Extra practice · no changes to your schedule', '自由練習 · 不更改溫習日程')}</p>}
       {previous && round.last !== undefined && <div role="status" className="word-feedback">
+        <small>{t('Last word', '上一個詞語')} · </small>
         <strong>{round.last ? t('Recalled', '記得') : t('Keep practising', '再試一次')}</strong>
         <p>{previous.term} · {previous.meaning}</p>
+        {!round.preview && previous.due && <p>{t('Next review · ', '下次溫習 · ')}{previous.due}</p>}
       </div>}
       {round.index >= round.cards.length ? <><h2>{copy('finishSet')}</h2>
         <p>{t(round.known + ' of ' + round.cards.length + ' recalled.', '記得 ' + round.known + ' / ' + round.cards.length + ' 個詞語。')}</p></>
@@ -186,12 +196,13 @@ export function WordPacks({ route }: { route: string }) {
             if (index >= 0) list.splice(index, 1)
           }, '#words')}>{t('Confirm removal', '確認刪除')}</button>
           <button onClick={() => confirm(false)}>{copy('cancel')}</button></div>}
-        <PracticeModes lang={lang} audio={audio} disabled={!pack.cards.length} start={mode => beginReview(pack, mode)} />
+        {!!pack.cards.length && <><PracticeModes lang={lang} audio={audio} start={mode => beginReview(pack, mode)} />
         <div className="study-actions pack-review">
           <p>{due} {t('due for review', '個詞語待溫習')}</p>
+          {due > 0 && <strong>{roundLabel(scheduledRound(pack).length)}</strong>}
           <button className="study-primary" onClick={() => beginReview(pack)} disabled={!due}>{copy('review')}</button>
           {pack.cards.some(c => c.lastKnown === false) && <button onClick={() => beginReview(pack, 'match', true)}>{t('Practise missed words', '錯詞短練')}</button>}
-        </div>
+        </div></>}
         <PackWords pack={pack} busy={busy} save={save} />
       </> : section === 'add' || (section === 'edit' && card) ? <form className="study-form" onSubmit={e => {
         e.preventDefault()

@@ -139,6 +139,10 @@ const order: Activity[] = ['reading', 'words', 'classical', 'writing']
 const lessons = { reading: ChineseReading, words: ChineseWords, classical: ChineseClassical, writing: ChineseWriting }
 type Open = (id: Tab, start?: number) => void
 
+function progressLabel(task: Task) {
+  return task.version ? `已儲存 ${task.version} / ${task.steps.length} 步` : '可同步題組'
+}
+
 const shortcuts: [Activity, number, string, string, string][] = [
   ['words', 0, '晴・清・請・情', '換部首', '字形相似，看部首分辨意思。'],
   ['words', 1, '生字 ／ 陌生', '一字兩義', '讀讀不同的詞，找出相同的意思。'],
@@ -155,7 +159,7 @@ function ChineseHome({ preview, busy, open }: { preview: Preview; busy: boolean;
   return <>
     {next && <section className="cn-feature" aria-label="今天的推薦">
       <div>
-        <p>今天的中文 · 先做一小步</p>
+        <p>今天的中文 · {progressLabel(tasks[next])}</p>
         <h2>{sections[next]}《{tasks[next].title}》</h2>
         <p>第 {tasks[next].version + 1} 步 · {tasks[next].steps[tasks[next].version].skill}</p>
         <div className="cn-actions">
@@ -178,7 +182,7 @@ function ChineseHome({ preview, busy, open }: { preview: Preview; busy: boolean;
         return <article key={id}>
           <span aria-hidden="true">{index + 1}</span>
           <div>
-            <p>{sections[id]} · {item.version} / {item.steps.length} 步</p>
+            <p>{sections[id]} · {progressLabel(item)}</p>
             <h3>《{item.title}》</h3>
             <p>{current?.skill ?? '已完成'}</p>
             <button disabled={busy} onClick={() => open(id)} aria-label={action + '《' + item.title + '》'}>
@@ -192,21 +196,21 @@ function ChineseHome({ preview, busy, open }: { preview: Preview; busy: boolean;
       <section className="cn-dictation cn-stack">
         <h2>準備默書 · 《{tasks.classical.title}》</h2>
         <p className="cn-example">夜雨，道暗，童子＿＿立於門內。</p>
-        <p>聽原句，查字義，譯成白話，再遮住默。</p>
+        <p>私人自練 · 聽原句，查字義，譯成白話，再遮住默。</p>
         <button className="pilot-primary" disabled={busy} onClick={() => open('classical', 3)}>試着默一次</button>
       </section>
       <section className="cn-stack">
         <h2>讀與寫</h2>
         <div className="pilot-row">
-          <div><h3>中文學會參觀通告</h3><p className="cn-meta">實用文 · 選句自練</p></div>
+          <div><h3>中文學會參觀通告</h3><p className="cn-meta">私人自練 · 找出支持答案的句子</p></div>
           <button disabled={busy} onClick={() => open('reading', 1)}>打開</button>
         </div>
         <div className="pilot-row">
-          <div><h3>{tasks.writing.title}</h3><p className="cn-meta">寫作 · {tasks.writing.version} / {tasks.writing.steps.length} 步</p></div>
+          <div><h3>{tasks.writing.title}</h3><p className="cn-meta">寫作 · {progressLabel(tasks.writing)}</p></div>
           <button disabled={busy} onClick={() => open('writing')}>{active.includes('writing') ? '去寫' : '回看'}</button>
         </div>
         <div className="pilot-row">
-          <div><h3>周記 · 雨天</h3><p className="cn-meta">私人自練 · 有句首提示</p></div>
+          <div><h3>周記 · 雨天</h3><p className="cn-meta">臨時周記 · 離開中文科或重新整理會清除草稿</p></div>
           <button disabled={busy} onClick={() => open('writing', 2)}>寫周記</button>
         </div>
       </section>
@@ -216,6 +220,7 @@ function ChineseHome({ preview, busy, open }: { preview: Preview; busy: boolean;
       <div className="cn-shortcuts">{shortcuts.map(([id, start, text, label, help]) =>
         <button key={label} disabled={busy} onClick={() => open(id, start)}>
           <b>{text}</b><strong>{label}</strong><span>{help}</span>
+          <span className="cn-scope">{id === 'writing' && start === 0 ? progressLabel(tasks.writing) : '私人自練'}</span>
         </button>)}</div>
     </section>
     <p className="cn-meta">私人練習 · 與英文科及評核分開。題組儲存後可換裝置繼續，由首次作答起保留 {preview.retentionDays} 天。自練不會同步。</p>
@@ -303,7 +308,10 @@ function Workspace({ preview, busy, load, error }: ReturnType<typeof usePractice
       {activity && task && Lesson && <Lesson key={activity + '-' + start} task={task} start={start} busy={busy}
         drafts={drafts} change={change}>
         <section className="cn-work">
-          <p className="cn-meta">同步題組 · 《{task.title}》 · 第 {task.revision} 版</p>
+          <div className="cn-stack cn-sync">
+            <strong>同步題組 · 《{task.title}》 · 第 {task.revision} 版</strong>
+            <p className="cn-meta">{progressLabel(task)} · {step ? '核對或儲存後才記入個人進度。' : '可在其他裝置回看。'}</p>
+          </div>
           {task.version > 1 && <details open={activity === 'writing'}>
             <summary>回看之前的作答（{task.version - 1}）</summary>
             {task.history.slice(0, -1).map((_, index) => <Feedback key={index} task={task} index={index} />)}

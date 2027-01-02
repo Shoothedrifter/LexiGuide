@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { shortEmail } from '../../lib/writing-tasks'
 import { cityLesson, readingLessons } from '../../lib/reading-lessons'
 import { ReferenceMaterial } from './ClassLibrary'
+import { PublicationReview } from './PublicationReview'
 import { useClassroomCopy } from './classroom-copy'
 import type { CheckPreview, Kind, LibraryItem } from './demo-api'
 
@@ -36,6 +37,8 @@ export function PublishWork({ checkPreview, token, roster, source, collection, o
   }
   const [form, setForm] = useState(() => load(kind))
   const [busy, setBusy] = useState(false)
+  const [reviewing, review] = useState('')
+  const audience = JSON.stringify([token, form.pupil, roster, source?.id, collection])
   const [error, setError] = useState('')
   const needsPack = kind === 'reading' || kind === 'check'
   const packs = kind === 'check' ? (checkPreview?.pack === cityLesson.pack ? [checkPreview] : []) : readingLessons
@@ -68,6 +71,12 @@ export function PublishWork({ checkPreview, token, roster, source, collection, o
       setError('Choose an available reading for this activity.')
       return
     }
+    if (reviewing !== audience || (e.nativeEvent as SubmitEvent).submitter?.getAttribute('name') !== 'confirmPublication') {
+      setError('')
+      review(audience)
+      return
+    }
+    review('')
     setBusy(true)
     try {
       await onPublish({
@@ -129,6 +138,12 @@ export function PublishWork({ checkPreview, token, roster, source, collection, o
         </section>
         {error && <p role="alert">{error === 'empty-fields' ? copy('checkInstructions') : errorMessage(error)}</p>}
         <button className="class-primary" disabled={busy || missingPack || criteriaTooLong}>{t('Publish assignment', '發佈作業')}</button>
+        {reviewing === audience && <PublicationReview t={t} primary="class-primary" cancel={() => review('')}>
+          <p>{activityName(kind)} · {form.title}</p>
+          <p>{form.pupil === 'all' ? t('Whole class', '全班') : roster[form.pupil]} · {form.due}</p>
+          {preview && <p>{preview.title} · {preview.pack}</p>}
+          {source && <p>{collection === 'materials' ? t('Reference only', '只供參考') : t('Rubric', '評分準則')} · {source.title}</p>}
+        </PublicationReview>}
       </section>
     </div>
   </form>

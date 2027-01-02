@@ -182,7 +182,18 @@
 @media (max-width: 349px) {
   .chinese-subject nav { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
-.chinese-subject .cn-passage .cn-jump { margin: 0 16px 16px; }
+.chinese-subject .cn-passage .cn-jump { display:block; margin:6px 0 0; }
+.chinese-subject .cn-passage .cn-picked { padding: 8px; }
+.chinese-subject .cn-stack.cn-sync, .chinese-subject .cn-quote, .chinese-subject .cn-temporary {
+  gap: 4px; border-inline-start: 4px solid var(--forest); background: var(--cn-tint);
+  padding: .6rem .8rem; border-radius: 6px;
+}
+.chinese-subject .cn-stack.cn-sync { background: #e3efe7; border-color: #27644d; }
+.chinese-subject .cn-scope {
+  justify-self: start; padding: .2rem .5rem; border-radius: 6px; background: #ffffffac; font-size: .9rem;
+}
+.chinese-subject .cn-reading .cn-work[aria-label] { gap: 10px; }
+.chinese-subject .cn-work[aria-label] [aria-live]:empty { display: none; }
 .pilot-preview .chinese-subject .cn-classical .cn-modes button:not(.pilot-primary) {
   display: inline-flex; align-items: center; gap: 7px; padding: 5px 7px; border: 0;
   background: transparent; box-shadow: none; font-size: .9rem;
@@ -193,7 +204,7 @@
 .pilot-preview .chinese-subject .cn-classical .cn-modes button[aria-pressed=true]::before { background: var(--gold); }
 .pilot-preview .chinese-subject .cn-classical .cn-modes button:enabled:hover { text-decoration: underline; }
 @media (min-width: 1021px) {
-  .chinese-subject .cn-jump { display: none; }
+  .chinese-subject .cn-jump, .chinese-subject .cn-passage .cn-jump { display: none; }
 }
 @media (min-width: 1200px) {
   .chinese-subject:not(:has(> [role])) { grid-template-columns: minmax(0,1fr) auto; }

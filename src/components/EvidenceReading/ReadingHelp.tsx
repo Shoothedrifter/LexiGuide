@@ -23,6 +23,8 @@ export function ReadingHelp({ reading, lang, disabled, onAction }: Props) {
   </aside>
   return <aside className="reading-help" aria-label={t('Reading support','閱讀支援')}>
     <div><strong>{t('Reading support','閱讀支援')} · {name}</strong>
+      {help.carriedChoice && <p>{t('You chose this level in an earlier practice.',
+        '這是你之前練習這項技能時選擇的支援級別。')}</p>}
       {reading.checking && <p>{t('Continuing this check with help.','本題已轉用支援。')}</p>}</div>
     {help.suggestion && <div className="help-offer" role="status">
       <p>{help.suggestion.reason === 'two-successes'

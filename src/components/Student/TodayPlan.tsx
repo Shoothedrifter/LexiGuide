@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { clientHeaders } from '../../../shared/client-headers'
 import type { Lang } from '../EvidenceReading/reading-api'
 import { HomeFeature, PlanCheck } from './HomeFeature'
+import { ReadingCoach, type CoachCard } from './ReadingCoach'
 import './today-plan.css'
 
 type Destination = { kind: string; activityId: string; pack?: string; assignmentId?: string }
@@ -14,6 +15,7 @@ type Item = Destination & {
 type Plan = {
   learnerId: string; version: number; date: string; budget: number; items: Item[]
   remainingRequired: number; sampleSize: number; canObserve: boolean
+  readingCoach?: CoachCard[]
   suggestion: { grade: string; evidenceCount: number } | null
   habitEnabled: boolean; hasHabitRecord: boolean
   habit: { period: 'morning' | 'afternoon' | 'evening'; evidenceCount: number; days: number } | null
@@ -183,6 +185,7 @@ export function TodayPlan({ lang, learner, onOpen, opening }: Props) {
         {plan.remainingRequired > 0 && <p>{t('More unfinished tasks in your workspace', '工作區內還有未完成的任務')} · {plan.remainingRequired}</p>}
         {plan.canObserve && plan.sampleSize < 3 && <p className="today-note">
           {t('Not enough readings for a trend at this level', '同級閱讀記錄不足，暫未能顯示趨勢')} · {plan.sampleSize} / 3</p>}
+        {plan.canObserve && plan.readingCoach && <ReadingCoach cards={plan.readingCoach} lang={lang} />}
         {(plan.canObserve || plan.hasHabitRecord) && <details>
           <summary ref={observations}>{t('Reading time observations', '閱讀時段觀察')}</summary>
           <p>{t('Only you can see this. We use your first reading each day after you turn this on. A pattern needs at least 14 reading days. Skipping a day is fine.',

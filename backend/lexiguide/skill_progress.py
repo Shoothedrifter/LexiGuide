@@ -99,6 +99,11 @@ def attempt_policy(db, attempt, events, lesson, index, stage, now):
         return policy
     version_changed = baseline["lock_version"] != current["version"]
     same_revision = current["revision"] == baseline["revision"]
+    # Explain an inherited choice only on first meeting this skill. A resumed
+    # attempt can have a different frozen level from a newer choice elsewhere.
+    if (not history and not version_changed and same_revision and current["decision"] != "default"
+            and current["level"] == confirmed == policy["level"]):
+        policy["carriedChoice"] = True
     if (last and last["action"] != "undo" and not version_changed and same_revision
             and last["seq"] > baseline["reset_seq"]):
         previous = transition(last)[0]

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { apiRequest, ReadingError, levelName, type Lang, type Level } from '../EvidenceReading/reading-api'
 import { fetchPracticePacks, type ReadingLesson } from '../../lib/reading-lessons'
 import { useFamilyRelease } from './FamilyWeek'
+import { PublicationReview } from './PublicationReview'
 import './school-classroom.css'
 
 const root = '/api/pilot/assignments'
@@ -100,6 +101,9 @@ function Publish({ classes, learners, lang, ...controls }: Controls & {
   const eligible = books?.filter(book => recipients.length > 0 &&
     recipients.every(id => canUsePack(learners, id, book.pack)))
   const book = version ? eligible?.find(b => b.pack === version) : eligible?.[0]
+  const [reviewing, review] = useState('')
+  const scope = JSON.stringify([room.id, audience, recipients, book?.pack])
+  const recipientLabel = target === 'class' ? t('Whole class', '全班') : target === 'group' ? selectedGroup?.name : targetId
   const panel = useRef<HTMLDetailsElement>(null)
   useEffect(() => {
     const controller = new AbortController()
@@ -123,6 +127,11 @@ function Publish({ classes, learners, lang, ...controls }: Controls & {
         const form = event.currentTarget
         const data = new FormData(form)
         if (!book || data.get('target') !== audience || data.get('pack') !== book.pack) return
+        if (reviewing !== scope || (event.nativeEvent as SubmitEvent).submitter?.getAttribute('name') !== 'confirmPublication') {
+          review(scope)
+          return
+        }
+        review('')
         void save('', { classId: room.id, target, targetId, pack: book.pack, title: data.get('title'),
           due: data.get('due'), rubric: data.get('rubric'), material: data.get('material'),
           supportLimit: Number(data.get('limit')) }, () => {
@@ -140,7 +149,9 @@ function Publish({ classes, learners, lang, ...controls }: Controls & {
               {eligible?.map(b => <option key={b.pack} value={b.pack}>{b.title} · {b.pack}</option>)}
             </select>
           </label>
-          {book && <details><summary>{t('Preview story', '預覽故事')}</summary><p lang="en">{book.content}</p></details>}
+          {book && <details><summary>{t('Preview story', '預覽故事')}</summary>
+            <strong>{t('Read-only teacher preview', '教師唯讀預覽')} · {book.pack}</strong>
+            <p lang="en">{book.content}</p></details>}
           {books && !eligible?.length && <>
             <p role="status">{t('No reading pack is available to everyone selected.', '暫無所有接收人均可使用的閱讀題包。')}</p>
             <button type="button" onClick={() => retry(n => n + 1)}>
@@ -171,10 +182,15 @@ function Publish({ classes, learners, lang, ...controls }: Controls & {
           <section className="school-check" aria-label={t('Check before publishing', '發佈前核對')}>
             <strong>{t('Check before publishing', '發佈前核對')}</strong>
             <p>{title || book?.title} · {book?.pack}</p>
-            <p>{room.id} · {target === 'class' ? t('Whole class', '全班') : target === 'group' ? selectedGroup?.name : targetId} · {recipients.length} {t('selected', '人')}</p>
+            <p>{room.id} · {recipientLabel} · {recipients.length} {t('selected', '人')}</p>
             <p>{due || t('Choose a date', '請選擇日期')} · {limit} · {levelName[limit][lang]}</p>
           </section>
           <button className="pilot-primary" disabled={busy || !book}>{t('Publish assignment', '發佈作業')}</button>
+          {book && reviewing === scope && <PublicationReview t={t} primary="pilot-primary" cancel={() => review('')}>
+            <p>{title} · {book.title} · {book.pack}</p>
+            <p>{room.id} · {recipientLabel} · {recipients.length} {t('selected', '人')}</p>
+            <p>{due} · {limit} · {levelName[limit][lang]}</p>
+          </PublicationReview>}
         </section>
       </form>
     </>}

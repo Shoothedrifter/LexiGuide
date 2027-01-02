@@ -38,9 +38,56 @@ export default async function crossPackSupport({ signIn, api, button, assert }) 
   await button(student, 'Try Light').press('Enter')
   await level('Light')
   await button(student, 'Back to workspace').click()
+  const coach = student.locator('.reading-coach')
+  // With the heading halfway down the phone, the expanded card would run under the navigation.
+  await coach.evaluate(el => el.scrollIntoView({ block: 'center', behavior: 'instant' }))
+  await coach.locator('summary').click()
+  await coach.getByText('Finding evidence', { exact: true }).waitFor()
+  await coach.getByText('Your choice · Light', { exact: true }).waitFor()
+  await coach.getByText('Correct on the first try without hints · 2 / 2', { exact: true }).waitFor()
+  assert(!await coach.getByText('Inference', { exact: true }).count(), 'Displayed a skill without evidence')
+  await student.waitForFunction(() => {
+    const box = document.querySelector('.reading-coach[open]')?.getBoundingClientRect()
+    const navTop = document.querySelector('.role-rail').getBoundingClientRect().top
+    return box && box.top >= 0 && box.right <= innerWidth && box.bottom <= navTop && navTop - box.bottom < 1
+  })
+  await student.waitForFunction(() => {
+    const advice = document.querySelector('.coach-question').getBoundingClientRect()
+    const pip = document.querySelector('.home-help')
+    const button = pip.getBoundingClientRect()
+    return getComputedStyle(pip).opacity === '0' || button.top >= advice.bottom || button.left >= advice.right
+  })
+  if (process.env.PILOT_CAPTURE) {
+    await student.evaluate(() => document.fonts.ready)
+    await student.screenshot({ path: 'output/playwright/pilot/reading-coach.png' })
+  }
+
+  const toggleCoach = () => coach.evaluate(el => new Promise(resolve => {
+    el.addEventListener('toggle', () => requestAnimationFrame(() => resolve(scrollY)), { once: true })
+    el.querySelector('summary').click()
+  }))
+  // Move down by one text line, then check that reopening restores exactly that distance.
+  const line = await coach.locator('.coach-question').evaluate(el => Math.ceil(parseFloat(getComputedStyle(el).lineHeight)))
+  const beforeCollapse = await student.evaluate(() => scrollY)
+  assert(await toggleCoach() === beforeCollapse, 'Closing reading advice moved the page')
+  const beforePartial = await student.evaluate(line => {
+    window.scrollBy({ top: -line, behavior: 'instant' })
+    return scrollY
+  }, line)
+  assert(beforeCollapse - beforePartial === line, 'Could not position one line behind navigation')
+  assert(await toggleCoach() === beforeCollapse, 'Revealing one covered line scrolled the wrong distance')
+  await toggleCoach()
+
+  // Reopen with room for the whole card, away from the usual top-aligned position.
+  const beforeReopen = await coach.evaluate(el => {
+    window.scrollBy({ top: el.getBoundingClientRect().top - 100, behavior: 'instant' })
+    return scrollY
+  })
+  assert(await toggleCoach() === beforeReopen, 'Fully visible reading advice moved the page')
 
   await open('The Seed Shelf')
   await level('Light')
+  await card.getByText('You chose this level in an earlier practice.').waitFor()
   const workspace = (await api(student, '/api/pilot/workspace')).body
   const seed = workspace.learners[0].attempts.find(item => item.pack === 'seed-shelf.v1')
   const path = '/api/pilot/attempts/' + seed.attemptId

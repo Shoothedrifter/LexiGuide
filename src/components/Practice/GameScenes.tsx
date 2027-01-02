@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import type { GameStep } from '../../lib/game-catalog'
 import type { Translate } from './GameWall'
 import { Bay, Customer, GearArt, Gull, PositionPicture, Skyline, Tram } from './GameIllustrations'
@@ -149,6 +149,10 @@ function Spelling({ source, step, index, t, answer, setAnswer, busy }: SceneProp
 
 export function GameScene(props: SceneProps) {
   const { id, index, step, source, answer, setAnswer, busy, t } = props
+  const pinned = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (answer) pinned.current?.scrollIntoView({ block: 'nearest' })
+  }, [answer])
   if (step.kind === 'arrange') return <Arrangement {...props}/>
   if (step.kind === 'spell') return <Spelling {...props}/>
   const options = <div className="game-options">
@@ -181,7 +185,7 @@ export function GameScene(props: SceneProps) {
       <section className="game-flow" aria-label={t('Evidence board','證據板')}>
         <h2>{t('Evidence board','證據板')}</h2>
         {answer ? <>
-          <p lang="en" className="game-pinned" aria-live="polite">{answer}</p>
+          <p ref={pinned} lang="en" className="game-pinned" aria-live="polite">{answer}</p>
           <button disabled={busy} onClick={() => setAnswer('')}>{t('Unpin','移除證據')}</button>
         </> : <p>{t('Choose one sentence to pin it here.', '選一句貼到證據板上。')}</p>}
       </section>

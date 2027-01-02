@@ -1,0 +1,8 @@
+.publication-review {
+  width: min(28rem, calc(100vw - 32px)); max-height: calc(100dvh - 32px);
+  margin: auto; border: 1px solid var(--line); border-radius: 16px; padding: 1.15rem;
+  color: var(--ink); background: var(--card-paper, #fffdf8); overflow-wrap: anywhere;
+}
+.publication-review::backdrop { background: #16282188; }
+.publication-review > * + * { margin-block-start: .7rem; }
+.publication-review > div { display: flex; flex-wrap: wrap; gap: .65rem; }

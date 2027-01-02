@@ -9,7 +9,7 @@ export function HomeHelp({ role }: { role: Audience }) {
   const { t } = useLocale()
   const dialog = useRef<HTMLDialogElement>(null)
   const dock = useRef<HTMLDivElement>(null)
-  // Keep the help shortcut out of the way of real controls, including after text zoom.
+  // Keep the help shortcut clear of controls and expanded reading advice, including after text zoom.
   useLayoutEffect(() => {
     const anchor = dock.current
     const content = anchor?.closest('.role-layout')?.querySelector('.role-content')
@@ -17,8 +17,8 @@ export function HomeHelp({ role }: { role: Audience }) {
     let frame = 0
     const place = () => {
       const box = anchor.getBoundingClientRect()
-      const controls = content.querySelectorAll('a,button,input,select,summary,textarea')
-      const overlap = Array.from(controls, element => element.getBoundingClientRect()).filter(rect =>
+      const targets = content.querySelectorAll('a,button,input,select,summary,textarea,.reading-coach[open]')
+      const overlap = Array.from(targets, element => element.getBoundingClientRect()).filter(rect =>
         rect.width && rect.bottom > box.top && rect.top < box.bottom && rect.left < box.right && rect.right > box.left)
       anchor.classList.toggle('compact', overlap.length > 0)
       anchor.classList.toggle('covered', overlap.some(rect => rect.right > box.right - box.height))
@@ -50,7 +50,9 @@ export function HomeHelp({ role }: { role: Audience }) {
       t('Check Shared classwork for the version your school shared. A new submission appears only after it is shared with you.', '請到「已分享的作業」查看版本。再次提交的作業要等學校分享後才會顯示。')],
   ] : [
     [t('Where do I start?', '從哪裏開始？'),
-      t('Try the first step in today’s plan. For a different story, open Read and preview a passage before you choose.', '先試試今日計劃的第一步。想換個故事，可到「閱讀」先預覽再選擇。')],
+      t('Choose a reading on your home page. Preview a story before you start, or continue a reading you have already opened.', '在首頁選擇閱讀。可以先預覽故事，或繼續上次的閱讀。')],
+    [t('How do I find evidence?', '怎樣找證據？'),
+      t('Read the question, then jump to the story. Select one sentence and return to the question to check your choice.', '先讀問題，再跳到故事。選一句原文，然後返回問題核對選擇。')],
     [t('Can I make the words easier to read?', '怎樣讓文字更易讀？'),
       t('Use A+ at the top for larger text. Open Reading layout to change the spacing or font.', '按頁頂的 A+ 放大文字，或開啟閱讀排版調整間距和字體。')],
   ]

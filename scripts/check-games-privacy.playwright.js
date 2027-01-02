@@ -21,6 +21,14 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
   }
   const fit = async page => assert(await page.evaluate(() =>
     document.documentElement.scrollWidth <= innerWidth + 1), 'Overflow at 375px')
+  const withinView = async (locator, label) => {
+    await locator.waitFor()
+    assert(await locator.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.bottom - 2)
+      return rect.top >= 0 && rect.bottom <= innerHeight && el.contains(hit)
+    }), label + ' is off screen or hidden beneath the navigation')
+  }
   const card = await send(student, words + '/collect', { source: 'reading-01.v1', sentenceId: 'p1s1' })
   await send(student, words, { cardId: card.cardId, packVersion: card.packVersion,
     reviewId: randomUUID(), mode: 'flip', result: 'again' })
@@ -82,6 +90,7 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
   await enter(library, 'Solve the first puzzle')
   await enter(library, 'Excited')
   await enter(library, 'Try again')
+  assert(await button(library, 'Excited').evaluate(el => document.activeElement === el), 'Retry lost keyboard focus')
   await enter(library, 'Nervous')
   await library.getByText('The shaking hands are a clue.', { exact: true }).waitFor()
   await enter(library, 'Back to Clue Maker')
@@ -118,6 +127,7 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
       await enter(library, 'Safe breath')
     }
     if (name === 'Spelling desk') {
+      await withinView(library.getByLabel('Your answer', { exact: true }), 'Shark Bay spelling field')
       await enter(library, 'Peek')
       await library.getByText('bridge', { exact: true }).waitFor()
       await enter(library, 'Catch letters')
@@ -170,13 +180,14 @@ export default async function gamesPrivacy({ signIn, assert, button, api }) {
     if (name === 'Parts of speech') await library.getByText('watch → Verb', { exact: true }).waitFor()
     if (name === 'Preposition path') await library.getByText('The cat is under the chair.', { exact: true }).waitFor()
     if (name === 'Evidence hunt') {
-      await library.getByRole('region', { name: 'Evidence board' }).getByText(first, { exact: true }).waitFor()
+      await withinView(library.getByRole('region', { name: 'Evidence board' }).getByText(first, { exact: true }), 'Selected evidence')
       await enter(library, 'Unpin')
       assert(await button(library, 'Check answer').isDisabled(), 'Unpinned evidence was submitted')
       await respond(first)
     }
     await enter(library, 'Check answer')
     await library.getByText('Feedback', { exact: true }).first().waitFor()
+    await withinView(library.locator('.game-feedback strong.game-verdict'), name + ' feedback')
     await enter(library, 'Next step')
     await library.getByText('Step 2 of 2', { exact: true }).waitFor()
     await fit(student)

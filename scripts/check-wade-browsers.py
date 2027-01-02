@@ -56,10 +56,10 @@ def demo_round(assets, checks, commit, phase=""):
             results = {}
             for name in checks:
                 run = subprocess.run([*cli, "run-code", "--filename", f"scripts/check-{name}.playwright.js"],
-                                     stdout=subprocess.PIPE, text=True, timeout=120, check=True)
+                                     stdout=subprocess.PIPE, text=True, timeout=120)
                 # CLI prints a Markdown error instead of failing the process for some browser assertions.
                 _, marker, body = run.stdout.partition("### Result\n")
-                if not marker or "### Error" in run.stdout:
+                if run.returncode or not marker or "### Error" in run.stdout:
                     raise RuntimeError(f"{name} failed\n{run.stdout[:700]}")
                 results[name] = json.JSONDecoder().raw_decode(body.lstrip())[0]
                 print("PASS", name, phase, file=sys.stderr, flush=True)

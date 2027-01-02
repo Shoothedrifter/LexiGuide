@@ -93,6 +93,9 @@
 .pilot-preview .game-library :is(.game-club,.game-case) .game-options button { border-width: 1px; font-weight: 500; }
 .game-library .game-pinned { position: relative; background: #fff0b7; padding: 1.45rem 1rem 1rem; border-radius: .3rem; box-shadow: 0 2px 8px #41331c16; }
 .game-library .game-pinned::before { content: ''; position: absolute; background: #bf4e32; width: 14px; height: 14px; border-radius: 50%; top: .35rem; left: 50%; }
+.game-library .game-verdict { color: var(--game-ink); }
+.game-library .game-response { padding: .7rem; border-radius: .65rem; background: var(--game-tint); }
+.game-library .game-pinned { scroll-margin-block: 1rem 8rem; }
 .game-library .game-notice { border: 2px solid #233332; border-top: .65rem solid #26584c; padding: 1.2rem; background: #fffef9; }
 .game-library .game-sample { padding-block: .75rem; border-top: 1px solid var(--line); justify-content: space-between; }
 .pilot-preview .game-library .game-secrets button { min-height: 6rem; border: none; background: #f5d8c2; }
@@ -103,6 +106,21 @@
   .game-library .game-shark .game-bay { max-height: 16rem; }
 }
 @media (max-width: 760px) {
+  .game-library .game-round, .game-library .game-challenge, .game-library .game-challenge .game-flow,
+  .game-library .game-round .game-feedback { gap: .65rem; }
+  .game-library .game-round-title { padding-bottom: .4rem; }
+  .game-library .game-round .game-row { gap: .4rem; }
+  .game-library .game-round .game-strip { padding: .35rem .5rem; }
+  .pilot-preview .game-library .game-round button:not(.pilot-primary) { padding: .42rem .58rem; min-height: 44px; }
+  .game-library .game-challenge .game-split { gap: .65rem; }
+  .game-library .game-shark .game-bay { height: clamp(72px, 12dvh, 124px); }
+  .game-library .game-shark .game-panel, .game-library .game-case .game-paper { padding: .7rem; }
+  .game-library .game-shark .game-panel label { gap: .18rem; }
+  .game-library .game-pinned { padding: 1.25rem .7rem .55rem; }
+  .game-library .game-round .game-options.game-breath { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .game-library .game-round .game-breath button span { margin-top: .25rem; }
+  .game-library .game-round .game-fog .game-sky { height: clamp(68px, 10dvh, 110px); min-height: 0; }
+  .game-library .game-round .game-market::before { height: .9rem; }
   .game-library .game-options { grid-auto-flow: row; grid-template-columns: minmax(0,1fr); gap: .55rem; }
   .game-library .game-market > div:first-child { padding: .8rem .75rem 0; gap: .35rem; }
   .game-library .game-market .game-flow { padding: .7rem; margin-bottom: .8rem; }

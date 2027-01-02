@@ -10,9 +10,10 @@ interface Props {
   open: boolean
   onOpen: (open: boolean) => void
   onAsk: (kind: ClarifyKind) => void
+  onEvidence?: () => void
 }
 
-export function QuestionHelp({ reading, lesson, lang, disabled, open, onOpen, onAsk }: Props) {
+export function QuestionHelp({ reading, lesson, lang, disabled, open, onOpen, onAsk, onEvidence }: Props) {
   const toggle = useRef<HTMLButtonElement>(null)
   const t = (en: string, zh: string) => lang === 'en' ? en : zh
   if (reading.checking || reading.help.level === 1 || !['evidence', 'reason'].includes(reading.stage)) return null
@@ -39,7 +40,13 @@ export function QuestionHelp({ reading, lesson, lang, disabled, open, onOpen, on
           )}</dl>}
           {answer && answer.kind !== 'word' && <p>{answer.text[lang]}</p>}
         </div>
-        <button type="button" className="lesson-link" onClick={close}>{t('Back to the question', '返回本題')}</button>
+        <div className="help-controls">
+          {onEvidence && <button type="button" disabled={disabled} onClick={() => {
+            onOpen(false)
+            onEvidence()
+          }}>{t('Go to my evidence', '回看我選的證據')}</button>}
+          <button type="button" className="lesson-link" onClick={close}>{t('Back to the question', '返回本題')}</button>
+        </div>
       </>}
     </div>
   </div>

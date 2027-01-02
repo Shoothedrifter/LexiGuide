@@ -1,5 +1,7 @@
 # LexiGuide — AI SRL Learning Companion for Dyslexic Students
 
+**团队试用和比赛演示**　按[开发交接](docs/ZIXIAO_HANDOFF.md)安装依赖后，在仓库根目录运行 `sh deploy/preview-wade.sh --build`，访问 [本机预览](http://127.0.0.1:5491)。[香港服务器部署](docs/operations/HONG_KONG_DEPLOYMENT.md)使用独立团队口令和数据卷。比赛版关闭外部模型和材料上传，只使用虚构身份。学校试点的邀请登录、学习建议及权限验证见[本轮验收记录](docs/evaluations/WADE_V9_UI_P3.md)。
+
 > **一句话**：面向香港读写障碍中学生的 AI 自我调节学习伙伴 —— 只提问、不给答案的英语学习陪伴。
 >
 > An AI learning companion that helps dyslexic secondary students in Hong Kong improve English reading and writing through Socratic questioning, self-regulated learning (SRL), and a dyslexia-friendly interface.

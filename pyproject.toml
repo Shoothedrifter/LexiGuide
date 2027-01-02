@@ -15,6 +15,7 @@ dependencies = [
   "pypdf>=6,<7",
   "pypdfium2>=4.30,<6",
   "pillow>=11,<13",
+  "bcrypt>=4.2,<6",
 ]
 
 [dependency-groups]

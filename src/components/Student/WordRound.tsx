@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { WordAudio } from '../Words/WordAudio'
 import './word-reviews.css'
 import { apiRequest, ReadingError, type Lang } from '../EvidenceReading/reading-api'
@@ -90,6 +90,7 @@ export function WordRound({ round, lang, back, lost }: {
       : round.classroom ? t('Class pack · each result goes to your teacher', '課堂詞包 · 每題結果會交給老師')
       : t('Private practice · only you see your answers', '私人溫習 · 只有你可查看答案')}</p>
     {last && <div role="status" className="word-feedback">
+      <small>{t('Last word', '上一個詞語')} · </small>
       <strong>{last.known ? t('Recalled', '記得') : t('Keep practising', '再試一次')}</strong>
       <p lang="en">{last.card.word} · {last.card.meaning}</p>
       <p lang="en">{last.card.syllables.join(' · ')} · {last.card.sentence}</p>
@@ -118,6 +119,13 @@ export function WordQuestion({ card, mode, pool, lang, disabled, submit, persona
   const [flipped, flip] = useState(false)
   const [noVoice, setNoVoice] = useState(false)
   const [guess, setGuess] = useState('')
+  const [studying, study] = useState(false)
+  const spelling = useRef<HTMLInputElement>(null)
+  const wasStudying = useRef(false)
+  useLayoutEffect(() => {
+    if (wasStudying.current && !studying) spelling.current?.focus()
+    wasStudying.current = studying
+  }, [studying])
   const [chosen, choose] = useState<number[]>([])
   const [options] = useState(() => shuffle([...new Set([card.meaning, ...pool.map(c => c.meaning),
     'A small light carried in one hand.', 'A break between two lessons.', 'A place to leave a bicycle.'])].slice(0, 3)))
@@ -178,8 +186,15 @@ export function WordQuestion({ card, mode, pool, lang, disabled, submit, persona
           {t('Check syllables', '核對音節')}</button>
       </div>
     </>}
-    {mode === 'spell' && <form onSubmit={event => { event.preventDefault(); submit(guess.trim().toLowerCase() === card.word.toLowerCase()) }}>
-      <label>{t('Spelling', '拼寫')}<input value={guess} onChange={e => setGuess(e.target.value)} required maxLength={60}
+    {mode === 'spell' && personal && <div className="word-actions">
+      {studying && <h3 lang="en">{card.syllables.join('·')}</h3>}
+      <button type="button" onClick={() => {
+        if (!studying) setGuess('')
+        study(!studying)
+      }}>{studying ? t('Hide and spell', '隱藏後拼寫') : t('Study the word', '先看單詞')}</button>
+    </div>}
+    {mode === 'spell' && !studying && <form onSubmit={event => { event.preventDefault(); submit(guess.trim().toLowerCase() === card.word.toLowerCase()) }}>
+      <label>{t('Spelling', '拼寫')}<input ref={spelling} value={guess} onChange={e => setGuess(e.target.value)} required maxLength={60}
         spellCheck={false} autoCorrect="off" autoComplete="off" autoCapitalize="none" /></label>
       <button className="pilot-primary" disabled={!guess.trim()}>{t('Check spelling', '核對拼寫')}</button>
     </form>}

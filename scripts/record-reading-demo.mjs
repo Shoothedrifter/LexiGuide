@@ -20,7 +20,7 @@ async function record(origin, directory) {
   const require = createRequire(import.meta.url)
   const paths = process.env.PATH.split(delimiter).filter(path => path.endsWith('node_modules/.bin'))
   const { chromium } = require(require.resolve('playwright', { paths: [process.cwd(), ...paths] }))
-  const browser = await chromium.launch({ channel: 'chrome' })
+  const browser = await chromium.launch({ channel: process.env.PLAYWRIGHT_CHANNEL || 'chrome' })
   const errors = []
   try {
     async function windowFor(viewport) {

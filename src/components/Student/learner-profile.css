@@ -107,3 +107,18 @@
 }
 .learner-profile .lp-editor > form { max-width: 680px; }
 .learner-profile .lp-choice:has(:checked) { border-color: var(--forest); box-shadow: inset 0 0 0 1px var(--forest); }
+
+.learner-profile .lp-steps { display: flex; align-items: center; gap: .8rem; color: var(--forest); font-weight: 700; }
+.learner-profile .lp-steps progress { flex: 1; width: 0; min-width: 0; height: .7rem; accent-color: var(--forest); }
+.learner-profile .lp-overview { display: grid; grid-template-columns: minmax(0, 1fr); max-width: 760px; }
+.learner-profile .lp-overview > div {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+  gap: .5rem 1.5rem; border-top: 1px solid var(--line); padding-block: .7rem;
+}
+.learner-profile .lp-overview > div > div { flex: 1 1 15rem; min-width: 0; overflow-wrap: anywhere; }
+.learner-profile .lp-overview :is(small, strong) { display: block; }
+.learner-profile .lp-overview small { color: #486058; margin-bottom: .2rem; }
+.learner-profile .lp-overview button, .learner-profile .lp-actions > * { max-width: 100%; }
+.learner-profile .lp-actions label { flex-wrap: nowrap; }
+.learner-profile :is(legend, .lp-choice, .lp-list button span) { max-width: 100%; overflow-wrap: anywhere; }
+.learner-profile :is(.lp-passage, .lp-question, h3) { scroll-margin-block: 4rem; }

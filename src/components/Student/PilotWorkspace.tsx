@@ -231,7 +231,7 @@ export function PilotWorkspace({ user, lang, onExpired, onErased, onLogout }: Pr
       } else setActivity(item.kind)
     }} />}
     {student && workspace.learners[0]?.canMeasure && <DailyProgress lang={lang} learner={user.userId} active={activity} choose={setActivity} onEditing={setEditing} />}
-    {role === 'teacher' && <TeacherToday lang={lang} onVisitChange={setReportOpen}
+    {role === 'teacher' && <TeacherToday lang={lang} canPrepare={extensions.includes('messages') && !busy} onVisitChange={setReportOpen}
       onReport={attemptId => {
         reportTrigger.current = document.activeElement as HTMLElement
         setView({ kind: 'report', item: { attemptId, pack: '', classwork: true } })

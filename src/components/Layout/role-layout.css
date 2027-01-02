@@ -29,6 +29,10 @@ body[data-bg='green'] .role-layout { --paper: var(--bg-green-base); --card-paper
 .role-top, .role-type { padding-inline: 20px; font-size: clamp(16px, .89rem, 22px); }
 .role-top { min-height: 56px; padding-block: 6px; color: #f3efe3; background: var(--ink); justify-content: space-between; }
 .role-tools { margin-inline-start: auto; }
+.demo-bar #team-sign-out { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; }
+@media (max-width: 520px) {
+  .role-top:has(#team-sign-out) .role-identity { flex-basis: auto; }
+}
 .role-layout .role-top :is(a,button,.role-language,.role-badge) {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px; padding: 6px 12px;
   min-width: 44px; min-height: 44px; color: inherit; border: 0; border-radius: 6px;

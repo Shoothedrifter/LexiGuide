@@ -120,8 +120,8 @@ function Overview({ data, t, names }: { data: Summary; t: Translate; names: stri
 
 type FocusItem = Pick<FollowUp, 'learnerId' | 'skillId'>
 type ClassProps = Props & { room: string; t: Translate }
-function ClassPreview({ room, lang, t, opening, open, returning }: Omit<ClassProps, 'onReport'> & {
-  opening: boolean; open: (focus?: FocusItem) => void; returning: boolean
+function ClassPreview({ room, lang, t, opening, open, returning, canPrepare }: Omit<ClassProps, 'onReport'> & {
+  opening: boolean; open: (focus?: FocusItem) => void; returning: boolean; canPrepare: boolean
 }) {
   const [revision, refresh] = useState(0)
   const data = useLive<Summary>(base(room) + '/summary?window=week', revision)
@@ -136,11 +136,18 @@ function ClassPreview({ room, lang, t, opening, open, returning }: Omit<ClassPro
       {data === null ? <>
         <p role="alert">{t('Class overview unavailable. Check your access.', '無法載入班級概況，請檢查權限。')}</p>
         <button onClick={() => refresh(n => n + 1)}>{t('Try again', '重試')}</button>
-      </> : data && <button className="teacher-open pilot-primary" disabled={opening} autoFocus={returning}
+      </> : data && <div className="teacher-actions">
+        <button className="teacher-open pilot-primary" disabled={opening} autoFocus={returning}
         onClick={() => open()}>
         <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
           <path d="M3 3v18h18M8 16v-5m5 5V5m5 11V8" />
-        </svg>{t('Open class report', '開啟班級報告')}</button>}
+        </svg>{t('Open class report', '開啟班級報告')}</button>
+        {canPrepare && <button disabled={opening} onClick={() => {
+          // Keep the recipient and draft out of the URL and browser history.
+          location.hash = 'preview-messages'
+          history.replaceState({ ...history.state, lessonPreparation: true }, '')
+        }}>{t('Lesson preparation', '備課')}</button>}
+      </div>}
     </header>
     {data && <>
       <Overview data={data} names={names} t={t} />
@@ -300,7 +307,9 @@ function ReportPanel({ lang, onReport, t, room, visitId, period, setPeriod, clos
   </>
 }
 
-export function TeacherToday({ lang, onReport, onVisitChange }: Props & { onVisitChange: (open: boolean) => void }) {
+export function TeacherToday({ lang, onReport, onVisitChange, canPrepare }: Props & {
+  onVisitChange: (open: boolean) => void; canPrepare: boolean
+}) {
   const t: Translate = (en, zh) => lang === 'en' ? en : zh
   const [selected, select] = useState('')
   const [revision, refresh] = useState(0)
@@ -363,7 +372,8 @@ export function TeacherToday({ lang, onReport, onVisitChange }: Props & { onVisi
       {visit?.room === room ? <ReportPanel {...visit} lang={lang} t={t} onReport={onReport} focus={shortcut}
         setPeriod={period => setVisit({ ...visit, period })} onDenied={clearVisit}
         close={() => { setShortcut(undefined); setVisit(null) }} />
-        : <ClassPreview key={room} room={room} lang={lang} t={t} opening={opening} open={open} returning={visit === null} />}
+        : <ClassPreview key={room} room={room} lang={lang} t={t} opening={opening} open={open}
+          canPrepare={canPrepare} returning={visit === null} />}
     </>}
   </section>
 }
